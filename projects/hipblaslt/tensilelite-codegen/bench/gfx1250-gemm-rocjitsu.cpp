@@ -3702,7 +3702,11 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
                     run(input);
                 };
                 reject([](auto& input) { input.split_count = 7; });
-                reject([](auto& input) { input.stride_w1 = 33; });
+                reject([](auto& input) { ++input.stride_w1; });
+                reject([](auto& input) { ++input.stride_w2; });
+                reject([m](auto& input) { input.stride_d1 = m - 1; });
+                if (beta != 0)
+                    reject([m](auto& input) { input.stride_c1 = m - 1; });
                 reject([](auto& input) { input.batch_mode = 1; });
                 reject([](auto& input) { input.activation_type = 1; });
             } else {
@@ -3724,7 +3728,8 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
         });
     }
     if (reject_invalid)
-        std::cout << "gfx1250 converter rejected split count, workspace stride, pointer-array and activation without writes\n";
+        std::cout << "gfx1250 converter rejected split count, workspace and matrix strides,"
+                     " pointer-array mode and activation without writes\n";
     else
         std::cout << "gfx1250 converter matched " << 2 * plane
                   << " FP16 values with ordered cancellation, padded C/D, active beta and negative-zero beta with null C\n";
@@ -3752,9 +3757,10 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
     const auto active_groups = test.active_groups ? test.active_groups : schedule.workgroups;
     const auto zero_alpha = test.alpha == 0.0f;
     constexpr unsigned tile_width = 32;
+    const auto row_tiles = (rows + tile_width - 1) / tile_width;
     const auto rank = [&](unsigned slot) {
         const auto row = slot % rows, column = (slot % plane) / rows;
-        const auto tile = row / tile_width + rows / tile_width * (column / tile_width);
+        const auto tile = row / tile_width + row_tiles * (column / tile_width);
         return tile * parts + slot / plane;
     };
     const row246::fixture fixture(launch);
@@ -3793,11 +3799,21 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
             auto wrong_n = packet;
             wrong_n.n = columns - 1;
             run_gemm(wrong_n, schedule, 0);
-            if (columns % tile_width) {
+            using launch_args = decltype(output_args);
+            for (const auto stride : {&launch_args::stride_a, &launch_args::stride_b,
+                                      &launch_args::stride_c, &launch_args::stride_d}) {
+                auto wrong_stride = packet;
+                ++(wrong_stride.*stride);
+                run_gemm(wrong_stride, schedule, 0);
+            }
+            if (rows % tile_width || columns % tile_width) {
                 auto padded = packet;
-                padded.n = (columns / tile_width + 1) * tile_width;
+                padded.m = row_tiles * tile_width;
+                padded.n = (columns + tile_width - 1) / tile_width * tile_width;
+                padded.batch_a = padded.m * k_elements;
                 padded.batch_b = padded.n * k_elements;
-                padded.batch_c = padded.batch_d = padded.n * rows;
+                padded.stride_c = padded.stride_d = padded.m;
+                padded.batch_c = padded.batch_d = padded.m * padded.n;
                 run_gemm(padded, schedule, 0);
             }
             for (unsigned i = 0; i < initial_workspace.size(); ++i)
@@ -3850,7 +3866,7 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
         }
     });
     if (test.reject_invalid) {
-        std::cout << "row246 parallel rejected nonnull flags, wrong split count, invalid dimensions"
+        std::cout << "row246 parallel rejected nonnull flags, wrong split count, invalid dimensions and strides"
                      " and mismatched workspace aliases without writes\n";
         return;
     }
@@ -4348,18 +4364,21 @@ int main(int argc, char** argv)
                  .bf16_inputs = true, .narrow_bias = matrix_storage::bf16}, argc == 6);
             return 0;
         }
-        if (mode == "--gfx942-k1-am-bn" && argc >= 6 && argc <= 8) {
+        if (mode == "--gfx942-k1-am-bn" && argc >= 6 && argc <= 9) {
             const std::string_view output = argv[5];
             const bool writer_slack = std::string_view(argv[argc - 1]) == "writer-slack";
             const int positional = argc - (writer_slack ? 1 : 0);
-            const std::string_view depth_option = positional == 7 ? argv[6] : "32";
-            if ((output != "f16" && output != "f32") || positional < 6 || positional > 7 ||
-                (depth_option != "32" && depth_option != "64" && depth_option != "128"))
-                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [writer-slack]");
+            const std::string_view depth_option = positional >= 7 ? argv[6] : "32";
+            const std::string_view tile_option = positional == 8 ? argv[7] : "16x16";
+            if ((output != "f16" && output != "f32") || positional < 6 || positional > 8 ||
+                (depth_option != "32" && depth_option != "64" && depth_option != "128") ||
+                (tile_option != "16x16" && tile_option != "32x16"))
+                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16] [writer-slack]");
             const unsigned depth = depth_option == "64" ? 64 : depth_option == "128" ? 128 : 32;
+            const auto tile = k1_replay_tile(tile_option, true);
             const auto slack = writer_slack ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
             check_gfx942_k1_catalog(argv[1], argv[2], argv[3], depth,
-                {.tile = {16, 16}, .operands = parse_operand_layout("a-free"),
+                {.tile = tile, .operands = parse_operand_layout("a-free"),
                  .output = parse_precision("f16", output).output, .operand_padding = slack});
             return 0;
         }
@@ -4790,7 +4809,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

@@ -1161,6 +1161,7 @@ struct gfx942_am_bn_source_row {
     int depth;
     int read_a;
     int read_b;
+    std::array<int, 2> macro_tile{16, 16};
 };
 
 const gfx942_am_bn_source_row* find_gfx942_am_bn_row(const k0_yaml_library& library,
@@ -1194,6 +1195,18 @@ const gfx942_am_bn_source_row* find_gfx942_am_bn_row(const k0_yaml_library& libr
         gfx942_am_bn_source_row{62, "0uR2vq6y8VFR", cd_format::f32, 128, 1, 8},
         gfx942_am_bn_source_row{63, "0uR2vq6xnj5i", cd_format::f32, 128, 8, 1},
         gfx942_am_bn_source_row{64, "0uR2vq6xSjyk", cd_format::f32, 128, 1, 1},
+        gfx942_am_bn_source_row{4, "0uR2vq5t5Asb", cd_format::f16, 32, 8, 4, {32, 16}},
+        gfx942_am_bn_source_row{5, "0uR2vq5sSoyk", cd_format::f16, 32, 8, 1, {32, 16}},
+        gfx942_am_bn_source_row{36, "0uR2vq5qwxBs", cd_format::f16, 64, 8, 8, {32, 16}},
+        gfx942_am_bn_source_row{37, "0uR2vq5pyzxh", cd_format::f16, 64, 8, 1, {32, 16}},
+        gfx942_am_bn_source_row{65, "0uR2vq5oxaK4", cd_format::f16, 128, 8, 8, {32, 16}},
+        gfx942_am_bn_source_row{66, "0uR2vq5pcD3I", cd_format::f16, 128, 8, 1, {32, 16}},
+        gfx942_am_bn_source_row{4, "0uR2vq70O1zI", cd_format::f32, 32, 8, 4, {32, 16}},
+        gfx942_am_bn_source_row{5, "0uR2vq70FRSw", cd_format::f32, 32, 8, 1, {32, 16}},
+        gfx942_am_bn_source_row{36, "0uR2vq6z3rbH", cd_format::f32, 64, 8, 8, {32, 16}},
+        gfx942_am_bn_source_row{37, "0uR2vq6zALyw", cd_format::f32, 64, 8, 1, {32, 16}},
+        gfx942_am_bn_source_row{65, "0uR2vq6xb9uV", cd_format::f32, 128, 8, 8, {32, 16}},
+        gfx942_am_bn_source_row{66, "0uR2vq6xhDtp", cd_format::f32, 128, 8, 1, {32, 16}},
     };
     const auto row = std::ranges::find_if(rows, [&](const auto& candidate) {
         return candidate.index == selected.index && candidate.uid == selected.uid;
@@ -1280,9 +1293,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
          required_geometry(selected.global_read_width_b, library.defaults.global_read_width_b,
                            "GlobalReadVectorWidthB", name) != 8))
         throw std::runtime_error("gfx942 BBS K1 source row requires A/B read widths 8/8");
-    if (gfx942_am_bn && (tile_m != 16 || tile_n != 16 || depth != gfx942_am_bn->depth ||
-        compact_grouped || contract->cd != gfx942_am_bn->cd))
-        throw std::runtime_error("gfx942 K1 A-M/B-N source requires 16x16, its pinned DepthU and its full typed packet");
+    if (gfx942_am_bn && (std::array{tile_m, tile_n} != gfx942_am_bn->macro_tile ||
+        depth != gfx942_am_bn->depth || compact_grouped || contract->cd != gfx942_am_bn->cd))
+        throw std::runtime_error("gfx942 K1 A-M/B-N requires the source row's tile, DepthU and full typed packet");
     if (gfx942_am_bn &&
         (required_geometry(selected.global_read_width_a, library.defaults.global_read_width_a,
                            "GlobalReadVectorWidthA", name) != gfx942_am_bn->read_a ||
@@ -1381,8 +1394,13 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx942_grouped_bbs) {
         mapped = {std::string(k1_gfx942_bbs_request.name), k1_gfx942_bbs_request.request};
     } else if (gfx942_am_bn) {
-        const auto& profile = k1_gfx942_am_bn_requests[gfx942_am_bn->cd == kernel::cd_format::f32 ? 0 : 1];
-        mapped = {std::string(profile.name), profile.request};
+        const auto tile = mapped.request.options->macro_tile;
+        const auto profile = std::ranges::find_if(k1_gfx942_am_bn_requests, [&](const auto& entry) {
+            return entry.request.options->macro_tile == tile && entry.request.options->cd == contract->cd;
+        });
+        if (profile == k1_gfx942_am_bn_requests.end())
+            throw std::runtime_error("No gfx942 K1 A-M/B-N request matches the selected tile and C/D type");
+        mapped = {std::string(profile->name), profile->request};
         mapped.request.options->depth_u = static_cast<unsigned>(gfx942_am_bn->depth);
     } else if (gfx942_compact) {
         const auto tile = mapped.request.options->macro_tile;

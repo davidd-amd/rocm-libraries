@@ -445,6 +445,8 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_wide128_panel64_fragment_phi_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi-transpose")
             return emit(app::k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_request);
+        if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi-transpose-global-b")
+            return emit(app::k0_stream_k_split4_bounded_global_b_request);
         if(config=="k0-160x32-sk5-split4-depth128-prefetch2") return emit(app::k0_stream_k_split4_prefetch2_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-prefetch2") return emit(app::k0_stream_k_split4_wide128_prefetch2_request);
         for (const auto cd_format : {tensilelite::kernel::cd_format::f32, tensilelite::kernel::cd_format::f16}) {

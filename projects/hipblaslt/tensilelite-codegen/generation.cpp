@@ -142,6 +142,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_wide128_panel64_fragment_phi_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_bounded_global_b_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_bounded_global_b_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)

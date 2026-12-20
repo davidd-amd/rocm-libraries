@@ -165,6 +165,7 @@ struct configuration {
     tile_schedule schedule = tile_schedule::ordinary;
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
     bool fragment_accumulator_phis = false;
+    bool bounded_global_b = false;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
     static_stream_k_extent static_stream_k{};
@@ -197,6 +198,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.workspace_memory!=expected.workspace_memory) return "workspace_memory";
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     if(actual.fragment_accumulator_phis!=expected.fragment_accumulator_phis) return "fragment_accumulator_phis";
+    if(actual.bounded_global_b!=expected.bounded_global_b) return "bounded_global_b";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {

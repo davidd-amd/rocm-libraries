@@ -667,38 +667,51 @@ def verify_gfx942_full_deep_catalog(args, work):
 def verify_gfx942_am_bn_catalog(args, work, full, reference):
     common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
     rows = (
-        ("f32", "k1-16x16-mfma16-a-m-b-n", (
+        (16, "f32", "k1-16x16-mfma16-a-m-b-n", (
             (32, 0, 6528, ("0uR2vq702kOO", "0uR2vq70CZS3", "0uR2vq6zhjKI", "0uR2vq6zrri3")),
             (64, 32, 12928, ("0uR2vq6yxxZ4", "0uR2vq6z0CF0", "0uR2vq6yT57m", "0uR2vq6yPVvK")),
             (128, 61, 25856, ("0uR2vq6xg6aV", "0uR2vq6y8VFR", "0uR2vq6xnj5i", "0uR2vq6xSjyk")),
         )),
-        ("f16", "k1-16x16-mfma16-hhs-a-m-b-n", (
+        (16, "f16", "k1-16x16-mfma16-hhs-a-m-b-n", (
             (32, 0, 6528, ("0uR2vq5tGqLF", "0uR2vq5tFwgP", "0uR2vq5swAbP", "0uR2vq5sw7of")),
             (64, 32, 12928, ("0uR2vq5s2XKI", "0uR2vq5rEhzt", "0uR2vq5s2MFB", "0uR2vq5rSz6T")),
             (128, 61, 25856, ("0uR2vq5pTBz9", "0uR2vq5oz5jG", "0uR2vq5prYrM", "0uR2vq5oqzPR")),
         )),
+        (32, "f32", "k1-32x16-mfma16-a-m-b-n", (
+            (32, 4, 7552, ("0uR2vq70O1zI", "0uR2vq70FRSw")),
+            (64, 36, 15104, ("0uR2vq6z3rbH", "0uR2vq6zALyw")),
+            (128, 65, 30208, ("0uR2vq6xb9uV", "0uR2vq6xhDtp")),
+        )),
+        (32, "f16", "k1-32x16-mfma16-hhs-a-m-b-n", (
+            (32, 4, 7552, ("0uR2vq5t5Asb", "0uR2vq5sSoyk")),
+            (64, 36, 15104, ("0uR2vq5qwxBs", "0uR2vq5pyzxh")),
+            (128, 65, 30208, ("0uR2vq5oxaK4", "0uR2vq5pcD3I")),
+        )),
     )
-    widths = ((8, 8), (1, 8), (8, 1), (1, 1))
     path = work / "gfx942-k1-am-bn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
     reject = work / "gfx942-k1-am-bn-rejected.s"
-    for cd, config, cohorts in rows:
+    for m, cd, config, cohorts in rows:
+        threads = m * 4
         typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4").replace(
             "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
-        expected = {**reference, "args": [
-            {**field, "value_type": cd} if field["name"] in ("C", "D") else field
-            for field in reference["args"]]}
+        expected = {
+            **reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
+            "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                     for field in reference["args"]],
+        }
         for depth, first_index, lds, uids in cohorts:
+            widths = ((8, 8), (1, 8), (8, 1), (1, 1)) if m == 16 else ((8, 4 if depth == 32 else 8), (8, 1))
             for index, (uid, (read_a, read_b)) in enumerate(zip(uids, widths, strict=True), start=first_index):
                 fixture = typed.replace("DepthU: 64", f"DepthU: {depth}") + f"""Solutions:
 - SolutionIndex: {index}
   SolutionUID: {uid}
-  MacroTile0: 16
+  MacroTile0: {m}
   MacroTile1: 16
-  WorkGroup: [16, 4, 1]
-  NumThreads: 64
-  MIWaveGroup: [1, 1]
+  WorkGroup: [{m}, 4, 1]
+  NumThreads: {threads}
+  MIWaveGroup: [{m // 16}, 1]
   GlobalReadVectorWidthA: {read_a}
   GlobalReadVectorWidthB: {read_b}
 """
@@ -706,7 +719,7 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
                 row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
                 if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
                         row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
-                        "accepted", config, cd, "M", "N", depth, 64):
+                        "accepted", config, cd, "M", "N", depth, threads):
                     raise ValueError(f"gfx942 A-M/B-N row {index} selected the wrong contract: {row!r}")
                 selected, named = (work / f"gfx942-k1-am-bn-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
                 index_option = ["--solution-index", str(index)]
@@ -719,6 +732,7 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
             ("DepthU: 128", "DepthU: 64"),
             ("DepthU: 128", "DepthU: 256"),
+            (f"MacroTile0: {m}", "MacroTile0: 64"),
             ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
             ("GlobalSplitU: 1", "GlobalSplitU: 2"),
             ("GlobalReadVectorWidthB: 1", "GlobalReadVectorWidthB: 2"),

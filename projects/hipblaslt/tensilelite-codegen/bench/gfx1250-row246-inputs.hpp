@@ -40,6 +40,8 @@ inline constexpr std::array parallel_profiles{
         "tensilelite_stream_k_static_wmma_parallel_96x32_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4", 3},
     parallel_profile{"--gfx1250-row246-parallel63", {32, 63}, {64, 0x04000000u, 0, 8, 16, 8},
         "tensilelite_stream_k_static_wmma_parallel_32x63_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1", 8},
+    parallel_profile{"--gfx1250-row246-parallel63x33", {63, 33}, {64, 0x04000000u, 0, 8, 32, 8},
+        "tensilelite_stream_k_static_wmma_parallel_63x33_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1", 9},
 };
 
 constexpr const parallel_profile* find_parallel_profile(std::string_view option) {

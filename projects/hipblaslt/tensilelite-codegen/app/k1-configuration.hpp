@@ -149,8 +149,8 @@ inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
     {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
 
 constexpr named_k1_request k1_gfx942_am_bn_request(std::string_view name, unsigned index,
-                                                  kernel::cd_format cd) {
-    auto config = k1_configuration;
+                                                  std::array<unsigned, 2> tile, kernel::cd_format cd) {
+    auto config = k1_mfma16_configuration(tile);
     config.operands.a = kernel::contiguous_axis::free;
     config.cd = cd;
     config.launch_layout = k1_full_launch_layout(cd);
@@ -159,8 +159,10 @@ constexpr named_k1_request k1_gfx942_am_bn_request(std::string_view name, unsign
 }
 
 inline constexpr std::array k1_gfx942_am_bn_requests{
-    k1_gfx942_am_bn_request("k1-16x16-mfma16-a-m-b-n", 34, kernel::cd_format::f32),
-    k1_gfx942_am_bn_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, kernel::cd_format::f16),
+    k1_gfx942_am_bn_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
+    k1_gfx942_am_bn_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
+    k1_gfx942_am_bn_request("k1-32x16-mfma16-a-m-b-n", 36, {32, 16}, kernel::cd_format::f32),
+    k1_gfx942_am_bn_request("k1-32x16-mfma16-hhs-a-m-b-n", 37, {32, 16}, kernel::cd_format::f16),
 };
 
 constexpr const kernel::configuration* k1_gfx942_am_bn_config(unsigned index) {

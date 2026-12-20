@@ -26,3 +26,19 @@ ctest --test-dir "$build" --output-on-failure --no-tests=error -R '^llvm-k0-gfx1
 ```
 
 Device timing is pending.
+
+## Partial tiles on both axes
+
+M63 N33 K4096 uses the same two-by-two tile schedule as M64 N64.
+The pinned host chooses grid 32 at 131,072 workspace bytes and
+grid four below that threshold. The eight dense planes hold
+16,632 FP32 values in 66,528 bytes. Odd M selects scalar VW1 for
+all 2,079 D values. The final row and column tiles have 31 and one
+valid elements along their partial axes.
+
+Both LTO builds match the pinned original on the main and converter
+argument records, all workspace values, D and guards. Four raw rank
+prefixes verify tile order. Signed-zero alpha, invalid launch and
+converter strides, and padded C/D check the shared contract.
+All six earlier main/converter pairs retain their bytes.
+[Device commands](../../README.md#verify-and-time-the-gfx1250-row-246-parallel-pairs)

@@ -130,7 +130,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
-    transposed = experiment == "wide128-panel64-fragment-phi-transpose"
+    narrow_b_address = experiment == "wide128-panel64-fragment-phi-transpose-global-b"
+    transposed = experiment == "wide128-panel64-fragment-phi-transpose" or narrow_b_address
     large_panel = experiment in ("wide128-panel64", "wide128-panel64-fragment-phi") or transposed
     panel_depth = 64 if large_panel else 32
     verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128,
@@ -146,6 +147,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         expected_counts = (tile_rows // 32 * (2 if wide else 1),)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
+    if narrow_b_address and not re.search(r"^\s*global_load_dwordx4 v\[\d+:\d+\], v\d+, s\[\d+:\d+\]", assembly, re.M):
+        raise ValueError(f"{configuration} omitted the scalar-base B global loads")
     if transposed and not re.search(r"^\s*ds_read_b64_tr_b16 ", assembly, re.M):
         raise ValueError(f"{configuration} omitted transposing LDS reads")
     quad_workspace = experiment in ("workspace-quad", "wide128-workspace-quad")
@@ -219,6 +222,7 @@ GFX1250_STATIC_PARALLEL_TILES = {
     "parallel64": ("64x64", 4),
     "parallel96": ("96x32", 4),
     "parallel63": ("32x63", 1),
+    "parallel63x33": ("63x33", 1),
 }
 
 
@@ -607,7 +611,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -632,7 +636,8 @@ def main():
                         "split3-depth128", "split4-depth128"):
             verify_named_profile(args, work, profile)
         for experiment in ("wide128", "prefetch2", "wide128-prefetch2", "wide128-panel64",
-                           "wide128-panel64-fragment-phi", "wide128-panel64-fragment-phi-transpose"):
+                           "wide128-panel64-fragment-phi", "wide128-panel64-fragment-phi-transpose",
+                           "wide128-panel64-fragment-phi-transpose-global-b"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
