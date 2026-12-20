@@ -54,6 +54,7 @@ struct workload {
     unsigned extra_stride_a = 0, extra_stride_b = 0;
     unsigned shift_a = 0, shift_b = 0; // FP16 elements.
     float beta = 0, alpha = 1;
+    unsigned extra_stride_c = 5, extra_stride_d = 7;
 };
 
 inline constexpr workload workloads[] = {
@@ -207,8 +208,8 @@ struct problem {
         args.groups = ((size.m + tile - 1) / tile) * ((size.n + tile - 1) / tile) * size.batches;
         args.stride_a = ((size.k + 3) / 4) * 4 + size.extra_stride_a;
         args.stride_b = ((size.n + 3) / 4) * 4 + size.extra_stride_b;
-        args.stride_c = size.m + 5;
-        args.stride_d = size.m + 7;
+        args.stride_c = size.m + size.extra_stride_c;
+        args.stride_d = size.m + size.extra_stride_d;
         args.batch_a = args.stride_a * size.m + 8;
         args.batch_b = args.stride_b * size.k + 12;
         args.batch_c = args.stride_c * size.n + 16;

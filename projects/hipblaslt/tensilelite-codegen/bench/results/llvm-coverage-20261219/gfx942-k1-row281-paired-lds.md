@@ -66,3 +66,5 @@ WARMUPS=6 ROUNDS=18 LAUNCHES=20 bash "$component/bench/gfx942-row281-paired.sh" 
 ```
 
 Set `PREPARE_ONLY=1` for CPU preparation, metadata checks and deterministic image comparisons. The timing command verifies both LTO cohorts before timing, runs all six order permutations per cycle, checks each sample and performs a final correctness pass. Timing files appear only after both LTO runs pass. Keep the shape, K size, LTO setting and launch route together when comparing the GPU samples.
+
+The optional four-arm comparison adds guarded addresses and a fixed-four output loop. [Bounded offsets and output unroll](gfx942-k1-row281-output-unroll.md)

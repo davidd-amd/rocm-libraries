@@ -641,13 +641,15 @@ namespace {
 
 llvm::Value* emit_wave32_wmma([[maybe_unused]] ir_builder& ir,
                              [[maybe_unused]] const operands& values,
-                             [[maybe_unused]] llvm::Value* accumulator)
+                             [[maybe_unused]] llvm::Value* accumulator,
+                             [[maybe_unused]] bool output_rows_contiguous)
 {
 #if LLVM_VERSION_MAJOR >= 22
-    // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
+    auto* first = output_rows_contiguous ? values.a : values.b;
+    auto* second = output_rows_contiguous ? values.b : values.a;
     return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x32_f16,
         {accumulator->getType(), values.a->getType()},
-        {ir.getFalse(), values.b, ir.getFalse(), values.a, ir.getInt16(0), accumulator,
+        {ir.getFalse(), first, ir.getFalse(), second, ir.getInt16(0), accumulator,
          ir.getFalse(), ir.getFalse()});
 #else
     throw std::invalid_argument("gfx1250 requires the ROCm LLVM 22 SDK");
@@ -746,7 +748,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     llvm::Value* next;
     switch (lane.instruction) {
     case matrix_instruction::wmma_32:
-        next = emit_wave32_wmma(ir, {a_values, b_values}, accumulator);
+        next = emit_wave32_wmma(ir, {a_values, b_values}, accumulator, lane.output_rows_contiguous());
         break;
     case matrix_instruction::wmma_16:
     case matrix_instruction::wmma_16_gfx12:
@@ -901,14 +903,14 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
 llvm::Value* update_wmma_fragments(ir_builder& ir, const traversal& lane,
                                      const wmma_operand_fragments& values, llvm::Value* accumulator) {
     if (lane.wave_fragments.size() == 1)
-        return emit_wave32_wmma(ir, {values.a[0], values.b[0]}, accumulator);
+        return emit_wave32_wmma(ir, {values.a[0], values.b[0]}, accumulator, lane.output_rows_contiguous());
     auto* vector = accumulator->getType();
     llvm::Value* result = llvm::PoisonValue::get(vector);
     for (unsigned i = 0; i < lane.wave_fragments.rows; ++i) {
         for (unsigned j = 0; j < lane.wave_fragments.columns; ++j) {
             const auto fragment = i * lane.wave_fragments.columns + j;
             auto* prior = accumulator_fragment(ir, accumulator, fragment, wmma_accumulator_elements);
-            auto* next = emit_wave32_wmma(ir, {values.a[i], values.b[j]}, prior);
+            auto* next = emit_wave32_wmma(ir, {values.a[i], values.b[j]}, prior, lane.output_rows_contiguous());
             result = ir.CreateInsertVector(vector, result, next, ir.getInt64(fragment * wmma_accumulator_elements));
         }
     }

@@ -564,6 +564,14 @@ constexpr register128_comparison register128_four{
     "four", "twelve", "four-arm-12-round-cycle", k1_bench::register128_four_round_cycle,
     k1_bench::register128_four_round_cycle, k1_bench::register128_four_arm_at,
 };
+constexpr std::array gfx942_row281_offset_names{"native", "paired-read128", "offset32", "offset32-unroll"};
+constexpr auto gfx942_row281_offset_comparison = [] {
+    auto comparison = register128_four;
+    comparison.arms = gfx942_row281_offset_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL PAIRED PAIRED_SYMBOL OFFSET32 OFFSET32_SYMBOL UNROLL UNROLL_SYMBOL";
+    comparison.verify_timed_samples = true;
+    return comparison;
+}();
 constexpr std::array mi210_lds_write64_names{"native", "default", "single-bank", "write64"};
 constexpr auto mi210_lds_write64_comparison = [] {
     auto comparison = register128_four;
@@ -773,6 +781,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-offsets")
+        return run_register128(argc, argv, k1_bench::gfx942_row281_offsets, gfx942_row281_offset_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-read128")
         return run_register128(argc, argv, k1_bench::gfx942_row281_paired, gfx942_row281_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-rotate-queue-128x16")
@@ -821,6 +831,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_throughput, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-grouped")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0, gridbased_comparison);
+    if (argc >= 2 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-vector-output")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_vector_output, gridbased_comparison);
     if (argc > 1) {
         const std::string_view command = argv[1];
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"

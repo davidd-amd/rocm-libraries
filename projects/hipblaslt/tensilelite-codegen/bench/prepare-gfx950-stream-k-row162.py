@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Rebuild and verify the pinned TensileLite writer's gfx950 Stream-K row 162."""
+"""Rebuild and verify a pinned TensileLite writer gfx950 Stream-K kernel."""
 
 import argparse
 from hashlib import sha256
@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 
 CATALOG = Path(
@@ -19,16 +20,38 @@ CATALOG = Path(
 WRITER = Path("projects/hipblaslt/tensilelite")
 CATALOG_SHA256 = "63d2e61aa113e22cfcfbe9b61a20726c53e2604120f93b01ecdb0e753a069d4d"
 WRITER_SHA256 = "692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c"
-ASSEMBLY_SHA256 = "3563d52a78f592e2c82480ab889e6219a471439e0a487c2c429bac461011dfd3"
-OBJECT_SHA256 = "bdb922b5550fe865117453881a90aea85e832c4a42f481588a39fda3a32d56dd"
-HSACO_SHA256 = "9db8a80bfe7bc559501e56cc30d55d5ad1a435dcf4630ed3e57d96e26936e0ae"
-WRITER_NAME = (
-    "Cijk_Alik_Bjlk_HSS_BH_Bias_S_HA_S_SAV_UserArgs_"
-    "My5-AjeakdqxuPMj8-wewt2N4ZldIo3gc2ZtAtG0uZ-0="
-)
-SYMBOL_SHA256 = "3905a4078388eef7cfa3a0186b1c382b4dc9d1b4d49cc7ed43c2102f05b265c7"
+DEFAULT_ROW = 162
 
-EMIT_ROW = """\
+
+class ArtifactPins(NamedTuple):
+    assembly: str
+    object: str
+    hsaco: str
+    symbol: str
+    writer_name: str | None = None
+
+
+ROWS = {
+    DEFAULT_ROW: ArtifactPins(
+        assembly="3563d52a78f592e2c82480ab889e6219a471439e0a487c2c429bac461011dfd3",
+        object="bdb922b5550fe865117453881a90aea85e832c4a42f481588a39fda3a32d56dd",
+        hsaco="9db8a80bfe7bc559501e56cc30d55d5ad1a435dcf4630ed3e57d96e26936e0ae",
+        symbol="3905a4078388eef7cfa3a0186b1c382b4dc9d1b4d49cc7ed43c2102f05b265c7",
+        writer_name=("Cijk_Alik_Bjlk_HSS_BH_Bias_S_HA_S_SAV_UserArgs_"
+                     "My5-AjeakdqxuPMj8-wewt2N4ZldIo3gc2ZtAtG0uZ-0="),
+    ),
+    180: ArtifactPins(
+        assembly="36fec37ec0b998181187897802ec37e94b42fc101c40d1f4af7b3b90349e56ac",
+        object="26ef95cb71dad67d1716c7ecde053bc6f2d88edf3c9c447574f5e48ffa1095a3",
+        hsaco="9727b9ba73c119e87da7ac6c59af2926e407827230c4d25579564c96d5f1268b",
+        symbol="cf13b14588901cba4e8b693250abe43cd13d9338f97fcb855c221be93e398635",
+    ),
+}
+
+
+def emit_row_source(row, check_writer_name):
+    name_guard = " or name != sys.argv[3]" if check_writer_name else ""
+    return f"""\
 from pathlib import Path
 import sys
 
@@ -46,17 +69,21 @@ catalog, assembly = map(Path, sys.argv[1:3])
 with harness._isolated_globals():
     solution, = [
         row for row in harness._solutions_from_logic_unguarded(catalog)
-        if row["SolutionIndex"] == 162
+        if row["SolutionIndex"] == {row}
     ]
     kernel, = generateKernelObjectsFromSolutions([solution])
     if not (isStreamK(kernel) and hasHybridAssignment(kernel) and tuple(kernel["ISA"]) == (9, 5, 0)):
-        raise ValueError("row 162 is not the pinned gfx950 hybrid Stream-K kernel")
+        raise ValueError("row {row} is not the pinned gfx950 hybrid Stream-K kernel")
     writer = KernelWriterAssembly(harness.get_assembler(), DebugConfig())
     name, source, error = harness.emit_one_kernel(writer, kernel, canonical=False)
-    if error or not source or name != sys.argv[3]:
-        raise RuntimeError(f"pinned writer could not emit row 162: {name}, {error}")
+    if error or not source{name_guard}:
+        raise RuntimeError(f"pinned writer could not emit row {row}: {{name}}, {{error}}")
 assembly.write_bytes(source.encode("utf-8"))
 """
+
+
+# Older benchmark runbooks import this exact source string.
+EMIT_ROW = emit_row_source(DEFAULT_ROW, check_writer_name=True)
 
 
 def require_hash(path, expected):
@@ -65,20 +92,22 @@ def require_hash(path, expected):
         raise ValueError(f"{path} has SHA-256 {actual}, expected {expected}")
 
 
-def linked_symbol(image, llvm, env):
+def linked_symbol(image, llvm, env, row, expected):
     notes = subprocess.check_output([llvm / "llvm-readobj", "--notes", image], env=env, text=True)
     symbols = []
     for line in notes.splitlines():
         label, _, value = line.strip().partition(":")
         if label == ".symbol" and value.strip().endswith(".kd"):
             symbols.append(value.strip().removesuffix(".kd"))
-    if len(symbols) != 1 or sha256(symbols[0].encode()).hexdigest() != SYMBOL_SHA256:
-        raise ValueError("the linked image is missing the exact row 162 kernel symbol")
+    if len(symbols) != 1 or sha256(symbols[0].encode()).hexdigest() != expected:
+        raise ValueError(f"the linked image is missing the exact row {row} kernel symbol")
     return symbols[0]
 
 
 def prepare(args):
     output = args.output
+    row = args.row
+    pins = ROWS[row]
     writer = args.writer_root / WRITER
     catalog = args.catalog or args.writer_root / CATALOG
     llvm = args.rocm_root / "lib/llvm/bin"
@@ -96,32 +125,37 @@ def prepare(args):
             env[key] += os.pathsep + inherited
 
     if output.exists():
-        require_hash(output, HSACO_SHA256)
-        return linked_symbol(output, llvm, env)
+        require_hash(output, pins.hsaco)
+        return linked_symbol(output, llvm, env, row, pins.symbol)
     require_hash(catalog, CATALOG_SHA256)
     require_hash(writer / "tensilelite/KernelWriterAssembly.py", WRITER_SHA256)
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".row162-", dir=output.parent) as scratch:
-        assembly, obj, image = (Path(scratch) / f"row162.{suffix}" for suffix in ("s", "o", "hsaco"))
-        subprocess.run([args.writer_python, "-B", "-c", EMIT_ROW, catalog, assembly, WRITER_NAME],
-                       env=env, check=True)
-        require_hash(assembly, ASSEMBLY_SHA256)
+    with TemporaryDirectory(prefix=f".row{row}-", dir=output.parent) as scratch:
+        assembly, obj, image = (Path(scratch) / f"row{row}.{suffix}" for suffix in ("s", "o", "hsaco"))
+        emitter = emit_row_source(row, check_writer_name=pins.writer_name is not None)
+        writer_command = [args.writer_python, "-B", "-c", emitter, catalog, assembly]
+        if pins.writer_name is not None:
+            writer_command.append(pins.writer_name)
+        subprocess.run(writer_command, env=env, check=True)
+        require_hash(assembly, pins.assembly)
         subprocess.run([llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx950",
                         "-filetype=obj", assembly, "-o", obj], env=env, check=True)
-        require_hash(obj, OBJECT_SHA256)
+        require_hash(obj, pins.object)
         subprocess.run([llvm / "ld.lld", "-shared", obj, "-o", image], env=env, check=True)
-        require_hash(image, HSACO_SHA256)
-        symbol = linked_symbol(image, llvm, env)
+        require_hash(image, pins.hsaco)
+        symbol = linked_symbol(image, llvm, env, row, pins.symbol)
         try:
             output.hardlink_to(image)
         except FileExistsError:
-            require_hash(output, HSACO_SHA256)
+            require_hash(output, pins.hsaco)
         return symbol
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--row", type=int, choices=ROWS, default=DEFAULT_ROW,
+                        help=f"pinned solution index (default {DEFAULT_ROW})")
     parser.add_argument("--writer-root", type=Path, default=Path("."),
                         help="ROCm Libraries checkout at 507324fffa540b53e9e2d4da45ddce57742c5417 (build only)")
     parser.add_argument("--writer-python", default=sys.executable,
@@ -135,7 +169,7 @@ def main():
         symbol = prepare(args)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
-    print(f"{HSACO_SHA256}  {args.output}")
+    print(f"{ROWS[args.row].hsaco}  {args.output}")
     print(symbol)
 
 

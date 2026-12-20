@@ -170,6 +170,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_wide128_prefetch2_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_32x64_hss_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_32x64_hss_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_96x32_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_96x32_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_32x32_request.solution_index)
@@ -508,7 +510,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
         config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
         k1_prefetch <= global_read_prefetch::two_blocks_ahead;
     const bool gfx942_row281_paired = gfx942_typed &&
-        selection.solution_index == app::k1_gfx942_row281_paired_request.request.solution_index;
+        (selection.solution_index == app::k1_gfx942_row281_paired_request.request.solution_index ||
+         selection.solution_index == app::k1_gfx942_row281_bounded_request.request.solution_index ||
+         selection.solution_index == app::k1_gfx942_row281_unroll_request.request.solution_index);
     const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_row281_paired) && lds_store_64(expected->operand_copy);
 #else
     const bool gfx942_k1_register128 = false;

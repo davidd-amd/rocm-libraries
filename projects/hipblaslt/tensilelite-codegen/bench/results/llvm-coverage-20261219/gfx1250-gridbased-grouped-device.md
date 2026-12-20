@@ -232,6 +232,31 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0 
 
 The command checks the native and four LLVM image hashes, repeats assembly and linking, then compares exact FP32 D, padding, guards and grouped records for both routes. The mixed check covers bias in FP32 and FP16, vector scaling, ReLU/Clamp/None and an alpha-zero record with null A/B/C. A timing run alternates native/LLVM order for the aligned and edge fixtures, repeats correctness after timing, and publishes all samples only after the four pairs pass.
 
+## Compare native WMMA orientation and guarded C/D vectors
+
+The optional row-0 output experiment uses the source catalog's `SourceSwap: false`. With A then B at the WMMA call, a lane owns eight adjacent M rows in one N column. Its two four-FP32 C/D groups are contiguous in column-major storage. LLVM emits two 128-bit stores per fragment with no cross-lane exchange. The vector path requires a complete 256×128 tile, aligned D base and column pitch, aligned C base and pitch when beta reads C, and an epilogue with no scale, bias or activation. The same reduction feeds a scalar epilogue for other cases.
+
+| Packed CPU replay | Original writer | LLVM DMA LTO off/on | LLVM DMA + vector output LTO off/on |
+| --- | ---: | ---: | ---: |
+| Aligned A/B and C/D, beta active | 33,976 | 172,912 / 196,304 | 39,568 / 37,916 |
+| Aligned A/B, odd C/D pitches | 33,976 | 172,912 / 196,304 | 235,336 / 261,308 |
+| Edge and K tail | 113,320 | 239,237 / 249,899 | 265,732 / 277,785 |
+| Mixed epilogue | 148,160 | 369,305 / 395,731 | 478,722 / 509,047 |
+
+These are modeled wave instruction counts. On aligned C/D, the new arm reduces load/store issue count from 3,072 to 768 each while keeping all 2,048 WMMAs. The new scalar fallback is more expensive with odd pitches and mixed epilogues. The candidate keeps 96 KiB fixed LDS and adds two VGPRs in each LTO mode. Linked size grows from about 107–109 KiB to 126–128 KiB. Physical correctness and performance are pending.
+
+For the third arm, set both `TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA=ON` and `TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT=ON` in matching builds with device LTO off and on. Add these entries to the four-build `row0-builds.tsv` from the preceding section.
+
+```sh
+printf '%s\t%s\t%s\n' \
+  kn-row0-tensor-vector-output off /absolute/build/row0-vector-off \
+  kn-row0-tensor-vector-output on /absolute/build/row0-vector-on >> row0-builds.tsv
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-vector-output --staging-matrix row0-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-vector-output --staging-matrix row0-builds.tsv
+```
+
+All six builds must pass before any timing. The same paired runner verifies exact FP32 D, grouped records, D guards and padding on packed and external arguments. It verifies full aligned C/D with active beta, full odd C/D pitches, edges, mixed FP16/FP32 bias and activation, and beta zero with null C. It times the full aligned, odd-pitch and edge cases, then verifies every case again before publishing the group's samples.
+
 ## Prepare the pinned writer image
 
 Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N and K/K FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` with HSS for the 256×128 source.

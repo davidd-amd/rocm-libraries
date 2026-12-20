@@ -554,7 +554,7 @@ def check_tensor_overlap(args, work, asm, image, symbol, operand_layout):
             replay(replay_image, route, name, throughput, failure=failure)
 
 
-def check_gridbased_row0(args, work, expected, *, tensor_dma=False):
+def check_gridbased_row0(args, work, expected):
     name = 'k1-gfx1250-gridbased-kn-256x128-hss'
     products = [work / f'{name}{suffix}.s' for suffix in ('', '-repeat')]
     for product in products:
@@ -568,10 +568,14 @@ def check_gridbased_row0(args, work, expected, *, tensor_dma=False):
         raise ValueError(f'{name} did not emit FP16 WMMA')
     tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', asm, re.M)
     publication = ['tensor_load_to_lds', 'tensor_load_to_lds', 's_wait_tensorcnt']
-    if tensor_dma and (not tensor or tensor != publication * (len(tensor) // len(publication))):
+    if args.row0_tensor_dma and (not tensor or tensor != publication * (len(tensor) // len(publication))):
         raise ValueError(f'{name} did not publish both operand panels before consuming them')
-    if not tensor_dma and tensor:
+    if not args.row0_tensor_dma and tensor:
         raise ValueError(f'{name} emitted Tensor DMA without selecting it')
+    wide_load = bool(re.search(r'^\s*global_load_b128\s', asm, re.M))
+    wide_store = bool(re.search(r'^\s*global_store_b128\s', asm, re.M))
+    if wide_load != args.row0_vector_output or wide_store != args.row0_vector_output:
+        raise ValueError(f'{name} has unexpected 128-bit C/D generation')
 
     first_obj, second_obj = (product.with_suffix('.o') for product in products)
     abi = metadata_contract(assemble(args, first, first_obj, target='gfx1250'))
@@ -581,7 +585,7 @@ def check_gridbased_row0(args, work, expected, *, tensor_dma=False):
         raise ValueError(f'{name} did not preserve the 29-field grouped v3 packet')
     for field, value in (('kernarg_segment_size', '144'), ('kernarg_segment_align', '8'),
                          ('max_flat_workgroup_size', '128'), ('wavefront_size', '32'),
-                         ('group_segment_fixed_size', '98304' if tensor_dma else '0')):
+                         ('group_segment_fixed_size', '98304' if args.row0_tensor_dma else '0')):
         if abi['kernel'][field] != value:
             raise ValueError(f'{name} has unexpected {field}')
     if args.rocjitsu_runner:
@@ -589,8 +593,11 @@ def check_gridbased_row0(args, work, expected, *, tensor_dma=False):
         for obj, image in ((first_obj, first_img), (second_obj, second_img)):
             subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', image], check=True)
         require_equal_bytes(first_img.read_bytes(), second_img.read_bytes(), f'{name} linked repeatability')
+        fixtures = ['aligned', 'edge', 'mixed']
+        if args.row0_vector_output:
+            fixtures += ['aligned-cd', 'shifted-cd', 'mixed-cd', 'no-c']
         for route in ('packed', 'external'):
-            for fixture in ('aligned', 'edge', 'mixed'):
+            for fixture in fixtures:
                 subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
                                 '--gfx1250-gridbased-row0', route, fixture], check=True)
 
@@ -693,7 +700,7 @@ def check_gridbased_grouped(args, work):
                             subprocess.run([*command, route, fixture], check=True)
 
 
-    check_gridbased_row0(args, work, expected, tensor_dma=args.row0_tensor_dma)
+    check_gridbased_row0(args, work, expected)
 
 
 def main():
@@ -707,6 +714,7 @@ def main():
     parser.add_argument('--hhs-tensor-dma', action='store_true')
     parser.add_argument('--m-contiguous-a-tensor-dma', action='store_true')
     parser.add_argument('--row0-tensor-dma', action='store_true')
+    parser.add_argument('--row0-vector-output', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)

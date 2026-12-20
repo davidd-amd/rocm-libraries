@@ -1529,8 +1529,10 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     namespace stream_k = tensilelite::stream_k;
     const auto* catalog = fixtures::find_catalog_profile(row);
     if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "165" &&
-                     row != "166-bss" && row != "169" && row != "174"))
-        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, 166-bss, 169 or 174");
+                     row != "166-bss" && row != "169" && row != "174" &&
+                     row != "180-32x64-hss-kn"))
+        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, "
+                                    "166-bss, 169, 174 or 180-32x64-hss-kn");
 
     const auto tile = catalog->workspace.tile;
     const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16
@@ -2933,6 +2935,7 @@ struct grouped_replay_options {
     tensilelite::kernel::fragment_grid wave_fragments{};
     std::size_t matrix_allocation_bytes = 0;
     bool expect_no_memory = false;
+    bool shift_output_base = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2950,8 +2953,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const auto address = [&](std::size_t record, unsigned matrix) {
         const auto& workload = workloads[record];
         const auto shift = matrix == 0 ? workload.shift_a : matrix == 1 ? workload.shift_b : 0;
+        const auto shift_output = options.shift_output_base && ((record == 0 && matrix == 2) || (record == 1 && matrix == 3));
         return address_offset + 0x1000000 + record * record_stride + matrix * allocation_size
-            + shift * sizeof(std::uint16_t);
+            + shift * sizeof(std::uint16_t) + (shift_output ? sizeof(float) : 0);
     };
     const auto mode = options.mode;
     const bool wrong_second_a = mode == grouped_case::wrong_second_a;
@@ -4564,12 +4568,21 @@ int main(int argc, char** argv)
         if (command == "--gfx1250-gridbased-row0" && (argc == 6 || argc == 7)) {
             const std::string_view route_name(argv[5]);
             const std::string_view shape(argc == 7 ? argv[6] : "aligned");
-            const bool mixed = shape == "mixed";
-            if ((route_name != "packed" && route_name != "external")
-                || (shape != "aligned" && shape != "edge" && !mixed))
-                throw std::invalid_argument("expected a grouped route and aligned, edge or mixed fixture");
+            const bool mixed = shape == "mixed" || shape == "mixed-cd";
+            if (route_name != "packed" && route_name != "external")
+                throw std::invalid_argument("expected packed or external grouped arguments");
             const auto& experiment = k1_bench::gfx1250_gridbased_row0;
-            const auto workloads = experiment.cases[mixed ? 2 : shape == "aligned" ? 0 : 1].workloads;
+            std::span<const k0_bench::workload> workloads;
+            if (shape == "aligned-cd" || shape == "shifted-cd")
+                workloads = k1_bench::gfx1250_gridbased_row0_aligned_cd;
+            else if (shape == "mixed-cd")
+                workloads = k1_bench::gfx1250_gridbased_row0_mixed_cd;
+            else if (shape == "no-c")
+                workloads = k1_bench::gfx1250_gridbased_row0_no_c;
+            else if (shape == "aligned" || shape == "edge" || shape == "mixed")
+                workloads = experiment.cases[mixed ? 2 : shape == "aligned" ? 0 : 1].workloads;
+            else
+                throw std::invalid_argument("expected aligned, edge, mixed, aligned-cd, shifted-cd, mixed-cd or no-c");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             const auto& kernel = experiment.kernel;
             check_grouped(argv[1], argv[2], argv[3], workloads, route, {
@@ -4579,6 +4592,7 @@ int main(int argc, char** argv)
                 .verify_record_workspace = true, .operand_padding = kernel.writer_slack, .verify_output_bytes = true,
                 .stagger_word = kernel.stagger_word, .threads = kernel.threads,
                 .wave_fragments = {8, 4}, .matrix_allocation_bytes = 0x80000,
+                .shift_output_base = shape == "shifted-cd",
             });
             return 0;
         }
@@ -5276,8 +5290,9 @@ int main(int argc, char** argv)
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, depth_u, storage);
             return 0;
         }
-        if (mode == "--gfx942-row281-paired-read128" && argc == 5) {
-            constexpr auto& experiment = k1_bench::gfx942_row281_paired;
+        if ((mode == "--gfx942-row281-paired-read128" || mode == "--gfx942-row281-paired-offsets") && argc == 5) {
+            const auto& experiment = mode == "--gfx942-row281-paired-offsets"
+                ? k1_bench::gfx942_row281_offsets : k1_bench::gfx942_row281_paired;
             const auto& kernel = experiment.kernel;
             const grouped_replay_options options{
                 .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,

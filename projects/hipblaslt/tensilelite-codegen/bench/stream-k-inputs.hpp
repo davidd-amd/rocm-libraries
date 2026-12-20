@@ -144,6 +144,11 @@ struct workspace_layout {
         const auto ordinal = slot / (tile.threads * vector_width);
         const auto wave = serial / wave_size;
         const auto lane = serial % wave_size;
+        if (tile.rows == 32 && tile.columns == 64 && vector_width == 1) {
+            const auto row = fragment * (wave % waves_m) + lane % fragment;
+            const auto col = 2 * fragment * (wave / waves_m) + 8 * (lane / fragment) + ordinal;
+            return {row, col};
+        }
         const auto row = ((wave % waves_m + waves_m * (ordinal % m_groups)) * fragment
                           + lane % fragment) * vector_width + slot % vector_width;
         const auto col = wave / waves_m * fragment + lane / fragment * 4 + ordinal / m_groups;
@@ -154,6 +159,10 @@ struct workspace_layout {
 inline constexpr workspace_layout scalar_160x32{geometry};
 inline constexpr workspace_layout scalar_96x32{{96, 32, 256}};
 inline constexpr workspace_layout scalar_32x32{{32, 32, 256}};
+inline constexpr workspace_layout scalar_32x64{{32, 64, 256}};
+static_assert(scalar_32x64.cell(16) == std::array{0u, 8u});
+static_assert(scalar_32x64.cell(128) == std::array{0u, 32u});
+static_assert(scalar_32x64.cell(2047) == std::array{31u, 63u});
 inline constexpr workspace_layout packed_128x32{{128, 32, 256}, 4};
 inline constexpr workspace_layout packed_64x32{{64, 32, 256}, 2};
 
@@ -191,6 +200,14 @@ inline constexpr catalog_profile row170{
         verification_case{{"row170-aligned", 192, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, fixture_data::periodic},
         verification_case{{"row170-batched-edge-k-tail", 193, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f}, 11, fixture_data::cancellation},
     }, scalar_96x32};
+inline constexpr catalog_profile row180_32x64_hss_kn{
+    4, std::array{
+        verification_case{{"row180-32x64-aligned", 128, 128, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          32, fixture_data::periodic, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row180-32x64-batched-edge-k-tail", 65, 67, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+    }, scalar_32x64};
+
 inline constexpr catalog_profile row181{
     4, std::array{
         verification_case{{"row181-aligned", 64, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, fixture_data::periodic},
@@ -294,6 +311,8 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row174;
     if (row == "175")
         return &row175;
+    if (row == "180-32x64-hss-kn")
+        return &row180_32x64_hss_kn;
     if (row == "181")
         return &row181;
     return nullptr;

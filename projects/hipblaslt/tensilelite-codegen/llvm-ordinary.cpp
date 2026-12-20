@@ -590,6 +590,31 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
     // The writer interleaves row fragments across M waves. The shared traversal assigns each wave a contiguous strip.
     auto* lane = ir.CreateURem(workitem, ir.getInt32(wave_size));
     auto* wave = ir.CreateUDiv(workitem, ir.getInt32(wave_size));
+    if (config.wave_fragments.columns > 1) {
+        if (config.macro_tile != std::array{32u, 64u} ||
+            config.wave_fragments != kernel::fragment_grid{1, 2} ||
+            packing != 1 || config.max_workgroup_size != wave_size * waves_per_axis * waves_per_axis)
+            throw std::invalid_argument("Scalar Stream-K N fragments require the verified 32x64 layout");
+        constexpr unsigned matrix_rows = 16;
+        auto* lane_row = ir.CreateURem(lane, ir.getInt32(matrix_rows));
+        auto* column_quad = ir.CreateUDiv(lane, ir.getInt32(matrix_rows));
+        auto* native_quad_base = ir.CreateUDiv(column_quad, ir.getInt32(2));
+        auto* native_ordinal_base = ir.CreateMul(ir.CreateURem(column_quad, ir.getInt32(2)),
+                                                ir.getInt32(fragment_elements));
+        auto* wave_base = ir.CreateMul(wave, ir.getInt32(wave_size));
+        auto* first_serial = ir.CreateAdd(wave_base, ir.CreateAdd(lane_row,
+            ir.CreateMul(native_quad_base, ir.getInt32(matrix_rows))));
+        for (unsigned column_fragment = 0; column_fragment < config.wave_fragments.columns; ++column_fragment) {
+            auto* serial = column_fragment == 0 ? first_serial
+                : ir.CreateAdd(first_serial, ir.getInt32(2 * matrix_rows));
+            for (unsigned element = 0; element < fragment_elements; ++element) {
+                auto* ordinal = ir.CreateAdd(native_ordinal_base, ir.getInt32(element));
+                auto* offset = ir.CreateAdd(serial, ir.CreateMul(ordinal, ir.getInt32(config.max_workgroup_size)));
+                access_slot(column_fragment * fragment_elements + element, offset);
+            }
+        }
+        return accumulator;
+    }
     auto* wave_m = ir.CreateURem(wave, ir.getInt32(waves_per_axis));
     auto* wave_n_base = ir.CreateSub(wave, wave_m);
     auto* wave_row = ir.CreateMul(wave_m, ir.getInt32(fragments));
@@ -1031,8 +1056,27 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
                               output_reads_c(ir, args.output.beta));
     const auto d = batch_base(ir, args.d, cd_type, lane.batch,
                               route.pointer_array, route.batch_offsets[3]);
+    auto output_origin = lane;
+    if (lane.output_rows_contiguous()) {
+        // Use the physical WMMA row axis for the contiguous GEMM index.
+        output_origin.row = ir.CreateAdd(ir.CreateAnd(lane.row, ir.getInt32(~(matrix_fragment_columns - 1u))), lane.k_lane);
+        output_origin.output_column = lane.operand_column;
+        auto* complete_m = ir.CreateUDiv(args.size.m, ir.getInt32(config.macro_tile[0]));
+        auto* complete_n = ir.CreateUDiv(args.size.n, ir.getInt32(config.macro_tile[1]));
+        auto* full_tile = ir.CreateAnd(ir.CreateICmpULT(lane.tile_x, complete_m),
+                                      ir.CreateICmpULT(lane.tile_y, complete_n));
+        auto* use_wide = ir.CreateAnd(full_tile, aligned_simple_fp32_output(ir, c, d, args.output));
+        auto* wide = region(ir, "output.full.vector");
+        auto* fallback = region(ir, "output.partial.scalar");
+        ir.CreateCondBr(use_wide, wide, fallback);
+        ir.SetInsertPoint(wide);
+        for (unsigned i = 0; i < lane.wave_fragments.size(); ++i)
+            emit_aligned_fp32_rows(ir, output_fragment(ir, output_origin, i), c, d, args.output, fragment_value(i));
+        ir.CreateBr(done);
+        ir.SetInsertPoint(fallback);
+    }
     for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
-        const auto output_lane = output_fragment(ir, lane, i);
+        const auto output_lane = output_fragment(ir, output_origin, i);
         emit_output(ir, args.size, output_lane, c, d, args.output, fragment_value(i),
                     cd_type, config.enable_bf16_bias, config.output_loop);
     }

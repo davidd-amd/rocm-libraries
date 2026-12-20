@@ -4,9 +4,20 @@
 set -euo pipefail
 
 mode=${1:-verify}
-if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
-  printf 'Usage: %s [verify|time]\n' "$0" >&2
+cohort=${2:-paired}
+if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets) ]]; then
+  printf 'Usage: %s [verify|time] [paired|offsets]\n' "$0" >&2
   exit 2
+fi
+arms=(default paired-read128)
+verify_mode=--gfx942-row281-paired-read128
+timed_arms=(default paired-read128)
+rounds=18
+if [[ $cohort == offsets ]]; then
+  arms+=(offset32 offset32-unroll)
+  verify_mode=--gfx942-row281-paired-offsets
+  timed_arms=(paired-read128 offset32 offset32-unroll)
+  rounds=24
 fi
 : "${ORIGINAL_ROW281:?Set ORIGINAL_ROW281 to the pinned native gfx942 HHS row-281 code object}"
 component=$(realpath "${COMPONENT:-$(dirname "$0")/..}")
@@ -71,11 +82,14 @@ for lto in OFF ON; do
   sha256sum "$generator" >"$folder/generator.sha256"
   "$generator" --emit-k1-yaml "$catalog" --target gfx942 --output "$folder/default.s" --launch-abi standalone-v3 --solution-index 281
   "$generator" --emit-config k1-16x128-mfma16-hhs-k-k-depth64 --target gfx942 --output "$folder/default-repeat.s"
-  for suffix in '' '-repeat'; do
-    "$generator" --emit-config k1-16x128-mfma16-hhs-k-k-depth64-paired-read128 \
-      --target gfx942 --output "$folder/paired-read128$suffix.s"
+  for arm in "${arms[@]:1}"; do
+    config=k1-16x128-mfma16-hhs-k-k-depth64-paired-read128
+    [[ $arm == paired-read128 ]] || config+="-$arm"
+    for suffix in '' '-repeat'; do
+      "$generator" --emit-config "$config" --target gfx942 --output "$folder/$arm$suffix.s"
+    done
   done
-  for arm in default paired-read128; do
+  for arm in "${arms[@]}"; do
     assemble "$folder/$arm"
     assemble "$folder/$arm-repeat"
     for suffix in s o hsaco; do
@@ -83,7 +97,7 @@ for lto in OFF ON; do
     done
   done
   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$component${PYTHONPATH:+:$PYTHONPATH}" \
-    python3 - "$component/bench/gfx942-row281-paired.tsv" "$stage/native.notes" "$folder" "$lto" <<'PY'
+    python3 - "$component/bench/gfx942-row281-paired.tsv" "$stage/native.notes" "$folder" "$lto" "${arms[@]}" <<'PY'
 import csv
 from hashlib import sha256
 from pathlib import Path
@@ -92,7 +106,7 @@ import sys
 
 from test_k0_composition import metadata_contract
 
-manifest, native_path, base, lto = sys.argv[1:]
+manifest, native_path, base, lto, *arms = sys.argv[1:]
 folder = Path(base)
 native = metadata_contract(Path(native_path).read_text())
 keys = ("kernarg_segment_size", "kernarg_segment_align", "max_flat_workgroup_size", "wavefront_size")
@@ -101,8 +115,8 @@ def signature(note):
 assert signature(native)[2] == ("144", "8", "256", "64")
 assert native["version"] == 3 and len(native["args"]) == 29
 with Path(manifest).open() as file:
-    rows = [r for r in csv.DictReader(file, delimiter="\t") if r["lto"] == lto]
-assert {r["arm"] for r in rows} == {"default", "paired-read128"}
+    rows = [r for r in csv.DictReader(file, delimiter="\t") if r["lto"] == lto and r["arm"] in arms]
+assert len(rows) == len(arms) and {r["arm"] for r in rows} == set(arms)
 for r in rows:
     arm = r["arm"]
     for suffix, field in (("s", "assembly_sha256"), ("o", "object_sha256"), ("hsaco", "hsaco_sha256")):
@@ -111,7 +125,7 @@ for r in rows:
     assert signature(note) == signature(native)
     assert note["kernel"]["group_segment_fixed_size"] == r["lds_bytes"]
     assert note["kernel"]["private_segment_fixed_size"] == "0"
-    if arm == "paired-read128":
+    if arm != "default":
         body = (folder / f"{arm}.s").read_text()
         for opcode in ("ds_read_b128", "ds_write_b64", "s_waitcnt", "s_barrier"):
             assert re.search(rf"^\s*{opcode}\b", body, re.M), opcode
@@ -148,9 +162,11 @@ export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
 compare() {
   local action=$1 folder="$stage/$2"
   shift 2
-  "$bench" --gfx942-row281-paired-read128 "$action" "$native" "$native_symbol" \
-    "$folder/default.hsaco" "$(symbol "$folder/default.notes")" \
-    "$folder/paired-read128.hsaco" "$(symbol "$folder/paired-read128.notes")" "$@"
+  local args=() arm
+  for arm in "${timed_arms[@]}"; do
+    args+=("$folder/$arm.hsaco" "$(symbol "$folder/$arm.notes")")
+  done
+  "$bench" "$verify_mode" "$action" "$native" "$native_symbol" "${args[@]}" "$@"
 }
 
 for lto in OFF ON; do
@@ -160,7 +176,7 @@ for lto in OFF ON; do
 done
 if [[ $mode == time ]]; then
   for lto in OFF ON; do
-    compare time "$lto" "${WARMUPS:-6}" "${ROUNDS:-18}" "${LAUNCHES:-20}" >"$stage/$lto/pending-time.tsv"
+    compare time "$lto" "${WARMUPS:-6}" "${ROUNDS:-$rounds}" "${LAUNCHES:-20}" >"$stage/$lto/pending-time.tsv"
     grep -Fxq postverification_complete "$stage/$lto/pending-time.tsv"
   done
   for lto in OFF ON; do

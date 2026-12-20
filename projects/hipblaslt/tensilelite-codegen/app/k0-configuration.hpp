@@ -402,6 +402,14 @@ constexpr kernel::configuration stream_k_split4_shape(
     config.workspace_packing = packing;
     return config;
 }
+inline constexpr auto k0_stream_k_split4_32x64_hss_configuration = [] {
+    auto config = stream_k_split4_shape(32);
+    config.macro_tile[1] = 64;
+    config.wave_fragments.columns = 2;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_32x64_hss_request{
+    kernel::target::gfx950,129,k0_stream_k_split4_32x64_hss_configuration};
 inline constexpr auto k0_stream_k_split4_96x32_configuration = stream_k_split4_shape(96);
 inline constexpr auto k0_stream_k_split4_32x32_configuration = stream_k_split4_shape(32);
 inline constexpr auto k0_stream_k_split4_128x32_configuration =

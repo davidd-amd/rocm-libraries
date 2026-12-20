@@ -288,6 +288,38 @@ inline constexpr auto gfx1250_gridbased_row0 = [] {
     experiment.profile_label = "gfx1250-kn-row0-profile";
     return experiment;
 }();
+
+constexpr k0_bench::workload aligned_fp32_output_pitch(k0_bench::workload input) {
+    const unsigned round_up_m = (4 - input.m % 4) % 4;
+    input.extra_stride_c = round_up_m + 4;
+    input.extra_stride_d = round_up_m + 8;
+    return input;
+}
+
+inline constexpr std::array gfx1250_gridbased_row0_aligned_cd{
+    aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[0]),
+    aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[1]),
+};
+inline constexpr std::array gfx1250_gridbased_row0_mixed_cd{
+    aligned_fp32_output_pitch(gfx1250_gridbased_row0_mixed[0]),
+    aligned_fp32_output_pitch(gfx1250_gridbased_row0_mixed[1]),
+    aligned_fp32_output_pitch(gfx1250_gridbased_row0_mixed[2]),
+};
+inline constexpr std::array gfx1250_gridbased_row0_no_c{
+    aligned_fp32_output_pitch(k0_bench::workload{"row0-no-c", 256, 128, 128}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_vector_output_cases{
+    register128_case{"row0-aligned-cd", gfx1250_gridbased_row0_aligned_cd, true},
+    gfx1250_gridbased_row0_cases[0], gfx1250_gridbased_row0_cases[1],
+    register128_case{.name = "row0-mixed-cd", .workloads = gfx1250_gridbased_row0_mixed_cd, .mixed_epilogue = true},
+    register128_case{"row0-no-c", gfx1250_gridbased_row0_no_c},
+};
+inline constexpr auto gfx1250_gridbased_row0_vector_output = [] {
+    auto experiment = gfx1250_gridbased_row0;
+    experiment.cases = gfx1250_gridbased_row0_vector_output_cases;
+    experiment.profile_label = "gfx1250-kn-row0-vector-output-profile";
+    return experiment;
+}();
 static_assert([] {
     const auto [m, n] = gfx1250_gridbased_throughput.kernel.tile;
     unsigned workgroups = 0;
@@ -427,6 +459,20 @@ inline constexpr register128_experiment gfx942_row281_paired{
      true, argument_packet::full, {}, {}, tensilelite::kernel::target::gfx942, {16, 128}, 256, 1, 1, false},
     gfx942_row281_cases, gfx942_mi300x_compute_units, "row281-paired-profile",
 };
+
+inline constexpr std::array gfx942_row281_null_c_workloads{
+    k0_bench::workload{"zero-beta-null-c", 15, 127, 129, 1, 3, 5, 0, 0, 0.0f, 0.5f},
+};
+inline constexpr std::array gfx942_row281_offset_cases{
+    gfx942_row281_cases[0], gfx942_row281_cases[1], gfx942_row281_cases[2], gfx942_row281_cases[3],
+    register128_case{"zero-beta-null-c-clipped-columns", gfx942_row281_null_c_workloads},
+};
+inline constexpr auto gfx942_row281_offsets = [] {
+    auto experiment = gfx942_row281_paired;
+    experiment.cases = gfx942_row281_offset_cases;
+    experiment.profile_label = "row281-offsets-profile";
+    return experiment;
+}();
 
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);

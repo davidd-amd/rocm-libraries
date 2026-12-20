@@ -69,12 +69,16 @@ constexpr unsigned reduction_width(matrix_instruction instruction) {
     }
 }
 
+enum class output_element_axis { contiguous_m, contiguous_n, interleaved_n };
+
 struct traversal {
     llvm::Value *batch, *row, *operand_column, *output_column, *k_lane;
     llvm::Value *split_index, *split_count, *tile_x, *tile_y, *groups_x;
-    unsigned output_column_stride = 1;
+    output_element_axis output_axis = output_element_axis::contiguous_n;
     matrix_instruction instruction = matrix_instruction::mfma;
     kernel::fragment_grid wave_fragments{};
+
+    bool output_rows_contiguous() const { return output_axis == output_element_axis::contiguous_m; }
 };
 
 inline constexpr unsigned matrix_fragment_columns = 16;
@@ -194,6 +198,10 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const output_parameters& options, llvm::Value* accumulator,
                  llvm::Type* cd_type, bool enable_bf16_bias, kernel::output_element_loop loop_policy);
 llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta);
+llvm::Value* aligned_simple_fp32_output(ir_builder& ir, const matrix_view& c, const matrix_view& d,
+                                        const output_parameters& options);
+void emit_aligned_fp32_rows(ir_builder& ir, const traversal& lane, const matrix_view& c, const matrix_view& d,
+                            const output_parameters& options, llvm::Value* accumulator);
 void emit_workspace_output(ir_builder& ir, const extents& size, const traversal& lane,
                            const matrix& c, const matrix_view& batch_d,
                            llvm::Value* split_index, llvm::Value* accumulator);

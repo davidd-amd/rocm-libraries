@@ -244,7 +244,7 @@ K/N and K/K variants keep the same MFMA16 builders.
 The DepthU128 layouts fit within
 64 KiB of LDS, and both LTO modes match the original packet and
 exact CPU results on both launch routes.
-[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md) · [DepthU128 64×32 and 32×64](gfx942-k1-kn-depth128-fragments.md) · [Bounded fragment cohort](gfx942-k1-bounded-fragments.md) · [Four column fragments](gfx942-k1-four-column-fragments.md) · [Remaining four-fragment rows](gfx942-k1-residual-four-fragments.md) · [Three column fragments](gfx942-k1-three-column-fragments.md) · [Named HSS single-split](gfx942-k1-hss-single-split.md) · [Three row fragments](gfx942-k1-three-row-fragments.md) · [Three by two fragments](gfx942-k1-three-by-two-fragments.md) · [Three by three fragments](gfx942-k1-three-by-three-fragments.md) · [96×32 DepthU64](gfx942-k1-96x32-depth64-fragments.md) · [96×32 and 32×96 DepthU32](gfx942-k1-rotated-three-fragments.md) · [48×64 and 64×48 linear waves](gfx942-k1-linear-three-fragments.md) · [Row 281 paired LDS](gfx942-k1-row281-paired-lds.md)
+[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md) · [DepthU128 64×32 and 32×64](gfx942-k1-kn-depth128-fragments.md) · [Bounded fragment cohort](gfx942-k1-bounded-fragments.md) · [Four column fragments](gfx942-k1-four-column-fragments.md) · [Remaining four-fragment rows](gfx942-k1-residual-four-fragments.md) · [Three column fragments](gfx942-k1-three-column-fragments.md) · [Named HSS single-split](gfx942-k1-hss-single-split.md) · [Three row fragments](gfx942-k1-three-row-fragments.md) · [Three by two fragments](gfx942-k1-three-by-two-fragments.md) · [Three by three fragments](gfx942-k1-three-by-three-fragments.md) · [96×32 DepthU64](gfx942-k1-96x32-depth64-fragments.md) · [96×32 and 32×96 DepthU32](gfx942-k1-rotated-three-fragments.md) · [48×64 and 64×48 linear waves](gfx942-k1-linear-three-fragments.md) · [Row 281 paired LDS](gfx942-k1-row281-paired-lds.md) · [Row 281 bounded addressing and output](gfx942-k1-row281-output-unroll.md)
 [FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
@@ -282,7 +282,7 @@ loads as the main cost in the current LLVM code. Three opt-in Tensor DMA
 settings progressively reuse B and then A and B across WMMA operations.
 The separate 192-workgroup K1024 fixture measures larger dispatches
 using the same writer image and launch routes.
-[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md) · [Tensor DMA CPU proof](gfx1250-gridbased-grouped-tensor-dma.md) · [192-workgroup CPU matrix](gfx1250-gridbased-grouped-throughput.md) · [DepthU loop](gfx1250-gridbased-grouped-depth-loop.md) · [Two-bank overlap](gfx1250-gridbased-grouped-two-bank-overlap.md) · [K/K Tensor DMA](gfx1250-gridbased-grouped-kk-tensor.md) · [FP16 C/D Tensor DMA](gfx1250-gridbased-grouped-hhs-tensor.md) · [M/K and M/N Tensor DMA](gfx1250-gridbased-grouped-device.md#compare-the-mk-and-mn-hss-rows) · [256×128 K/N HSS](gfx1250-gridbased-grouped-device.md#compare-the-256128-kn-hss-row)
+[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md) · [Tensor DMA CPU proof](gfx1250-gridbased-grouped-tensor-dma.md) · [192-workgroup CPU matrix](gfx1250-gridbased-grouped-throughput.md) · [DepthU loop](gfx1250-gridbased-grouped-depth-loop.md) · [Two-bank overlap](gfx1250-gridbased-grouped-two-bank-overlap.md) · [K/K Tensor DMA](gfx1250-gridbased-grouped-kk-tensor.md) · [FP16 C/D Tensor DMA](gfx1250-gridbased-grouped-hhs-tensor.md) · [M/K and M/N Tensor DMA](gfx1250-gridbased-grouped-device.md#compare-the-mk-and-mn-hss-rows) · [256×128 K/N HSS](gfx1250-gridbased-grouped-device.md#compare-the-256128-kn-hss-row) · [Aligned vector output](gfx1250-gridbased-grouped-device.md#compare-native-wmma-orientation-and-guarded-cd-vectors)
 
 ## Grouped operand staging on gfx942
 
@@ -369,7 +369,7 @@ use FP32 output. Both LTO builds match the native workspace planes
 and D. Four-part selection now accepts 15 of the 1,656 rows in these
 eight pinned Origami catalogs. The new 96×32 profiles stay outside
 selection because they spill scalar registers.
-[32×32 operand layouts](gfx950-stream-k-32x32-layouts.md)
+[32×32 operand layouts](gfx950-stream-k-32x32-layouts.md) · [Named 32×64 comparison](gfx950-stream-k-32x64-benchmark.md)
 
 HHS rows 161 and 174 reuse the FP32 partial workspace and ordered
 four-part fold. Both read FP16 C and write FP16 D. Row 161 stores one

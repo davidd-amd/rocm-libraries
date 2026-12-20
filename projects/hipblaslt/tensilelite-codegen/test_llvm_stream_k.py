@@ -59,7 +59,8 @@ def expected_argument(name, offset, encoding):
 
 
 def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank,
-                           tile_rows=160, input_encoding="f16", output_encoding="f32", panel_depth=32, pad_a32=False):
+                           tile_rows=160, tile_columns=32, input_encoding="f16", output_encoding="f32",
+                           panel_depth=32, pad_a32=False):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", obj], text=True)
@@ -84,9 +85,9 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
     descriptor = kernel_descriptor(dump)
     if depth128:
         compact_lds, padded_lds = {
-            32: (4100, 4484), 64: (6148, 6660), 96: (8196, 8836),
-            128: (10244, 11012), 160: (12292, 13188),
-        }[tile_rows]
+            (32, 32): (4100, 4484), (64, 32): (6148, 6660), (96, 32): (8196, 8836),
+            (128, 32): (10244, 11012), (160, 32): (12292, 13188), (32, 64): (6148, 6788),
+        }[(tile_rows, tile_columns)]
         expected_lds = compact_lds if args.compact_lds else padded_lds
         # Only the operand panels grow. The persistent mailbox still occupies four bytes.
         expected_lds = 4 + (expected_lds - 4) * (panel_depth // 32)
@@ -107,7 +108,7 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
             raise ValueError(f"{symbol} descriptor {field} expected {value}, got {descriptor[field]}")
 
 
-def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
+def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160, tile_columns=32,
                          input_encoding="f16", output_encoding="f32", operand_layout=""):
     suffix = ""
     if output_encoding == "f16":
@@ -117,12 +118,14 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     if operand_layout:
         suffix += f"-{operand_layout}"
     profile_name = profile + suffix
-    configuration = f"k0-{tile_rows}x32-sk5-{profile_name}"
+    configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile_name}"
+    if tile_columns == 64:
+        configuration += "-hss-kn"
     if experiment:
         configuration += f"-{experiment}"
     symbol = f"tensilelite_stream_k5_{profile.replace('-', '_')}"
-    if tile_rows != 160:
-        symbol += f"_{tile_rows}x32"
+    if (tile_rows, tile_columns) != (160, 32):
+        symbol += f"_{tile_rows}x{tile_columns}"
     symbol += suffix.replace("-", "_")
     first, second = (work / f"{configuration}-{i}.s" for i in (0, 1))
     command = [args.program, "--emit-config", configuration, "--target", "gfx950", "--output"]
@@ -145,7 +148,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     large_panel = experiment in ("wide128-panel64", "wide128-panel64-fragment-phi") or transposed
     panel_depth = 64 if large_panel else 32
     verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128,
-                           double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding,
+                           double_bank=double_bank, tile_rows=tile_rows, tile_columns=tile_columns,
+                           input_encoding=input_encoding,
                            output_encoding=output_encoding, panel_depth=panel_depth, pad_a32=pad_a32)
     assembly = first.read_text()
     mfma_count = len(re.findall(rf"^\s*v_mfma_f32_16x16x32_{input_encoding} ", assembly, re.M))
@@ -157,7 +161,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         # The two wide loop phases share the scalar fallback body.
         expected_counts = (3 * 5 * (panel_depth // 32),)
     if tile_rows != 160:
-        expected_counts = (tile_rows // 32 * (2 if wide else 1),)
+        expected_counts = (tile_rows // 32 * (tile_columns // 32) * (2 if wide else 1),)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
     scalar_base_load = r"^\s*global_load_dwordx4 v\[\d+:\d+\], v\d+, s\[\d+:\d+\]"
@@ -214,10 +218,14 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         image = work / f"{configuration}.hsaco"
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
         verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128,
-                               double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding,
-                               output_encoding=output_encoding, panel_depth=panel_depth, pad_a32=pad_a32)
+                               double_bank=double_bank, tile_rows=tile_rows, tile_columns=tile_columns,
+                               input_encoding=input_encoding, output_encoding=output_encoding,
+                               panel_depth=panel_depth, pad_a32=pad_a32)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+        if tile_columns == 64:
+            subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
+            return assembly
         geometry = [] if tile_rows == 160 else [str(tile_rows)]
         subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}", *geometry], check=True, env=env)
         if depth128 or profile in ("dynamic", "split2", "mixed-split2"):
@@ -901,6 +909,7 @@ def main():
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
+        verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=64)
         verify_named_profile(args, work, "split4-depth128", tile_rows=128, output_encoding="f16")
         vector_workspace = verify_named_profile(args, work, "split4-depth128", "workspace-vector",
                                                 tile_rows=128, output_encoding="f16")

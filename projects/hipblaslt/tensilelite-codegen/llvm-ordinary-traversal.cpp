@@ -239,12 +239,20 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     };
     auto* row_base = wave_base(tile_x, tile_m, wave_m, matrix_m);
     auto* column_base = wave_base(tile_y, tile_n, wave_n, matrix_n);
+    auto output_axis = instruction == matrix_instruction::wmma_16
+        ? output_element_axis::interleaved_n : output_element_axis::contiguous_n;
+#ifdef TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT
+    if (grouped_256x128 && config.depth_u == 128 && config.ab == kernel::ab_format::f16 &&
+        config.cd == kernel::cd_format::f32 && config.operands == kernel::operand_layout{} &&
+        config.epilogue == kernel::epilogue_fields::scale_bias_activation)
+        output_axis = output_element_axis::contiguous_m;
+#endif
     return {batch,
             ir.CreateAdd(row_base, lane_coordinate, "row"),
             ir.CreateAdd(column_base, lane_coordinate, "operand.column"),
             ir.CreateAdd(column_base, output_column_offset, "output.column"),
             operand_k_offset,
-            split_index, count, tile_x, tile_y, groups_m, instruction == matrix_instruction::wmma_16 ? 2u : 1u,
+            split_index, count, tile_x, tile_y, groups_m, output_axis,
             instruction, config.wave_fragments};
 }
 
@@ -268,8 +276,8 @@ llvm::Value* output_element_offset(ir_builder& ir, const traversal& lane, llvm::
         auto* block = ir.CreateAnd(element, llvm::ConstantInt::get(element_type, ~3ull));
         return ir.CreateAdd(element, block);
     }
-    if (lane.output_column_stride != 1)
-        return ir.CreateMul(element, llvm::ConstantInt::get(element->getType(), lane.output_column_stride));
+    if (lane.output_axis == output_element_axis::interleaved_n)
+        return ir.CreateMul(element, llvm::ConstantInt::get(element->getType(), 2));
     return element;
 }
 

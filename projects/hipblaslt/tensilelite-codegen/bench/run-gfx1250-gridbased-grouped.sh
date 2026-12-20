@@ -12,6 +12,7 @@ layout=kn
 precision=hss
 m_contiguous_a=0
 row0=0
+row0_vector_output=0
 benchmark=--gfx1250-gridbased
 case ${1-} in
     --kk|--mk|--mn)
@@ -19,10 +20,11 @@ case ${1-} in
         benchmark+=-$layout
         if [[ $layout != kk ]]; then m_contiguous_a=1; fi
         shift ;;
-    --kn-row0)
+    --kn-row0|--kn-row0-vector-output)
         layout=kn-row0
         benchmark+=-kn-row0
         row0=1
+        if [[ $1 == --kn-row0-vector-output ]]; then row0_vector_output=1; fi
         shift ;;
 esac
 if [[ ${1-} == --hhs ]]; then
@@ -40,6 +42,8 @@ if [[ ${1-} == --throughput ]]; then
     benchmark+=-throughput
     throughput=1
     shift
+elif (( row0_vector_output )); then
+    benchmark+=-vector-output
 else
     benchmark+=-grouped
 fi
@@ -76,6 +80,8 @@ declare -Ar row0_images=(
     [kn-row0-scalar/on]=f0a0091b4f984c6184c7d8e60c3b59769a601a055c6e9897e96979c6d8ea0495
     [kn-row0-tensor-ab-depth-loop/off]=471ff32dfdc6e4f44fc0bf4a07589101de478553d9eb9037eca606cace07c699
     [kn-row0-tensor-ab-depth-loop/on]=d1fd9552b2f1325b8215765e2c925f5489af13e3f25d79c1780f03019c4e0f82
+    [kn-row0-tensor-vector-output/off]=7b00462bd103fa922e676fbe843c974c0cf71ae4faf8393e8b9e0ec8e29b0fac
+    [kn-row0-tensor-vector-output/on]=711003fc5d2e6373de914ec081e9091461f01e4efba758aa1844759bb0789621
 )
 
 cache_value() {
@@ -109,6 +115,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             kn/hhs/kn-hhs-scalar|kn/hhs/kn-hhs-tensor-ab-depth-loop|\
             kk/hhs/kk-hhs-scalar|kk/hhs/kk-hhs-tensor-ab-depth-loop|\
             mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
+            kn-row0/hss/kn-row0-tensor-vector-output)
+                (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
             *) fail "Unknown staging profile: $arm for $layout" ;;
         esac
         [[ $mode == off || $mode == on ]] || fail "Unknown LTO mode for $arm: $mode"
@@ -118,6 +126,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
     done < "$matrix"
     if (( row0 )); then
         arms=(kn-row0-scalar kn-row0-tensor-ab-depth-loop)
+        if (( row0_vector_output )); then arms+=(kn-row0-tensor-vector-output); fi
         optional_arms=()
         tensor_option=TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
         tensor_prefix=kn-row0-tensor-
@@ -175,6 +184,12 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             fi
             [[ $(cache_value "$cache" "$tensor_option" "$default_tensor") == "$tensor" ]] ||
                 fail "$key has the wrong $tensor_option"
+            if (( row0 )); then
+                vector=OFF
+                if [[ $arm == kn-row0-tensor-vector-output ]]; then vector=ON; fi
+                [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT OFF) == "$vector" ]] ||
+                    fail "$key has the wrong TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT"
+            fi
             opt=$(cache_value "$cache" TL_LLVM_BACKEND_OPT_LEVEL) ||
                 fail "$key has no TL_LLVM_BACKEND_OPT_LEVEL"
             if [[ -z $backend_opt ]]; then backend_opt=$opt; fi
@@ -193,7 +208,7 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
@@ -303,7 +318,7 @@ for key in "${runs[@]}"; do
             a-plus-b) fixed_lds=4096 ;;
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
-            kn-row0-tensor-ab-depth-loop) fixed_lds=98304 ;;
+            kn-row0-tensor-ab-depth-loop|kn-row0-tensor-vector-output) fixed_lds=98304 ;;
             tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
@@ -312,6 +327,11 @@ for key in "${runs[@]}"; do
         if [[ $key == direct/* ]]; then
             grep -Eq '^[[:space:]]*global_load_tr16_b128[[:space:]]' "$directory/first.s" ||
                 fail "$key generated without the direct B transposing load"
+        fi
+        if [[ $key == kn-row0-tensor-vector-output/* ]]; then
+            grep -Eq '^[[:space:]]*global_load_b128[[:space:]]' "$directory/first.s" &&
+                grep -Eq '^[[:space:]]*global_store_b128[[:space:]]' "$directory/first.s" ||
+                fail "$key generated without the expected 128-bit C/D output"
         fi
         if [[ $key == tensor-*/* || $key == *-tensor-*/* ]]; then
             copies=$(grep -Ec '^[[:space:]]*tensor_load_to_lds[[:space:]]' "$directory/first.s" || true)
@@ -326,7 +346,7 @@ done
 
 verify_rows() {
     awk -F '\t' -v phase="$2" -v throughput="$throughput" -v layout="$layout" -v precision="$precision" \
-        -v mixed_epilogue="$check_mixed_epilogue" '
+        -v mixed_epilogue="$check_mixed_epilogue" -v row0_vector_output="$row0_vector_output" '
         $1 == phase {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
@@ -334,7 +354,10 @@ verify_rows() {
             if (layout == "kn-row0") {
                 if ($2 == "row0-aligned") { if ($5 != 2 || $6 != 3 || $7 != 98304) bad=1 }
                 else if ($2 == "row0-edge") { if ($5 != 1 || $6 != 4 || $7 != 33153) bad=1 }
-                else if ($2 == "row0-mixed") { if ($5 != 3 || $6 != 6 || $7 != 98689) bad=1 }
+                else if ($2 == "row0-mixed" && !row0_vector_output) { if ($5 != 3 || $6 != 6 || $7 != 98689) bad=1 }
+                else if ($2 == "row0-aligned-cd" && row0_vector_output) { if ($5 != 2 || $6 != 3 || $7 != 98304) bad=1 }
+                else if ($2 == "row0-mixed-cd" && row0_vector_output) { if ($5 != 3 || $6 != 6 || $7 != 98689) bad=1 }
+                else if ($2 == "row0-no-c" && row0_vector_output) { if ($5 != 1 || $6 != 1 || $7 != 32768) bad=1 }
                 else bad=1
             } else if ($2 == "mixed-epilogue") {
                 if (!mixed_epilogue || $5 != 3 || $6 != 4 || $7 != 3846)
@@ -351,15 +374,19 @@ verify_rows() {
         }
         END {
             expected = throughput ? (mixed_epilogue ? 8 : 4) : (mixed_epilogue || layout == "kk" ? 16 : 12)
+            if (row0_vector_output) expected = 20
             if (bad || n != expected) exit 1
         }
     ' "$1"
 }
 
 verify_throughput_samples() {
-    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" '
+    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" -v row0_vector_output="$row0_vector_output" '
         $1 == "sample" {
-            valid_fixture = row0 ? $2 ~ /^(row0-aligned|row0-edge)$/ : $2 == "throughput-k1024-192-wg"
+            if (row0_vector_output)
+                valid_fixture = $2 ~ /^(row0-aligned-cd|row0-aligned|row0-edge)$/
+            else
+                valid_fixture = row0 ? $2 ~ /^(row0-aligned|row0-edge)$/ : $2 == "throughput-k1024-192-wg"
             if (NF != 7 || !valid_fixture ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(0|[1-9][0-9]*)$/ || $4 >= rounds ||
                 $5 !~ /^[01]$/ || $6 != (($4+$5)%2 ? "llvm" : "native") || seen[$2,$3,$4,$5]++ ||
@@ -367,7 +394,7 @@ verify_throughput_samples() {
                 bad=1
             ++n
         }
-        END { if (bad || rounds < 2 || rounds % 2 || n != (row0 ? 8 : 4) * rounds) exit 1 }
+        END { if (bad || rounds < 2 || rounds % 2 || n != (row0_vector_output ? 12 : row0 ? 8 : 4) * rounds) exit 1 }
     ' "$1"
 }
 

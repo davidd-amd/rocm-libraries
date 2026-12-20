@@ -168,6 +168,63 @@ llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta) {
     return ir.CreateICmpNE(bits, ir.getInt32(0));
 }
 
+llvm::Value* aligned_simple_fp32_output(ir_builder& ir, const matrix_view& c, const matrix_view& d,
+                                        const output_parameters& options) {
+    const auto aligned = [&](const matrix_view& matrix) {
+        auto* base = ir.CreatePtrToInt(matrix.base, ir.getInt64Ty());
+        auto* address_aligned = ir.CreateICmpEQ(ir.CreateAnd(base, ir.getInt64(15)), ir.getInt64(0));
+        auto* stride_aligned = ir.CreateICmpEQ(ir.CreateAnd(matrix.stride, ir.getInt32(3)), ir.getInt32(0));
+        return ir.CreateAnd(address_aligned, stride_aligned);
+    };
+    auto* activation_is_none = ir.CreateICmpEQ(options.activation,
+                                               ir.getInt32(static_cast<unsigned>(Activation::None)));
+    auto* plain = ir.CreateAnd(ir.CreateAnd(is_null(ir, options.scale), is_null(ir, options.bias)),
+                              activation_is_none);
+    if (options.scalar_scale_a)
+        plain = ir.CreateAnd(plain, ir.CreateAnd(is_null(ir, options.scalar_scale_a),
+                                               is_null(ir, options.scalar_scale_b)));
+    auto* c_valid = ir.CreateOr(ir.CreateNot(output_reads_c(ir, options.beta)), aligned(c));
+    return ir.CreateAnd(plain, ir.CreateAnd(aligned(d), c_valid));
+}
+
+void emit_aligned_fp32_rows(ir_builder& ir, const traversal& lane, const matrix_view& c, const matrix_view& d,
+                            const output_parameters& options, llvm::Value* accumulator) {
+    auto* type = llvm::FixedVectorType::get(ir.getFloatTy(), 4);
+    auto* row = ir.CreateZExt(lane.row, ir.getInt64Ty());
+    auto* column = ir.CreateZExt(lane.output_column, ir.getInt64Ty());
+    auto* alpha = ir.CreateVectorSplat(4, options.alpha);
+    auto* beta = ir.CreateVectorSplat(4, options.beta);
+    auto* zero = llvm::Constant::getNullValue(type);
+    auto* one = llvm::ConstantVector::getSplat(llvm::ElementCount::getFixed(4), number(ir, 1.0));
+    const auto output = [&](bool use_c) {
+        for (int first_component = 0; first_component < 8; first_component += 4) {
+            const std::array indices{first_component, first_component + 1, first_component + 2, first_component + 3};
+            auto* product = ir.CreateFMul(ir.CreateShuffleVector(accumulator, indices), alpha);
+            auto* value = ir.CreateFMul(product, one);
+            auto* first = ir.CreateAdd(row, ir.getInt64(first_component));
+            if (use_c) {
+                auto* address = output_slot(ir, ir.getFloatTy(), c, first, column);
+                auto* previous = ir.CreateAlignedLoad(type, address, llvm::Align(16));
+                value = ir.CreateIntrinsic(llvm::Intrinsic::fma, {type}, {previous, beta, value});
+            }
+            auto* result = ir.CreateFAdd(value, zero);
+            auto* address = output_slot(ir, ir.getFloatTy(), d, first, column);
+            ir.CreateAlignedStore(result, address, llvm::Align(16));
+        }
+    };
+    auto* load_c = block(ir, "output.wide.beta.active");
+    auto* skip_c = block(ir, "output.wide.beta.zero");
+    auto* done = block(ir, "output.wide.done");
+    ir.CreateCondBr(output_reads_c(ir, options.beta), load_c, skip_c);
+    ir.SetInsertPoint(load_c);
+    output(true);
+    ir.CreateBr(done);
+    ir.SetInsertPoint(skip_c);
+    output(false);
+    ir.CreateBr(done);
+    ir.SetInsertPoint(done);
+}
+
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,
                  const output_parameters& options, llvm::Value* accumulator,
@@ -189,16 +246,17 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     ir.CreateCondBr(ir.CreateAnd(row_valid, column_valid), prepare, done);
 
     ir.SetInsertPoint(prepare);
-    auto* row = ir.CreateZExt(lane.row, ir.getInt64Ty());
+    const bool along_rows = lane.output_rows_contiguous();
+    auto* first_row = ir.CreateZExt(lane.row, ir.getInt64Ty());
     auto* first_column = ir.CreateZExt(lane.output_column, ir.getInt64Ty());
-    auto* columns = ir.CreateZExt(size.n, ir.getInt64Ty());
+    auto* extent = ir.CreateZExt(along_rows ? size.m : size.n, ir.getInt64Ty());
     auto* alpha = options.alpha;
     if (options.scalar_scale_a) {
         auto* first = ir.CreateFMul(alpha, load_scale(ir, options.scalar_scale_a, ir.getInt64(0)));
         alpha = ir.CreateFMul(first, load_scale(ir, options.scalar_scale_b, ir.getInt64(0)));
     }
-    auto* scale = load_scale(ir, options.scale, row);
-    auto* bias = load_bias(ir, options, lane.batch, row, enable_bf16_bias);
+    auto* scale = along_rows ? nullptr : load_scale(ir, options.scale, first_row);
+    auto* bias = along_rows ? nullptr : load_bias(ir, options, lane.batch, first_row, enable_bf16_bias);
     auto* use_c = output_reads_c(ir, options.beta);
     auto* begin_loop = ir.GetInsertBlock();
     ir.CreateBr(loop);
@@ -207,19 +265,26 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     auto* element = ir.CreatePHI(ir.getInt32Ty(), 2, "output.element");
     element->addIncoming(ir.getInt32(0), begin_loop);
     auto* offset = output_element_offset(ir, lane, ir.CreateZExt(element, ir.getInt64Ty()));
-    auto* column = ir.CreateAdd(first_column, offset);
+    auto* row = along_rows ? ir.CreateAdd(first_row, offset) : first_row;
+    auto* column = along_rows ? first_column : ir.CreateAdd(first_column, offset);
+    auto* coordinate = along_rows ? row : column;
     if (advance) {
         // Predicate memory accesses while keeping the loop trip count constant.
-        ir.CreateCondBr(ir.CreateICmpULT(column, columns), value, advance);
+        ir.CreateCondBr(ir.CreateICmpULT(coordinate, extent), value, advance);
     } else {
         auto* in_bounds = ir.CreateAnd(ir.CreateICmpULT(element, ir.getInt32(count)),
-                                        ir.CreateICmpULT(column, columns));
+                                        ir.CreateICmpULT(coordinate, extent));
         ir.CreateCondBr(in_bounds, value, done);
     }
 
     ir.SetInsertPoint(value);
+    if (along_rows) {
+        scale = load_scale(ir, options.scale, row);
+        bias = load_bias(ir, options, lane.batch, row, enable_bf16_bias);
+    }
     auto* product = ir.CreateFMul(ir.CreateExtractElement(accumulator, element), alpha);
     auto* scaled = ir.CreateFMul(product, scale);
+    auto* scaled_block = ir.GetInsertBlock();
     ir.CreateCondBr(use_c, load_c, store);
 
     ir.SetInsertPoint(load_c);
@@ -231,7 +296,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
 
     ir.SetInsertPoint(store);
     auto* sum = ir.CreatePHI(ir.getFloatTy(), 2);
-    sum->addIncoming(scaled, value);
+    sum->addIncoming(scaled, scaled_block);
     sum->addIncoming(combined, load_c);
     auto* result = emit_activation(ir, ir.CreateFAdd(sum, bias), options);
     if (!cd_type->isFloatTy())

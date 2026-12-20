@@ -586,6 +586,22 @@ inline constexpr named_k1_request k1_gfx942_row281_paired_request{
      k1_paired_lds_configuration(*k1_gfx942_16x128_hhs_kk_depth64_request.request.options),
      kernel::configuration_id::k1}};
 
+constexpr named_k1_request k1_gfx942_row281_offset_request(std::string_view name, unsigned index,
+                                                           kernel::output_element_loop output_loop) {
+    auto selection = k1_gfx942_row281_paired_request;
+    selection.name = name;
+    selection.request.solution_index = index;
+    auto& config = *selection.request.options;
+    config.bounded_global_a = true;
+    config.bounded_global_b = true;
+    config.output_loop = output_loop;
+    return selection;
+}
+
+inline constexpr auto k1_gfx942_row281_bounded_request = k1_gfx942_row281_offset_request(
+    "k1-16x128-mfma16-hhs-k-k-depth64-paired-read128-offset32", 207, kernel::output_element_loop::counted);
+inline constexpr auto k1_gfx942_row281_unroll_request = k1_gfx942_row281_offset_request(
+    "k1-16x128-mfma16-hhs-k-k-depth64-paired-read128-offset32-unroll", 208, kernel::output_element_loop::full_unroll);
 
 inline constexpr auto k1_gfx942_16x128_hss_kk_depth32_request =
     k1_gfx942_typed_request("k1-16x128-mfma16-hss-k-k-depth32", 140, {16, 128},
@@ -845,6 +861,8 @@ inline constexpr std::array k1_gfx942_typed_requests{
     k1_gfx942_16x128_hhs_kk_depth32_request,
     k1_gfx942_16x128_hhs_kk_depth64_request,
     k1_gfx942_row281_paired_request,
+    k1_gfx942_row281_bounded_request,
+    k1_gfx942_row281_unroll_request,
     k1_gfx942_16x128_hss_kk_depth32_request,
     k1_gfx942_16x128_hss_kk_depth64_request,
     k1_gfx942_64x32_hhs_kk_depth128_request,

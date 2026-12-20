@@ -679,23 +679,27 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
 
     check(hipEventCreate(&hip.start), "create Stream-K start event");
     check(hipEventCreate(&hip.stop), "create Stream-K stop event");
-    std::ostringstream campaign_samples;
+    const bool buffer_samples = campaign || catalog_parts.has_value();
+    std::ostringstream pending_samples;
     const auto sample = [&](stream_k_pair& pair, const stream_k_arm& arm, int round, std::size_t position) {
         launch(pair, arm, round >= 0);
         if (round < 0)
             return;
         float milliseconds{};
-        const auto measure = workspace_bss ? "measure row 166 Stream-K"
+        const auto measure = catalog_parts ? "measure Stream-K catalog pair"
+            : workspace_bss ? "measure row 166 Stream-K"
             : workspace_comparison ? "measure row 165 Stream-K" : "measure row 162 Stream-K";
         check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), measure);
         if (!std::isfinite(milliseconds) || milliseconds <= 0)
-            throw std::runtime_error(workspace_bss ? "invalid row 166 timing"
+            throw std::runtime_error(catalog_parts ? "invalid Stream-K catalog timing"
+                : workspace_bss ? "invalid row 166 timing"
                 : workspace_comparison ? "invalid row 165 timing" : "invalid row 162 timing");
-        const auto record = campaign ? campaign->sample_record : workspace_bss ? "row166_workspace_sample"
+        const auto record = catalog_parts ? "stream_k_catalog_sample"
+            : campaign ? campaign->sample_record : workspace_bss ? "row166_workspace_sample"
             : workspace_comparison ? "row165_workspace_sample"
             : combined ? "row162_combined_sample"
             : fixed_parts ? "row162_four_sample" : "row162_sample";
-        std::ostream& output = campaign ? campaign_samples : std::cout;
+        std::ostream& output = buffer_samples ? pending_samples : std::cout;
         output << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
                   << arm.label << '\t' << 1000 * milliseconds << '\n';
     };
@@ -724,13 +728,13 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
                 const auto arms = part_count_arms(pair);
                 const auto first = (index + pair.parts) % 2;
                 sample(pair, arms[first], round, position);
-                sample(pair, arms[1 - first], round, position);
+                sample(pair, arms[1 - first], round, catalog_parts ? position + 1 : position);
             }
         }
     }
     verify_all();
-    if (campaign)
-        std::cout << campaign_samples.str();
+    if (buffer_samples)
+        std::cout << pending_samples.str();
 }
 
 void select_stream_k_device(bool catalog = false) {
@@ -763,6 +767,15 @@ hipFunction_t load_stream_k_image(launch_context& hip, const char* image, const 
     return load_kernel(hip, image, symbol,
                        catalog ? "load Stream-K catalog code object" : "load row 162 code object",
                        catalog ? "look up Stream-K catalog symbol" : "look up row 162 symbol");
+}
+
+int read_stream_k_count(std::string_view text) {
+    int count{};
+    const auto* end = text.data() + text.size();
+    const auto [next, error] = std::from_chars(text.data(), end, count);
+    if (error != std::errc{} || next != end || count < 0)
+        throw std::invalid_argument("expected a nonnegative Stream-K repetition count");
+    return count;
 }
 
 int run_stream_k_comparison(int argc, char** argv, stream_k_comparison comparison) {
@@ -802,16 +815,8 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
             ? "expected --stream-k-row162-four verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR_BASELINE LOAD128 SCALAR_PREFETCH [WARMUPS ROUNDS]"
             : "expected --stream-k-row162 verify|time ORIGINAL ORIGINAL_SYMBOL SPLIT2 SPLIT3 SPLIT4 [WARMUPS ROUNDS]");
     }
-    const auto read_count = [](std::string_view text) {
-        int count{};
-        const auto* end = text.data() + text.size();
-        const auto [next, error] = std::from_chars(text.data(), end, count);
-        if (error != std::errc{} || next != end || count < 0)
-            throw std::invalid_argument("expected a nonnegative Stream-K repetition count");
-        return count;
-    };
-    const int warmups = action == "time" ? read_count(argv[verify_argc]) : 0;
-    const int rounds = action == "time" ? read_count(argv[verify_argc + 1]) : 0;
+    const int warmups = action == "time" ? read_stream_k_count(argv[verify_argc]) : 0;
+    const int rounds = action == "time" ? read_stream_k_count(argv[verify_argc + 1]) : 0;
     if (action == "time" && rounds == 0)
         throw std::invalid_argument("Stream-K timing requires at least one round");
     if (workspace_compound && action == "time"
@@ -871,14 +876,23 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
 }
 
 int run_stream_k_catalog(int argc, char** argv) {
-    if (argc != 8 || std::string_view(argv[2]) != "verify")
+    const std::string_view action = argc > 2 ? argv[2] : "";
+    const bool timing = action == "time";
+    if ((!timing && (argc != 8 || action != "verify")) || (timing && argc != 10))
         throw std::invalid_argument(
-            "expected --stream-k-catalog verify 31|111|158|161|162-bss|165|166|166-bss|169|170|174|175|181 "
-            "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
+            "expected --stream-k-catalog verify ROW ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL, or "
+            "--stream-k-catalog time 180-32x64-hss-kn ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL WARMUPS ROUNDS");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
         throw std::invalid_argument(
-            "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 166-bss, 169, 170, 174, 175 or 181");
+            "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 166-bss, 169, "
+            "170, 174, 175, 180-32x64-hss-kn or 181");
+    if (timing && profile != &k0_bench::stream_k::row180_32x64_hss_kn)
+        throw std::invalid_argument("Stream-K catalog timing requires the named 180-32x64-hss-kn candidate");
+    const int warmups = timing ? read_stream_k_count(argv[8]) : 0;
+    const int rounds = timing ? read_stream_k_count(argv[9]) : 0;
+    if (timing && (!rounds || rounds % 2 || warmups % 2))
+        throw std::invalid_argument("Stream-K paired timing requires even warmups and positive even rounds");
     if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
         throw std::invalid_argument("Stream-K catalog verification requires both kernel symbols");
 
@@ -890,9 +904,14 @@ int run_stream_k_catalog(int argc, char** argv) {
     kernels[profile->parts - 1] = load_stream_k_image(hip, argv[6], argv[7], true);
     std::cout << "stream_k_catalog_profile\t" << argv[3] << '\t'
               << static_cast<unsigned>(profile->cases.front().depth) << '\t' << profile->parts << '\n';
-    for (const auto& test : profile->cases)
-        run_stream_k_case(hip, kernels, test, 0, 0, stream_k_comparison::part_counts,
+    const auto run = [&](const auto& test, int repetitions, int samples) {
+        run_stream_k_case(hip, kernels, test, repetitions, samples, stream_k_comparison::part_counts,
                           profile->parts, profile->workspace, profile->formats, profile->operands);
+    };
+    for (const auto& test : profile->cases)
+        run(test, 0, 0);
+    if (rounds)
+        run(profile->cases.front(), warmups, rounds);
     return 0;
 }
 
