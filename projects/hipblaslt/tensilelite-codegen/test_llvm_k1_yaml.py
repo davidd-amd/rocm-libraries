@@ -1007,6 +1007,28 @@ def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=Fals
                 raise ValueError(f"gfx942 {suffix} catalog admitted {after}")
 
 
+def verify_gfx942_16x32_guards(args, path, fixture, emit, rejected, configuration, index):
+    abi = ("--launch-abi", "standalone-v3", "--solution-index", str(index))
+    for before, after in (("MacroTile1: 32", "MacroTile1: 64"),
+                          ("WorkGroup: [16, 8, 1]", "WorkGroup: [32, 4, 1]"),
+                          ("StoreVectorWidth: 1", "StoreVectorWidth: 2"),
+                          ("DepthU: 128", "DepthU: 64")):
+        path.write_text(fixture.replace(before, after))
+        failure = subprocess.run([*emit, rejected, *abi], capture_output=True)
+        if failure.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 16x32 row {index} admitted {after!r}")
+    path.write_text(fixture)
+    for bad_abi in ("standalone-v3-104", "universal-v2"):
+        failure = subprocess.run([*emit, rejected, "--launch-abi", bad_abi, "--solution-index", str(index)],
+                                 capture_output=True)
+        if failure.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 16x32 row {index} admitted {bad_abi}")
+    failure = subprocess.run([args.program, "--emit-config", configuration, "--target", "gfx942",
+                              "--output", rejected, "--depth-u", "64"], capture_output=True)
+    if failure.returncode == 0 or rejected.exists():
+        raise ValueError(f"gfx942 16x32 request {configuration} admitted DepthU 64")
+
+
 def verify_gfx942_kk_native_aliases(args, work, full, reference):
     common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
     path = work / "gfx942-k1-kk-alias.yaml"
@@ -1018,6 +1040,7 @@ def verify_gfx942_kk_native_aliases(args, work, full, reference):
         (2398, "0uR2vquMqi4f", 16, 16, 64, "f16", 8, 8, True, "MultipleBuffer", True, 0, 0, 12928, 1),
         (1626, "0uR2vqusjet4", 16, 64, 128, "f16", 8, 2, True, "MultipleBuffer", True, 0, 4, 57600, 1),
         (2402, "0uR2vquMuJoP", 32, 16, 128, "f16", 8, 8, False, "MultipleBuffer", True, 0, 0, 30208, 1),
+        (2083, "0uR2vquY0TjY", 16, 32, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 30976, 8),
         (2084, "0uR2vquXzjYw", 16, 64, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 57600, 8),
         (2182, "0uR2vquTa248", 32, 32, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 51712, 8),
         (2266, "0uR2vquS5kJg", 32, 16, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 30208, 8),
@@ -1049,6 +1072,8 @@ def verify_gfx942_kk_native_aliases(args, work, full, reference):
   ActivationFuncCall: true
   _GlobalAccumulation: {accumulation}
 """
+        if (m, n) == (16, 32):
+            fields += "  StoreVectorWidth: 1\n"
         if mapping == 8:
             fields += """  InternalSupportParams:
     SupportCustomStaggerU: true
@@ -1098,6 +1123,8 @@ def verify_gfx942_kk_native_aliases(args, work, full, reference):
                 ("    UseUniversalArgs: true", "    UseUniversalArgs: false"),
                 ("    UseUniversalArgs: true", "    UseUniversalArgs: true\n    KernArgsVersion: 2"),
             )
+        if (m, n) == (16, 32):
+            verify_gfx942_16x32_guards(args, path, header + fields, emit, refused, configuration, index)
         for before, after in mutations:
             path.write_text(header + fields.replace(before, after))
             failure = subprocess.run([*emit, refused, *abi], capture_output=True)
@@ -1327,6 +1354,7 @@ def verify_gfx942_bbs_native_aliases(args, work, base, reference):
         (1954, "0uR2vqgskxuK", 16, 16, 64, 8, 8, 0, 0, 12928, 1, True),
         (1955, "0uR2vqgsJz3J", 32, 16, 128, 8, 8, 0, 0, 30208, 1, True),
         (1957, "0uR2vqgsF7Ps", 32, 16, 64, 8, 4, 0, 0, 15104, 1, True),
+        (1639, "0uR2vqh4PlK5", 16, 32, 128, 8, 8, 0, 0, 30976, 8, True),
         (1640, "0uR2vqh4IGXE", 16, 64, 128, 8, 8, 0, 0, 57600, 8, True),
         (1738, "0uR2vqh0ai96", 32, 32, 128, 8, 8, 0, 0, 51712, 8, True),
         (1822, "0uR2vqgwtPZl", 32, 16, 128, 8, 8, 0, 0, 30208, 8, True),
@@ -1362,6 +1390,8 @@ def verify_gfx942_bbs_native_aliases(args, work, base, reference):
   ActivationFused: true
   ActivationFuncCall: true
 """
+        if (m, n) == (16, 32):
+            fields += "  StoreVectorWidth: 1\n"
         if mapping == 8:
             fields += """  InternalSupportParams:
     SupportCustomStaggerU: true
@@ -1414,6 +1444,8 @@ def verify_gfx942_bbs_native_aliases(args, work, base, reference):
                 ("    SupportUserGSU: true", "    SupportUserGSU: false"),
                 ("    UseUniversalArgs: true", "    UseUniversalArgs: true\n    KernArgsVersion: 2"),
             )
+        if (m, n) == (16, 32):
+            verify_gfx942_16x32_guards(args, path, header + fields, emit, rejected, configuration, index)
         for before, after in mutations:
             path.write_text((header + fields).replace(before, after))
             failure = subprocess.run([*emit, rejected, *abi], capture_output=True)

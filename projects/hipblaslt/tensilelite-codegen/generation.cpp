@@ -291,6 +291,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
+    if (gfx942_typed && selection.solution_index == app::k1_gfx942_16x32_hhs_request.request.solution_index &&
+        config.depth_u != expected->depth_u)
+        return diagnostic{error_code::invalid_configuration, "gfx942 K1 16x32 HHS requires DepthU 128"};
     const bool typed_depth = config.depth_u == 32 || config.depth_u == 64 || config.depth_u == 128;
     if (gfx942_typed &&
         (!typed_depth ||
@@ -692,8 +695,15 @@ result<generated> generate(const request& selection) {
             && app::is_k0_gfx942_mfma16_solution(selection.solution_index)
             && config.epilogue == epilogue_fields::scale_bias_activation)
             config.launch_layout = gfx942_mfma16_layout(config.ab, config.cd);
+        using codegen::llvm_ordinary::grouped_tensor_dma;
+        auto tensor_dma = grouped_tensor_dma::off;
+#ifdef TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE
+        if (selection.processor == target::gfx1250 && selection.id == configuration_id::k1
+            && selection.solution_index == app::k1_gfx1250_gridbased_kn_hss_solution)
+            tensor_dma = grouped_tensor_dma::TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE;
+#endif
         return codegen::llvm_ordinary::generate(selection.processor, selection.id, config, nullptr,
-                                                 selection.scheduler);
+            selection.scheduler, codegen::llvm_ordinary::default_pipeline(), tensor_dma);
 #else
         const auto& config = **chosen;
         std::ostringstream out;

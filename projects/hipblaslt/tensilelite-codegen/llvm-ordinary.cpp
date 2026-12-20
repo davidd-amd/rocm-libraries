@@ -1040,9 +1040,9 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     ir.SetInsertPoint(done);
 }
 
-void build_kernel(llvm::Module& module, std::string_view symbol,
-                  const kernel::configuration& config, llvm::Function* tile_count,
-                  kernel::configuration_id id, kernel::target processor) {
+static void build_kernel(llvm::Module& module, std::string_view symbol,
+                         const kernel::configuration& config, llvm::Function* tile_count,
+                         kernel::configuration_id id, kernel::target processor, grouped_tensor_dma tensor_dma) {
     auto* entry = create_entry(module, symbol, config, processor);
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
@@ -1210,6 +1210,28 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
             wave32_staging.workitem = workitem;
         }
     }
+    if (tensor_dma != grouped_tensor_dma::off) {
+        if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
+            || prefetch != kernel::global_read_prefetch::two_blocks_ahead
+            || config.launch != kernel::launch_restriction::grouped_single_split
+            || config.depth_u != 256 || config.macro_tile != std::array{32u, 32u}
+            || config.max_workgroup_size != 128 || config.operands != kernel::operand_layout{}
+            || config.ab != kernel::ab_format::f16 || config.cd != kernel::cd_format::f32
+            || config.epilogue != kernel::epilogue_fields::scale_bias_activation
+            || wave32_staging.wide_a || wave32_staging.b.active())
+            throw std::invalid_argument("Tensor DMA requires the scalar-staging gfx1250 K/N HSS grouped request");
+
+        const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
+        const auto panel_count = tensor_dma == grouped_tensor_dma::ab_depth ? 2u : 1u;
+        wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size,
+                                             b_tile_read::lds_transpose, panel_k, panel_count);
+        wave32_staging.workitem = workitem;
+        wave32_staging.tensor_b_depth = config.depth_u;
+        wave32_staging.tensor_b_panel_k = panel_k;
+        if (panel_count == 2)
+            wave32_staging.tensor_a_storage = ir.CreateGEP(ir.getHalfTy(), wave32_staging.b.panel.storage,
+                ir.getInt64(std::uint64_t{config.macro_tile[1]} * panel_k));
+    }
     llvm::Value* acc;
     if (wave32_prefetch) {
 #ifdef TL_LLVM_GFX1250_FULL_BLOCK_ADDRESSING
@@ -1315,6 +1337,11 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateRetVoid();
 }
 
+void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config,
+                  llvm::Function* tile_count, kernel::configuration_id id, kernel::target processor) {
+    build_kernel(module, symbol, config, tile_count, id, processor, grouped_tensor_dma::off);
+}
+
 namespace {
 
 #ifndef TL_ENABLE_LLVM_LTO
@@ -1369,7 +1396,7 @@ const compilation_pipeline& default_pipeline() {
 kernel::generated generate(kernel::target processor, kernel::configuration_id id,
                            const kernel::configuration& request_config,
                            llvm::raw_ostream* optimized_ir, kernel::llvm_scheduler scheduler,
-                           const compilation_pipeline& pipeline) {
+                           const compilation_pipeline& pipeline, grouped_tensor_dma tensor_dma) {
     const char* cpu;
     switch (processor) {
     case kernel::target::gfx90a: cpu = "gfx90a"; break;
@@ -1493,9 +1520,9 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         throw std::invalid_argument("unsupported LLVM kernel configuration");
     }
 #ifdef TL_ENABLE_LLVM_LTO
-    build_kernel(module, symbol, config, declare_tile_count(module), id, processor);
+    build_kernel(module, symbol, config, declare_tile_count(module), id, processor, tensor_dma);
 #else
-    build_kernel(module, symbol, config, nullptr, id, processor);
+    build_kernel(module, symbol, config, nullptr, id, processor, tensor_dma);
 #endif
     const llvm::StringRef entry(symbol);
     pipeline.prepare_module(module, *module.getFunction(entry), scheduler);

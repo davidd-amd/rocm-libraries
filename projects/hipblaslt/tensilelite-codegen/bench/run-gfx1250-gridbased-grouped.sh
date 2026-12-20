@@ -26,18 +26,25 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
     matrix=$(realpath -e "$2")
     declare -A expected_staging=(
         [scalar]=scalar [direct]=wide-transpose [b-only]=wide-lds-transpose [a-plus-b]=wide-lds-transpose
+        [tensor-b-step]=scalar [tensor-b-depth]=scalar [tensor-ab-depth]=scalar
     )
     while IFS=$'\t' read -r arm mode build || [[ -n "$arm$mode$build" ]]; do
         [[ $arm == profile && $mode == lto && $build == build ]] && continue
-        [[ $arm == scalar || $arm == direct || $arm == b-only || $arm == a-plus-b ]] ||
-            fail "Unknown staging profile: $arm"
+        case $arm in
+            scalar|direct|b-only|a-plus-b|tensor-b-step|tensor-b-depth|tensor-ab-depth) ;;
+            *) fail "Unknown staging profile: $arm" ;;
+        esac
         [[ $mode == off || $mode == on ]] || fail "Unknown LTO mode for $arm: $mode"
         key=$arm/$mode
         [[ -n $build && -z ${builds[$key]-} ]] || fail "Missing or duplicate build for $key"
         builds[$key]=$(realpath -e "$build")
     done < "$matrix"
+    arms=(scalar direct b-only a-plus-b)
+    for arm in tensor-b-step tensor-b-depth tensor-ab-depth; do
+        if [[ -n ${builds[$arm/off]-} || -n ${builds[$arm/on]-} ]]; then arms+=("$arm"); fi
+    done
     backend_opt=
-    for arm in scalar direct b-only a-plus-b; do
+    for arm in "${arms[@]}"; do
         for mode in off on; do
             key=$arm/$mode
             build=${builds[$key]-}
@@ -52,6 +59,10 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             if [[ $arm == a-plus-b ]]; then cooperative=ON; fi
             [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_COOPERATIVE_A OFF) == "$cooperative" ]] ||
                 fail "$key has the wrong TL_LLVM_GFX1250_K1_COOPERATIVE_A"
+            tensor=off
+            if [[ $arm == tensor-* ]]; then tensor=${arm#tensor-}; fi
+            [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_TENSOR_DMA off) == "$tensor" ]] ||
+                fail "$key has the wrong TL_LLVM_GFX1250_K1_TENSOR_DMA"
             opt=$(cache_value "$cache" TL_LLVM_BACKEND_OPT_LEVEL) ||
                 fail "$key has no TL_LLVM_BACKEND_OPT_LEVEL"
             if [[ -z $backend_opt ]]; then backend_opt=$opt; fi
@@ -135,12 +146,23 @@ for key in "${runs[@]}"; do
         case ${key%/*} in
             b-only) fixed_lds=2048 ;;
             a-plus-b) fixed_lds=4096 ;;
+            tensor-b-step) fixed_lds=2048 ;;
+            tensor-b-depth) fixed_lds=16384 ;;
+            tensor-ab-depth) fixed_lds=32768 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
             fail "$key generated an unexpected fixed LDS size"
         if [[ $key == direct/* ]]; then
             grep -Eq '^[[:space:]]*global_load_tr16_b128[[:space:]]' "$directory/first.s" ||
                 fail "$key generated without the direct B transposing load"
+        fi
+        if [[ $key == tensor-*/* ]]; then
+            copies=$(grep -Ec '^[[:space:]]*tensor_load_to_lds[[:space:]]' "$directory/first.s" || true)
+            waits=$(grep -Ec '^[[:space:]]*s_wait_tensorcnt[[:space:]]' "$directory/first.s" || true)
+            expected_copies=1
+            if [[ $key == tensor-ab-depth/* ]]; then expected_copies=2; fi
+            (( waits > 0 && copies == waits * expected_copies )) ||
+                fail "$key generated without the expected Tensor DMA copies and waits"
         fi
     fi
 done

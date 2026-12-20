@@ -46,6 +46,14 @@ Use the same pinned writer image as the single-pair run. Supply two existing CMa
 
 Keep the LLVM ordinary build, LDS pilot, LLVM SDK, host compiler and backend optimization level consistent across the builds. The manifest takes CMake build directories containing `CMakeCache.txt` and `generator-llvm-ordinary`.
 
+Set `TL_LLVM_GFX1250_K1_TENSOR_DMA=off` for those four builds. To add Tensor DMA to the same comparison, build one or more of these profiles in both LTO modes. Each requires the scalar software staging setting, cooperative A off and the ROCm LLVM SDK containing the Tensor DMA intrinsics. Only the verified K/N HSS row uses the DMA selection. Edges, incomplete DepthU and ineligible addresses use the scalar readers.
+
+| Optional matrix profile | `TL_LLVM_GFX1250_K1_TENSOR_DMA` | LDS | Transfer per full tile |
+| --- | --- | ---: | --- |
+| `tensor-b-step` | `b-step` | 2 KiB | One 32×32 B panel per WMMA step |
+| `tensor-b-depth` | `b-depth` | 16 KiB | One 32×256 B panel per DepthU |
+| `tensor-ab-depth` | `ab-depth` | 32 KiB | One 256×32 A and one 32×256 B panel per DepthU, then one shared wait |
+
 ```sh
 component=projects/hipblaslt/tensilelite-codegen
 export ORIGINAL_HSACO=/absolute/path/to/original.hsaco
@@ -64,7 +72,7 @@ bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --staging-matrix builds
 RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --staging-matrix builds.tsv
 ```
 
-The script records the CMake settings and hashes, host compiler, AMD device compiler, assembler, linker, runner, generator and code objects. It checks the build modes, repeat output, fixed LDS size and direct-transpose instruction. All eight native/LLVM pairs must pass both packed and external verification before timing begins. Each timed invocation uses the same prepared files, alternates which arm launches first, and checks output and guards. Timed files appear together under `timing/<profile>/<lto>/time.tsv` after the last pair passes. Compare each candidate to its own native samples within the same LTO, fixture and argument route.
+Append the optional tensor profile rows to the manifest using the same `profile<TAB>lto<TAB>build` format. Include both `off` and `on` rows for every selected profile. The script records the CMake settings and hashes, host compiler, AMD device compiler, assembler, linker, runner, generator and code objects. It checks the build modes, repeat output, fixed LDS size, direct-transpose instruction, and the expected Tensor DMA loads and waits. Every selected native/LLVM pair must pass both packed and external verification before timing begins. Each timed invocation uses the same prepared files, alternates which arm launches first, and checks output and guards. Timed files appear together under `timing/<profile>/<lto>/time.tsv` after the last pair passes. Compare each candidate to its own native samples within the same LTO, fixture and argument route.
 
 Local testing used the real device artifacts with the HIP mock. Verification-only mode ran eight checks and zero timings. The full mock published eight timing receipts after all verification. A guard fault in the last verification, a duplicate verification row, and a post-timing fault in the last pair each prevented timing publication. A mislabeled CMake build and a scalar binary supplied as direct transpose failed before the runner was invoked. Hardware measurements are pending.
 

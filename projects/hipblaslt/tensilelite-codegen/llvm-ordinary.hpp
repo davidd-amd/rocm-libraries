@@ -15,11 +15,13 @@ struct compilation_pipeline {
 };
 
 const compilation_pipeline& default_pipeline();
+enum class grouped_tensor_dma { off, b_step, b_depth, ab_depth };
 
 kernel::generated generate(kernel::target processor, kernel::configuration_id id,
                            const kernel::configuration& config,
                            llvm::raw_ostream* optimized_ir = nullptr,
                            kernel::llvm_scheduler scheduler = kernel::llvm_scheduler::default_strategy,
-                           const compilation_pipeline& pipeline = default_pipeline());
+                           const compilation_pipeline& pipeline = default_pipeline(),
+                           grouped_tensor_dma tensor_dma = grouped_tensor_dma::off);
 
 }

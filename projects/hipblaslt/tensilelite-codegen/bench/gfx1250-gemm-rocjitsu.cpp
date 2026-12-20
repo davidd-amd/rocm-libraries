@@ -26,6 +26,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -69,6 +70,117 @@ struct dispatch_request
     std::uint64_t executable_address = image_base;
     std::uint64_t argument_address = packet_base;
     bool expect_no_memory = false;
+};
+
+struct tensor_panels {
+    struct panel { unsigned stride; unsigned remaining; unsigned width; unsigned height; };
+    std::map<std::uint64_t, panel> expected;
+    std::size_t issues = 0, reads = 0;
+    std::array<std::size_t, 8> slice_reads{};
+    std::array<std::array<std::size_t, 2>, 8> a_slice_reads{};
+    std::size_t a_issues = 0, b_issues = 0;
+    unsigned rows = 32;
+    bool pair = false;
+    bool valid = true;
+};
+
+struct tensor_bounds : rocjitsu::ExecutionPlugin {
+    explicit tensor_bounds(tensor_panels& capture) : ExecutionPlugin("grouped-tensor-bounds"), capture(capture) {}
+
+    bool observes_tensor_dma_issue() const override { return true; }
+    bool observes_tensor_dma_memory_access() const override { return true; }
+    bool observes_memory_routing() const override { return true; }
+    bool observes_before_execute_instruction() const override { return false; }
+    bool observes_after_execute_instruction() const override { return false; }
+    bool requires_serial_hot_hooks() const override { return true; }
+
+    void onAmdgpuTensorDmaIssued(const rocjitsu::amdgpu::TensorDmaIssueObservation& issue,
+                                const rocjitsu::amdgpu::Wavefront& wf) override {
+        ++capture.issues;
+        if (!issue.is_load || issue.lds_ranges.size() != 1 ||
+            issue.lds_ranges.front().bytes != 2 * 32 * capture.rows) {
+            capture.valid = false;
+            return;
+        }
+        const auto offset = issue.lds_ranges.front().address - wf.lds_base();
+        if (offset == 0)
+            ++capture.b_issues;
+        else if (capture.pair && offset == 16384)
+            ++capture.a_issues;
+        else
+            capture.valid = false;
+    }
+
+    void onAmdgpuTensorDmaMemoryAccess(const rocjitsu::amdgpu::TensorDmaMemoryAccessObservation& access) override {
+        ++capture.reads;
+        std::array<std::uint64_t, 32 * 256> storage;
+        auto addresses = std::span(storage).first(32 * capture.rows);
+        if (access.mnemonic != "tensor_load_to_lds" || !access.is_load || access.element_size_bytes != 2
+            || !access.addresses.copy_to(addresses)) {
+            capture.valid = false;
+            return;
+        }
+        const auto origin = addresses.front();
+        const auto match = capture.expected.find(origin);
+        if (match == capture.expected.end() || !match->second.remaining ||
+            access.tile_dim0 != match->second.width || access.tile_dim1 != match->second.height) {
+            capture.valid = false;
+            return;
+        }
+        const auto stride = match->second.stride;
+        const auto width = match->second.width;
+        --match->second.remaining;
+        for (unsigned i = 0; i < addresses.size(); ++i)
+            capture.valid &= addresses[i] == origin + 2 * (i / width * stride + i % width);
+    }
+
+    void onAmdgpuMemoryAccessRouted(const rocjitsu::amdgpu::MemoryAccessObservation& access,
+                                  const rocjitsu::amdgpu::Wavefront& wave) override {
+        const bool a_read = capture.pair && access.mnemonic == "ds_load_b128";
+        if (capture.rows != 256 || access.route != rocjitsu::amdgpu::MemoryRoute::LOCAL ||
+            (!a_read && access.mnemonic != "ds_load_tr16_b128"))
+            return;
+        if (!access.is_load || access.wavefront_size != 32 || access.request_lane_mask != 0xffffffffu ||
+            access.valid_lane_mask != 0xffffffffu || !access.secondary_addresses.empty()) {
+            capture.valid = false;
+            return;
+        }
+        const auto base = wave.lds_base();
+        if (a_read) {
+            constexpr unsigned row_bytes = 512, panel_bytes = 16384;
+            const auto first = access.addresses.front() - base - panel_bytes;
+            if (first >= panel_bytes || (first % 32) != 0) {
+                capture.valid = false;
+                return;
+            }
+            const auto slice = first % row_bytes / 64;
+            const auto second = (first % 64) / 32;
+            ++capture.a_slice_reads[slice][second];
+            for (unsigned lane = 0; lane < 32; ++lane) {
+                const auto relative = access.addresses[lane] - base - panel_bytes;
+                if (relative >= panel_bytes) {
+                    capture.valid = false;
+                    continue;
+                }
+                const auto row_bytes_index = relative % row_bytes;
+                const auto expected = slice * 64 + second * 32 + (lane / 16) * 16;
+                capture.valid &= relative / row_bytes % 16 == lane % 16 && row_bytes_index == expected;
+            }
+            return;
+        }
+        const auto slice = (access.addresses.front() - base) / 2048;
+        if (slice >= capture.slice_reads.size()) {
+            capture.valid = false;
+            return;
+        }
+        ++capture.slice_reads[slice];
+        for (auto address : access.addresses) {
+            const auto offset = address - base;
+            capture.valid &= offset / 2048 == slice && offset % 2048 + 16 <= 2048;
+        }
+    }
+
+    tensor_panels& capture;
 };
 
 struct buffer_bounds : rocjitsu::ExecutionPlugin
@@ -125,7 +237,7 @@ struct buffer_bounds : rocjitsu::ExecutionPlugin
 
 void simulate(const char* profile, const auto& run,
               rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false,
-              std::uint64_t minimum_tick_budget = 0)
+              std::uint64_t minimum_tick_budget = 0, tensor_panels* tensor = nullptr)
 {
     util::StringDiagnostic diagnostic;
     auto config = rocjitsu::config::load_config(profile, rocjitsu::kEmbeddedSchema,
@@ -166,6 +278,12 @@ void simulate(const char* profile, const auto& run,
         bounds = check.get();
         if (!plugins->add(std::move(check)))
             throw std::runtime_error("unable to attach the GEMM buffer bounds check");
+    }
+    if (tensor) {
+        if (!plugins)
+            plugins = std::make_shared<rocjitsu::ExecutionPluginGroup>(rocjitsu::PluginSinkConfig{});
+        if (!plugins->add(std::make_unique<tensor_bounds>(*tensor)))
+            throw std::runtime_error("unable to attach the grouped Tensor DMA bounds check");
     }
     if (plugins) {
         soc->set_plugin_group(plugins);
@@ -258,13 +376,14 @@ void simulate(const char* profile, const auto& run,
 void replay(const char* profile, const char* image, const char* symbol,
             std::span<const std::byte> packet, unsigned groups, unsigned threads,
             const auto& prepare, const auto& verify,
-            rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false)
+            rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false,
+            tensor_panels* tensor = nullptr)
 {
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
         prepare(upload);
         dispatch({image, symbol, groups, threads, packet});
         verify(read);
-    }, target, collect_metrics);
+    }, target, collect_metrics, 0, tensor);
 }
 
 using matrix_storage = tensilelite::codegen::k0_output_format;
@@ -2712,6 +2831,9 @@ struct grouped_replay_options {
     std::optional<unsigned> threads;
     bool device_scalar_alpha = false;
     unsigned matrix_extent = 16;
+    std::optional<bool> expect_tensor_b = std::nullopt;
+    unsigned tensor_panel_rows = 32;
+    bool tensor_pair = false;
     tensilelite::kernel::fragment_grid wave_fragments{};
 };
 
@@ -2840,6 +2962,40 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
                                 : k1_bench::config.max_workgroup_size * waves;
     const auto kernarg = std::as_bytes(std::span(&packet, 1)).first(k1_bench::packet_bytes(options.packet));
+    tensor_panels tensor;
+    tensor.rows = options.tensor_panel_rows;
+    tensor.pair = options.tensor_pair;
+    std::size_t expected_panels = 0;
+    if (options.expect_tensor_b.value_or(false)) {
+        const auto add_panel = [&](std::uint64_t address, unsigned stride, unsigned width, unsigned height) {
+            auto [entry, created] = tensor.expected.try_emplace(address, tensor_panels::panel{stride, 0, width, height});
+            if (!created && (entry->second.stride != stride || entry->second.width != width ||
+                             entry->second.height != height))
+                throw std::runtime_error("test matrix views alias at the same tensor origin");
+            ++entry->second.remaining;
+        };
+        for (const auto& input : inputs) {
+            if (!input.b || input.stride_b % 8 || input.k % 256)
+                continue;
+            for (unsigned batch = 0; batch < input.batches; ++batch) {
+                const auto a = input.a + 2ull * batch * input.batch_a;
+                const auto b = input.b + 2ull * batch * input.batch_b;
+                if (b % 16 || (tensor.pair && (a % 16 || input.stride_a % 8)))
+                    continue;
+                for (unsigned m = 0; m + 32 <= input.m; m += 32)
+                    for (unsigned n = 0; n + 32 <= input.n; n += 32)
+                        for (unsigned k = 0; k < input.k; k += tensor.rows) {
+                            const auto origin_b = b + 2ull * (std::uint64_t{k} * input.stride_b + n);
+                            add_panel(origin_b, input.stride_b, 32, tensor.rows);
+                            if (tensor.pair) {
+                                const auto origin_a = a + 2ull * (std::uint64_t{m} * input.stride_a + k);
+                                add_panel(origin_a, input.stride_a, tensor.rows, 32);
+                            }
+                            ++expected_panels;
+                        }
+            }
+        }
+    }
     replay(profile, image, symbol, kernarg, physical_groups,
            options.threads.value_or(threads), [&](const auto& upload) {
         if (guarded_records.empty())
@@ -2934,7 +3090,28 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 is_padding ? ++padding : ++cells;
             }
         }
-    }, options.target, options.collect_metrics);
+    }, options.target, options.collect_metrics, options.expect_tensor_b ? &tensor : nullptr);
+    if (options.expect_tensor_b) {
+        if (tensor.rows == 256 &&
+            !std::ranges::all_of(tensor.slice_reads, [&](auto count) { return count == 8 * expected_panels; }))
+            throw std::runtime_error("the eight LDS slices did not each supply two transposed reads per wave");
+        const auto expected_a_panels = tensor.pair ? expected_panels : 0;
+        if (tensor.pair && !std::ranges::all_of(tensor.a_slice_reads, [&](const auto& counts) {
+            return counts == std::array{4 * expected_panels, 4 * expected_panels};
+        }))
+            throw std::runtime_error("the eight A slices did not each supply both K fragments to every wave");
+        const auto total = expected_panels + expected_a_panels;
+        if (!tensor.valid || tensor.issues != total || tensor.reads != total ||
+            tensor.b_issues != expected_panels || tensor.a_issues != expected_a_panels
+            || !std::ranges::all_of(tensor.expected, [](const auto& entry) { return entry.second.remaining == 0; }))
+            throw std::runtime_error("wrong tensor panel footprint or publication count, expected " +
+                std::to_string(total) + ", issued " + std::to_string(tensor.issues) +
+                ", read " + std::to_string(tensor.reads) + ", valid=" + std::to_string(tensor.valid));
+        std::cout << "Tensor DMA checked " << expected_panels << " exact B footprints";
+        if (tensor.pair)
+            std::cout << " and " << expected_a_panels << " exact A footprints";
+        std::cout << " and compact LDS publications\n";
+    }
     if (wrong_second_a || wrong_second_bias) {
         const char* mutated = wrong_second_a ? "shifted K1 A address" : "missing K1 bias";
         if (!second_record_failed)
@@ -4256,13 +4433,39 @@ int main(int argc, char** argv)
                 k1_bench::gfx1250_gridbased_edge[0],
             };
             const std::string_view variant(argc == 9 ? argv[8] : "exact");
+            const bool tensor_pair = variant == "tensor-pair" || variant == "tensor-pair-high";
+            const bool tensor_pair_fixture = variant.starts_with("tensor-pair");
+            const bool tensor_depth = variant == "tensor-depth" || variant == "tensor-high-depth" ||
+                variant == "tensor-pair-b" || tensor_pair;
+            const bool tensor_high = variant == "tensor-high-b" || variant == "tensor-high-depth" ||
+                variant == "tensor-pair-high";
+            const bool tensor_exact = variant == "tensor-b" || tensor_depth || tensor_high;
+            const bool tensor_native = variant == "tensor-native" || variant == "tensor-pair-native";
+            const bool tensor = tensor_exact || tensor_native || variant == "tensor-control" || variant == "tensor-pair-control";
+            const std::array tensor_fixtures{
+                k0_bench::workload{"multiple M/N/K origins", 64, 64, 512, 1, tensor_pair_fixture ? 8u : 0u, 8, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"strided batches", 32, 64, 256, 3, 0, 8, 0, 0, 0.5f, 0.25f},
+                k0_bench::workload{"K tail", 32, 32, 257, 1, 0, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"N edge alongside full tile", 32, 33, 256, 1, 0, 4, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"M edge without full tile", 31, 32, 256, 1, 0, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"odd B stride", 32, 32, 256, 1, 0, 1, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"shifted B pointer", 32, 32, 256, 1, 0, 0, 0, 1, 0.25f, 0.5f},
+                k0_bench::workload{"zero alpha", 32, 32, 256, 1, 0, 0, 0, 0, 0.25f, 0},
+                k0_bench::workload{"odd A stride", 32, 32, 256, 1, 1, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"shifted A pointer", 32, 32, 256, 1, 0, 0, 1, 0, 0.25f, 0.5f},
+            };
             const bool profile_deep = variant == "profile-deep", profile_edge = variant == "profile-edge";
             const bool rejected = variant == "reject" || variant == "profile-reject";
             if (variant != "exact" && variant != "extended" && !rejected && variant != "device" &&
-                variant != "mixed" && !profile_deep && !profile_edge)
+                variant != "mixed" && !profile_deep && !profile_edge && !tensor)
                 throw std::invalid_argument("unknown gfx1250 GridBased grouped fixture");
+            if (tensor && (output != matrix_storage::f32 || std::string_view(argv[5]) != "default"))
+                throw std::invalid_argument("Tensor DMA fixture requires the K/N HSS layout");
             std::span<const k0_bench::workload> fixture;
-            if (profile_deep)
+            if (tensor)
+                fixture = tensor_pair_fixture ? std::span<const k0_bench::workload>{tensor_fixtures}
+                                              : std::span<const k0_bench::workload>{tensor_fixtures}.first(8);
+            else if (profile_deep)
                 fixture = k1_bench::gfx1250_gridbased_deep;
             else if (profile_edge)
                 fixture = k1_bench::gfx1250_gridbased_edge;
@@ -4273,12 +4476,17 @@ int main(int argc, char** argv)
             check_grouped(argv[1], argv[2], argv[3], fixture, route, {
                 .mode = rejected ? grouped_case::unsupported_split :
                     variant == "mixed" ? grouped_case::mixed_epilogues : grouped_case::gemm,
-                .collect_metrics = profile_deep || profile_edge || variant == "profile-reject",
+                .high_addresses = tensor_high,
+                .collect_metrics = profile_deep || profile_edge || variant == "profile-reject" || tensor,
                 .tile = profile.tile, .operands = parse_operand_layout(argv[5]), .output = output,
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true, .operand_padding = profile.writer_slack,
                 .verify_output_bytes = true, .stagger_word = profile.stagger_word,
                 .threads = profile.threads, .device_scalar_alpha = variant == "device",
+                .expect_tensor_b = tensor && !tensor_native
+                    ? std::optional<bool>{tensor_exact} : std::nullopt,
+                .tensor_panel_rows = tensor_depth ? 256u : 32u,
+                .tensor_pair = tensor_pair,
             });
             return 0;
         }
@@ -4914,11 +5122,15 @@ int main(int argc, char** argv)
             check_gfx90a_grouped_launches(argv[1], argv[2], argv[3], workloads, options, !wide && !paired);
             return 0;
         }
-        if (mode == "--gfx942-k1-k-k-wgm8" && argc == 6) {
-            const auto tile = k1_replay_tile(argv[5], true);
+        if (mode == "--gfx942-k1-k-k-wgm8" && (argc == 6 || argc == 7)) {
+            const bool row_16x32 = std::string_view(argv[5]) == "16x32";
+            const auto tile = row_16x32 ? std::array{16u, 32u} : k1_replay_tile(argv[5], true);
+            const bool bf16 = row_16x32 && argc == 7 && std::string_view(argv[6]) == "bf16";
             const auto [m, n] = tile;
-            if (tile != std::array{16u, 64u} && tile != std::array{32u, 32u} && tile != std::array{32u, 16u})
-                throw std::invalid_argument("expected one of the three gfx942 K/K WGM8 tiles");
+            if ((argc == 7 && !bf16) || (!row_16x32 && tile != std::array{16u, 64u} &&
+                tile != std::array{32u, 32u} && tile != std::array{32u, 16u}))
+                throw std::invalid_argument("expected gfx942 K/K WGM8 tile 16x32, 16x64, 32x32, or 32x16; "
+                    "bf16 is supported for 16x32");
             const std::array workloads{
                 k0_bench::workload{"K/K full and remainder WGM8 stripes", 2 * m + 3, 9 * n + 5, 65,
                     1, 1, 3, 0, 0, -0.5f, 0.5f},
@@ -4936,8 +5148,9 @@ int main(int argc, char** argv)
             const grouped_replay_options options{
                 .mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = tile,
                 .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("b-k"),
-                .output = matrix_storage::f16, .workgroup_word = workgroup_word,
-                .verify_record_workspace = true, .verify_output_bytes = true, .stagger_word = stagger_word,
+                .output = bf16 ? matrix_storage::bf16 : matrix_storage::f16, .bf16_inputs = bf16,
+                .workgroup_word = workgroup_word, .verify_record_workspace = true, .verify_output_bytes = true,
+                .narrow_bias = bf16 ? matrix_storage::bf16 : matrix_storage::f16, .stagger_word = stagger_word,
                 .preserve_workgroup_word = true
             };
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
@@ -5470,7 +5683,7 @@ int main(int argc, char** argv)
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
                 "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | --gfx942-k1-k-k CD 32 16x16 grid-based | "
-                "--gfx942-k1-k-k-wgm8 TILE | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-k-k-wgm8 TILE [bf16] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

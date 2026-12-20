@@ -1,0 +1,13 @@
+tile	lto	arm	instructions	s_waitcnt	s_barrier	ds_read	ds_write	v_mfma	global_load	buffer_load	flat_load
+128x16	OFF	writer	2056	68	9	24	36	34	0	79	0
+128x16	OFF	default	2565	31	2	24	72	8	110	0	0
+128x16	OFF	one-bank	2555	31	2	24	72	8	110	0	0
+128x16	ON	writer	2056	68	9	24	36	34	0	79	0
+128x16	ON	default	2692	30	2	24	72	8	110	0	0
+128x16	ON	one-bank	2719	31	2	24	72	8	110	0	0
+16x128	OFF	writer	2150	72	9	24	36	34	0	79	0
+16x128	OFF	default	2768	27	2	36	72	8	110	0	0
+16x128	OFF	one-bank	2745	27	2	36	72	8	110	0	0
+16x128	ON	writer	2150	72	9	24	36	34	0	79	0
+16x128	ON	default	2883	27	2	36	72	8	110	0	0
+16x128	ON	one-bank	2836	27	2	36	72	8	110	0	0

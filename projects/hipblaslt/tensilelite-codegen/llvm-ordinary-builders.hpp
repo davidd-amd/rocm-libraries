@@ -160,9 +160,14 @@ struct wmma_staging {
     llvm::Value* workitem = nullptr;
     unsigned a_rows = 0;
     kernel::operand_layout operands{};
+    unsigned tensor_b_depth = 0;
+    unsigned tensor_b_panel_k = 0;
+    llvm::Value* tensor_a_storage = nullptr;
 };
 
-wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, b_tile_read read = b_tile_read::scalar);
+wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads,
+                               b_tile_read read = b_tile_read::scalar, unsigned buffered_k = 0,
+                               unsigned panel_count = 1);
 wmma_tile create_wmma_a_tile(ir_builder& ir, unsigned rows, unsigned threads);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);

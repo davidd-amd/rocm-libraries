@@ -210,8 +210,11 @@ Those additions bring the pinned gfx942 census to 428 rows. Both
 preserve the full grouped ABI and match the original in both launch routes
 with LTO on and off. Two further HSS and HHS GridBased rows reuse the
 existing 16×16 K/K programs with XCC8 workgroup mapping. Both pass full-grid
-and prefix replay, taking the sampled census to 430.
-[GridBased K/K aliases](gfx942-k1-kk-gridbased.md)
+and prefix replay, taking the sampled census to 430. Two 16×32 FreeSize
+rows at DepthU128 reuse the K/K path for HHS and BBS. Both preserve
+the 144-byte launch contract and match the writer in packed and external
+replay. The sampled census now covers 432 rows.
+[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md)
 [FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
@@ -233,8 +236,10 @@ The pinned MI210 grouped catalog now admits 80 rows. Twenty-four 16×64
 rows reuse the MFMA16, staging and grouped output builders for K/K,
 M/K and M/N layouts, two reduction depths and both launch packets.
 CPU replay matches the native launch metadata and outputs on packed
-and external routes for both LTO settings.
-[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md)
+and external routes for both LTO settings. One-bank LDS is also available
+as a named option for the two DepthU64 128×16 and 16×128 orientations.
+It removes 32 KiB of fixed LDS per workgroup and retains prefetch 2.
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md) · [One-bank LDS](gfx90a-k1-single-lds.md)
 
 ## gfx1250 grouped GridBased
 
@@ -243,8 +248,9 @@ Both C/D formats and all four operand layouts passed CPU comparison on
 packed and external launches. The K/K HSS kernel also accepts per-record
 device-scalar alpha. The paired K/N HSS device recipe uses the pinned original
 and checks both routes before timing. Its CPU counts identify scalar operand
-loads as the main cost in the current LLVM code.
-[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md)
+loads as the main cost in the current LLVM code. Three opt-in Tensor DMA
+settings progressively reuse B and then A and B across WMMA operations.
+[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md) · [Tensor DMA CPU proof](gfx1250-gridbased-grouped-tensor-dma.md)
 
 ## Grouped operand staging on gfx942
 

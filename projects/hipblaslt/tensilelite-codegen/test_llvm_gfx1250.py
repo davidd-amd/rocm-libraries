@@ -495,6 +495,18 @@ def check_gridbased_grouped(args, work):
                                  ('max_flat_workgroup_size', '128'), ('wavefront_size', '32')):
                 if abi['kernel'][field] != value:
                     raise ValueError(f'{name} has unexpected {field}')
+            tensor_mode = args.tensor_dma if axes == 'kn' and precision == 'hss' else 'off'
+            tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', first.read_text(), re.M)
+            if tensor_mode == 'off':
+                if tensor:
+                    raise ValueError(f'{name} unexpectedly emitted Tensor DMA')
+            else:
+                lds = {'b-step': '2048', 'b-depth': '16384', 'ab-depth': '32768'}[tensor_mode]
+                if abi['kernel']['group_segment_fixed_size'] != lds:
+                    raise ValueError(f'{name} {tensor_mode} has the wrong LDS panel size')
+                group = ['tensor_load_to_lds'] * (2 if tensor_mode == 'ab-depth' else 1) + ['s_wait_tensorcnt']
+                if not tensor or tensor != group * (len(tensor) // len(group)):
+                    raise ValueError(f'{name} {tensor_mode} did not wait for the complete panel publication')
             rejected = work / f'{name}-invalid.s'
             result = subprocess.run([*command, rejected, '--prefetch', '1'], capture_output=True)
             if result.returncode == 0 or rejected.exists() or b'requires' not in result.stderr:
@@ -513,6 +525,13 @@ def check_gridbased_grouped(args, work):
                     if axes == 'kn' and precision == 'hss':
                         for holdout in ('k-tail', 'unaligned-a', 'unaligned-b', 'far-tiles'):
                             subprocess.run([*command[:4], '--gfx1250-gridbased-depth-holdouts', route, holdout], check=True)
+                        if tensor_mode != 'off':
+                            for fixture in {
+                                'b-step': ('tensor-b', 'tensor-high-b'),
+                                'b-depth': ('tensor-depth', 'tensor-high-depth'),
+                                'ab-depth': ('tensor-pair', 'tensor-pair-high'),
+                            }[tensor_mode]:
+                                subprocess.run([*command, route, fixture], check=True)
 
 
 def main():
@@ -520,6 +539,7 @@ def main():
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
+    parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth'), default='off')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
@@ -535,6 +555,8 @@ def main():
         parser.error('gfx1100 requires scalar staging and the standalone ABI check')
     if args.gridbased_grouped and (args.target != 'gfx1250' or args.kernel != 'k1'):
         parser.error('GridBased grouped check requires gfx1250 K1')
+    if args.tensor_dma != 'off' and (not args.gridbased_grouped or args.staging != 'scalar'):
+        parser.error('Tensor DMA checking requires the grouped K1 profile with scalar staging')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
         check_profile = check_gridbased_grouped if args.gridbased_grouped else check
         check_profile(args, Path(scratch))

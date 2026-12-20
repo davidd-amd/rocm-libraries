@@ -1,0 +1,15 @@
+arm	route	wave_instructions	global_issues_including_tensor	global_load_u16	LDS_issues	matrix_issues	tensor_load_to_lds	s_wait_tensorcnt	s_barrier_signal
+original	packed	65632	1432	0	3144	672	84	168	304
+original	external	65972	2112	0	3144	672	84	168	304
+scalar-OFF	packed	318826	23104	20232	0	644	0	0	0
+scalar-OFF	external	318826	23104	20232	0	644	0	0	0
+tensor-k32-OFF	packed	264668	16552	13576	832	644	104	104	832
+tensor-k32-OFF	external	264668	16552	13576	832	644	104	104	832
+tensor-depth256-OFF	packed	264049	16461	13576	832	644	13	13	104
+tensor-depth256-OFF	external	264049	16461	13576	832	644	13	13	104
+scalar-ON	packed	318744	22016	20232	0	644	0	0	0
+scalar-ON	external	319152	22152	20232	0	644	0	0	0
+tensor-k32-ON	packed	265490	15464	13576	832	644	104	104	832
+tensor-k32-ON	external	266170	15600	13576	832	644	104	104	832
+tensor-depth256-ON	packed	264871	15373	13576	832	644	13	13	104
+tensor-depth256-ON	external	265551	15509	13576	832	644	13	13	104
