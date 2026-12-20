@@ -428,11 +428,12 @@ void replay(const char* profile, const char* image, const char* symbol,
             std::span<const std::byte> packet, unsigned groups, unsigned threads,
             const auto& prepare, const auto& verify,
             rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false,
-            tensor_panels* tensor = nullptr)
+            tensor_panels* tensor = nullptr, bool expect_no_memory = false)
 {
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
         prepare(upload);
-        dispatch({image, symbol, groups, threads, packet});
+        dispatch({.image = image, .symbol = symbol, .groups = groups, .threads = threads,
+                  .packet = packet, .expect_no_memory = expect_no_memory});
         verify(read);
     }, target, collect_metrics, 0, tensor);
 }
@@ -2849,7 +2850,7 @@ void check_gfx942_depth128_hhs(const char* profile, const char* image, const cha
 }
 
 enum class grouped_case {
-    gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride, unsupported_split
+    gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride, unsupported_split, unsupported_ordinary
 };
 
 struct grouped_mapping {
@@ -2888,6 +2889,7 @@ struct grouped_replay_options {
     bool tensor_double_bank = false;
     tensilelite::kernel::fragment_grid wave_fragments{};
     std::size_t matrix_allocation_bytes = 0;
+    bool expect_no_memory = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2973,8 +2975,17 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     }
     auto packet = grouped.arguments(record_base);
     const bool unsupported_split = mode == grouped_case::unsupported_split;
+    const bool unsupported_ordinary = mode == grouped_case::unsupported_ordinary;
     if (unsupported_split)
         packet.gsu = 2;
+    k0_bench::launch_args ordinary_packet{};
+    if (unsupported_ordinary) {
+        if (inputs.size() != 1 || options.packet != k1_bench::argument_packet::full)
+            throw std::invalid_argument("an ordinary-route guard requires one full packet");
+        ordinary_packet = inputs.front();
+        ordinary_packet.groups = grouped.groups;
+        ordinary_packet.wgm = options.workgroup_word;
+    }
     packet.mapping = options.workgroup_word;
     packet.gsu |= options.stagger_word << 16;
     if (options.device_scalar_alpha)
@@ -3015,7 +3026,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                        (options.tile[1] / (options.matrix_extent * options.wave_fragments.columns));
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
                                 : k1_bench::config.max_workgroup_size * waves;
-    const auto kernarg = std::as_bytes(std::span(&packet, 1)).first(k1_bench::packet_bytes(options.packet));
+    const auto launch_bytes = k1_bench::packet_bytes(options.packet);
+    const auto kernarg = unsupported_ordinary ? std::as_bytes(std::span(&ordinary_packet, 1)).first(launch_bytes)
+                                              : std::as_bytes(std::span(&packet, 1)).first(launch_bytes);
     tensor_panels tensor;
     tensor.rows = options.tensor_panel_rows;
     tensor.pair = options.tensor_pair;
@@ -3115,7 +3128,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             }
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
-                if (unsupported_split)
+                if (unsupported_split || unsupported_ordinary)
                     expected = k0_bench::unwritten;
                 if (options.mapping && expected != k0_bench::unwritten) {
                     const auto tile = options.tile;
@@ -3148,7 +3161,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 is_padding ? ++padding : ++cells;
             }
         }
-    }, options.target, options.collect_metrics, options.expect_tensor_b ? &tensor : nullptr);
+    }, options.target, options.collect_metrics, options.expect_tensor_b ? &tensor : nullptr,
+       options.expect_no_memory);
     if (options.expect_tensor_b) {
         if (tensor.rows == 256 &&
             !std::ranges::all_of(tensor.slice_reads, [&](auto count) { return count == 8 * expected_panels; }))
@@ -3190,6 +3204,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         if (!second_record_failed)
             throw std::runtime_error(std::string(mutated) + " did not fail the second record");
         std::cout << mutated << " rejected in the second record only\n";
+        return {cells, padding};
+    }
+    if (unsupported_ordinary) {
+        std::cout << "ordinary K1 launch preserved " << padding << " D slots and allocation guards\n";
         return {cells, padding};
     }
     if (options.print_summary)
@@ -5131,16 +5149,35 @@ int main(int argc, char** argv)
             const bool four_fragments = (shape == "16x256" || shape == "48x256") &&
                 (format == "hhs" || format == "hss" || (format == "bbs" && axes == "kn")) &&
                 (axes == "kn" || axes == "kk") && depth == "32";
-            if (!narrow && !wide && !four_fragments)
+            const bool three_fragments = shape == "16x192" && depth == "32" &&
+                (((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk")) ||
+                (format == "bbs" && axes == "kn"));
+            if (!narrow && !wide && !four_fragments && !three_fragments)
                 throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64, "
-                    "64x32 hhs|bbs kk 128, or 16x256|48x256 hhs|hss|bbs kn|kk 32");
+                    "64x32 hhs|bbs kk 128, 16x256|48x256 hhs|hss|bbs kn|kk 32, or 16x192 hhs|hss|bbs kn|kk 32");
             const auto tile = narrow ? std::array{16u, 128u}
+                : three_fragments ? std::array{16u, 192u}
                 : four_fragments ? std::array{shape == "16x256" ? 16u : 48u, 256u}
                                  : std::array{64u, 32u};
             const auto storage = format == "hhs" ? matrix_storage::f16
                 : format == "hss" ? matrix_storage::f32 : matrix_storage::bf16;
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, std::stoul(argv[8]), storage,
                                       parse_operand_layout(axes == "kk" ? "b-k" : "default"));
+            return 0;
+        }
+        if (mode == "--gfx942-k1-grouped-single-split" && argc == 6) {
+            const std::string_view axes = argv[5];
+            if (axes != "kn" && axes != "kk")
+                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk");
+            constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
+            const grouped_replay_options options{.mode = grouped_case::unsupported_ordinary,
+                .high_addresses = true, .tile = {16, 192}, .target = ROCJITSU_CODE_TARGET_GFX942,
+                .operands = parse_operand_layout(axes == "kk" ? "b-k" : "default"),
+                .workgroup_word = mapping, .verify_record_workspace = true, .verify_output_bytes = true,
+                .preserve_workgroup_word = true, .threads = 256, .wave_fragments = {1, 3}, .expect_no_memory = true};
+            const std::array workload{k0_bench::workload{"ordinary route guard", 17, 195, 33, 2, 1, 1}};
+            check_grouped(argv[1], argv[2], argv[3], workload, k1_bench::route::packed, options);
+            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], 32, options, true);
             return 0;
         }
         if (mode == "--gfx942-k1-bbs-row1958" && (argc == 5 || (argc == 6 && std::string_view(argv[5]) == "gsu2"))) {
@@ -5227,14 +5264,17 @@ int main(int argc, char** argv)
             check_gfx90a_grouped_launches(argv[1], argv[2], argv[3], workloads, options, aligned_m);
             return 0;
         }
-        if ((mode == "--gfx90a-k1-single-bank-lds" || mode == "--gfx90a-k1-single-bank-lds-wide-a") && argc == 6) {
+        const bool wide_a = mode == "--gfx90a-k1-single-bank-lds-wide-a";
+        const bool k_major_b = mode == "--gfx90a-k1-single-bank-lds-k-major-b";
+        if ((mode == "--gfx90a-k1-single-bank-lds" || wide_a || k_major_b) && argc == 6) {
             const std::string_view shape = argv[5];
             if (shape != "128x16" && shape != "16x128")
                 throw std::invalid_argument(std::string(mode) + " requires 128x16 or 16x128");
-            const bool wide_a = mode == "--gfx90a-k1-single-bank-lds-wide-a";
-            const auto& experiment = shape == "128x16"
-                ? (wide_a ? k1_bench::mi210_wide_a_128x16 : k1_bench::mi210_lds_128x16)
-                : (wide_a ? k1_bench::mi210_wide_a_16x128 : k1_bench::mi210_lds_16x128);
+            const bool tall = shape == "128x16";
+            const auto& experiment = k_major_b
+                ? (tall ? k1_bench::mi210_k_major_b_128x16 : k1_bench::mi210_k_major_b_16x128)
+                : wide_a ? (tall ? k1_bench::mi210_wide_a_128x16 : k1_bench::mi210_wide_a_16x128)
+                         : (tall ? k1_bench::mi210_lds_128x16 : k1_bench::mi210_lds_16x128);
             const auto& kernel = experiment.kernel;
             const grouped_replay_options options{
                 .mode = grouped_case::gemm, .high_addresses = true, .tile = kernel.tile,
@@ -5244,12 +5284,21 @@ int main(int argc, char** argv)
                 .verify_record_workspace = true, .verify_output_bytes = true,
                 .packet = kernel.packet, .matrix_extent = 16,
                 .wave_fragments = shape == "128x16" ? tensilelite::kernel::fragment_grid{2, 1} : tensilelite::kernel::fragment_grid{1, 2},
-                .matrix_allocation_bytes = wide_a ? 0x100000u : 0x80000u,
+                .matrix_allocation_bytes = wide_a || k_major_b ? 0x100000u : 0x80000u,
             };
             for (const auto& fixture : experiment.cases) {
                 std::cout << "single-bank-fixture\t" << fixture.name << '\n';
+                auto selected = options;
+                if (fixture.launched_prefix_records) {
+                    std::vector<k0_bench::launch_args> inputs;
+                    for (const auto& workload : fixture.workloads)
+                        inputs.push_back(k0_bench::problem(workload).args);
+                    const auto groups = k1_bench::register128_prefix_groups(fixture, inputs, kernel);
+                    selected.mapping = grouped_mapping{groups, static_cast<int>(kernel.wgm), {kernel.xcc, 0}};
+                    selected.preserve_workgroup_word = true;
+                }
                 for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
-                    check_grouped(argv[1], argv[2], argv[3], fixture.workloads, route, options);
+                    check_grouped(argv[1], argv[2], argv[3], fixture.workloads, route, selected);
             }
             return 0;
         }

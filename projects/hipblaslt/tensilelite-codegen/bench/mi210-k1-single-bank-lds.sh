@@ -6,12 +6,21 @@ set -euo pipefail
 mode=${1:-verify}
 write64=${WRITE64:-0}
 wide_a=${WIDE_A:-0}
+k_major_b=${K_MAJOR_B:-0}
 if [[ $write64 != 0 && $write64 != 1 ]]; then
   printf 'WRITE64 must be 0 or 1\n' >&2
   exit 2
 fi
-if [[ ($wide_a != 0 && $wide_a != 1) || ($write64 == 1 && $wide_a == 1) ]]; then
-  printf 'WIDE_A must be 0 or 1. Select one comparison option at a time.\n' >&2
+if [[ $wide_a != 0 && $wide_a != 1 ]]; then
+  printf 'WIDE_A must be 0 or 1\n' >&2
+  exit 2
+fi
+if [[ $k_major_b != 0 && $k_major_b != 1 ]]; then
+  printf 'K_MAJOR_B must be 0 or 1\n' >&2
+  exit 2
+fi
+if (( write64 + wide_a + k_major_b > 1 )); then
+  printf 'Select one comparison option at a time.\n' >&2
   exit 2
 fi
 arms=(default single-bank)
@@ -24,6 +33,10 @@ if [[ $write64 == 1 ]]; then
 elif [[ $wide_a == 1 ]]; then
   arms=(default write64 wide-a)
   benchmark_variant=single-bank-lds-wide-a
+  rounds=12
+elif [[ $k_major_b == 1 ]]; then
+  arms=(default wide-a k-major-b)
+  benchmark_variant=single-bank-lds-k-major-b
   rounds=12
 fi
 if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
@@ -56,6 +69,8 @@ if [[ $write64 == 1 ]]; then
   printf 'comparison_variant\twrite64\n'
 elif [[ $wide_a == 1 ]]; then
   printf 'comparison_variant\twide-a\n'
+elif [[ $k_major_b == 1 ]]; then
+  printf 'comparison_variant\tk-major-b\n'
 fi
 printf 'source\t%s\t%s\n128x16\t123\t0uTnqGnL8KbM\n16x128\t170\t0uTnqGnLjDXw\n' \
   "$pin" "$source_path" >"$out/source.tsv"
@@ -64,7 +79,8 @@ printf '%s  %s\n' \
   5f9f52e23104493945794763cfbe1dfe1e95833fb6fec4b0218d3a42a9280c56 "$original_128" \
   ec701eb128d836f2c9a5d28bf1e0d60fe09104d265d6f3e686bd6cdef9807f30 "$original_16" >"$out/inputs.sha256"
 sha256sum --check "$out/inputs.sha256"
-sha256sum "$component"/{main.cpp,generation.cpp,app/k0-yaml.cpp,app/k1-configuration.hpp,bench/k1-bench.cpp,bench/k1-catalog-inputs.hpp,bench/mi210-k1-single-bank-lds.tsv} \
+sha256sum "$component"/{main.cpp,generation.cpp,generation.hpp,llvm-lds-reduction.cpp,app/k0-yaml.cpp,app/k1-configuration.hpp,app/ordinary-lds-layout.hpp} \
+  "$component"/bench/{k1-bench.cpp,k1-catalog-inputs.hpp,mi210-k1-single-bank-lds.sh,mi210-k1-single-bank-lds.tsv} \
   >"$out/component-files.sha256"
 "$host_cxx" --version | tee "$out/host-clang.txt"
 grep -Eq 'clang version 20\.1\.2' "$out/host-clang.txt"
@@ -114,6 +130,7 @@ for lto in OFF ON; do
         single-bank) suffix=lds1 ;;
         write64) suffix=lds1-write64 ;;
         wide-a) suffix=lds1-write64-wide-a ;;
+        k-major-b) suffix=lds1-wide-ab-k-major-b ;;
       esac
       "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm.s"
       "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm-repeat.s"
@@ -132,6 +149,7 @@ for lto in OFF ON; do
 import csv
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 import sys
 
@@ -158,6 +176,7 @@ with Path(manifest).open() as records:
         arm = artifact["arm"]
         if arm not in expected_arms:
             continue
+        assert arm not in arms, (tile, lto, arm)
         arms.add(arm)
         for suffix, column in (("s", "assembly"), ("o", "object"), ("hsaco", "hsaco")):
             path = folder / f"{arm}.{suffix}"
@@ -165,6 +184,12 @@ with Path(manifest).open() as records:
         candidate = metadata_contract((folder / f"{arm}.notes").read_text())
         assert layout(native) == layout(candidate), (tile, lto, arm, candidate)
         assert candidate["kernel"]["group_segment_fixed_size"] == artifact["lds_bytes"]
+        if arm == "k-major-b":
+            asm = (folder / f"{arm}.s").read_text()
+            assert re.search(r"^\s*ds_read_b64\b", asm, re.M)
+            assert re.search(r"^\s*ds_write_b64\b", asm, re.M)
+            assert not re.search(r"^\s*ds_(?:read_u16|write_b16)", asm, re.M)
+            assert candidate["kernel"]["private_segment_fixed_size"] == "0"
 assert arms == set(expected_arms)
 print(f"artifact_verified\t{tile}\t{lto}")
 PY

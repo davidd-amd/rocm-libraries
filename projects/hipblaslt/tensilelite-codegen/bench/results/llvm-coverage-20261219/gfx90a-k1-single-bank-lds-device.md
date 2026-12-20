@@ -81,7 +81,19 @@ WIDE_A=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
   bash "$component/bench/mi210-k1-single-bank-lds.sh" time
 ```
 
-Use one comparison option at a time. Omitting both options selects the three-arm LDS comparison. Use `WRITE64=1` for the original four-arm comparison that includes scalar single-bank LDS. See the [wide-A CPU evidence](gfx90a-k1-wide-a-write64.md) for eligibility, wave counts and resource metadata.
+Use one comparison option at a time. Omitting comparison options selects the three-arm LDS comparison. Use `WRITE64=1` for the original four-arm comparison that includes scalar single-bank LDS. See the [wide-A CPU evidence](gfx90a-k1-wide-a-write64.md) for eligibility, wave counts and resource metadata.
+
+## Compare K-contiguous B in LDS
+
+Set `K_MAJOR_B=1` to compare native, default two-bank LLVM, wide-A write64 and wide-A+B with K-contiguous B staging in LDS. The four-arm scheduler shares the K128 and K256 workloads with `WIDE_A=1`. A verify-only launch also checks that an unlaunched record keeps its entire D allocation and that a B address aligned to 8 bytes yields the expected result.
+
+```bash
+K_MAJOR_B=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+K_MAJOR_B=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+Use one of `WRITE64=1`, `WIDE_A=1` and `K_MAJOR_B=1` per invocation. The [K-contiguous B report](gfx90a-k1-k-major-b.md) explains the address layout and the difference between the 64-bit LLVM and 128-bit native LDS reads.
 
 ## Local evidence
 

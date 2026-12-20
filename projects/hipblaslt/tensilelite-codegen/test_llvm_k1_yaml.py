@@ -671,6 +671,7 @@ def verify_gfx942_full_deep_catalog(args, work):
     verify_gfx942_kk_gridbased_aliases(args, work, common, reference)
     verify_gfx942_kn_source_swap(args, work, common, reference)
     verify_gfx942_fragmented_catalog(args, work, common, reference)
+    verify_gfx942_grouped_single_split(args, work, reference)
 
 
 def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=False,
@@ -1247,6 +1248,10 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         (192, "0uR2vqc382Ld", "f16", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, False, 4),
         (1670, "0uR2vqax5xKx", "f16", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, True, 4),
         (192, "0uR2vqd3EgpU", "f32", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, False, 4),
+        (152, "0uR2vqwS56uG", "f16", 16, 192, 32, 0, 0, 49280, 2, 0, "kk", 4, False, 3),
+        (1007, "0uR2vqUrZtE8", "bf16", 16, 192, 32, 0, 0, 49280, 2, 1, "kn", 8, True, 3),
+        (158, "0uR2vqc5uvS7", "f16", 16, 192, 32, 0, 0, 49280, 2, 0, "kn", 8, False, 3),
+        (1451, "0uR2vqb5haNg", "f16", 16, 192, 32, 0, 0, 49280, 2, 1, "kn", 8, True, 3),
     )
     for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
          lds, read_a, single_lds, axes, read_b, multiple_buffer, column_fragments) in cases:
@@ -1312,7 +1317,7 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
                              for field in reference["args"]]}
         verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942", ab_type="bf16" if bf16 else "f16",
                          matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 " if bf16 else None,
-                         require_spill_free=column_fragments == 4)
+                         require_spill_free=column_fragments >= 3)
         for bad_abi in ("standalone-v3-104", "universal-v2"):
             failed = subprocess.run([*emit, refused, "--launch-abi", bad_abi, *abi[2:]], capture_output=True)
             if failed.returncode == 0 or refused.exists():
@@ -1341,6 +1346,18 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         denied = subprocess.run([*request, refused, "--depth-u", str(different_depth)], capture_output=True)
         if denied.returncode == 0 or refused.exists():
             raise ValueError(f"gfx942 fragmented name {configuration} admitted DepthU {different_depth}")
+
+
+def verify_gfx942_grouped_single_split(args, work, reference):
+    expected = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"}}
+    for axis_b in ("n", "k"):
+        configuration = f"k1-16x192-mfma16-hss-k-{axis_b}-depth32-grouped-single-split"
+        command = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
+        first = work / f"{configuration}.s"
+        repeated = work / f"{configuration}-repeat.s"
+        for output in (first, repeated):
+            subprocess.run([*command, output], check=True)
+        verify_cdna_pair(args, first, repeated, expected, 144, 49280, target="gfx942", require_spill_free=True)
 
 
 def verify_gfx942_kn_source_swap(args, work, full, reference):

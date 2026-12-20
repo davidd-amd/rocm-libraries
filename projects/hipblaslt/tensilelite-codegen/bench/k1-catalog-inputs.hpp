@@ -140,6 +140,7 @@ struct register128_case {
     std::string_view name;
     std::span<const k0_bench::workload> workloads;
     bool time = false;
+    unsigned launched_prefix_records = 0;
 };
 
 constexpr auto make_register128_cases(
@@ -151,6 +152,26 @@ constexpr auto make_register128_cases(
     cases[cases.size() - 2] = {"aligned-80-records", timing[0], true};
     cases[cases.size() - 1] = {"fallback-80-records", timing[1], true};
     return cases;
+}
+
+inline unsigned register128_prefix_groups(const register128_case& fixture,
+                                          std::span<const k0_bench::launch_args> inputs,
+                                          const catalog_profile& profile) {
+    const auto prefix = fixture.launched_prefix_records;
+    if (!prefix)
+        return 0;
+    if (prefix >= inputs.size() || fixture.time || profile.xcc > 1)
+        throw std::invalid_argument("a grouped verification prefix must omit complete untimed records");
+    unsigned groups = 0;
+    for (const auto& input : inputs.first(prefix)) {
+        const auto count = workgroups(input, profile.tile);
+        if (count > std::numeric_limits<unsigned>::max() - groups)
+            throw std::invalid_argument("grouped verification prefix has too many workgroups");
+        groups += count;
+    }
+    if (!groups)
+        throw std::invalid_argument("a grouped verification prefix must dispatch work");
+    return groups;
 }
 
 struct register128_experiment {
@@ -306,6 +327,26 @@ inline constexpr auto mi210_wide_a_128x16_cases = make_mi210_wide_a_cases(mi210_
 inline constexpr auto mi210_wide_a_16x128_cases = make_mi210_wide_a_cases(mi210_lds_16x128_cases, mi210_lds_16x128_long_k);
 inline constexpr auto mi210_wide_a_128x16 = make_mi210_lds_experiment(123, {128, 16}, mi210_wide_a_128x16_cases);
 inline constexpr auto mi210_wide_a_16x128 = make_mi210_lds_experiment(170, {16, 128}, mi210_wide_a_16x128_cases);
+
+constexpr auto make_mi210_k_major_b_prefix(unsigned m, unsigned n) {
+    return std::array{
+        k0_bench::workload{"b-aligned8-k128", m, n, 128, 1, 0, 0, 0, 4, -0.5f, 0.5f},
+        k0_bench::workload{"unlaunched-record", m, n, 64, 1, 0, 0, 0, 0, 0.25f, -0.5f},
+    };
+}
+constexpr auto make_mi210_k_major_b_cases(const std::array<register128_case, 3>& base,
+                                         std::span<const k0_bench::workload> prefix) {
+    return std::array{base[0], register128_case{"b-aligned8-prefix-no-write", prefix, false, 1},
+                      base[1], base[2]};
+}
+inline constexpr auto mi210_k_major_b_128x16_prefix = make_mi210_k_major_b_prefix(128, 16);
+inline constexpr auto mi210_k_major_b_16x128_prefix = make_mi210_k_major_b_prefix(16, 128);
+inline constexpr auto mi210_k_major_b_128x16_cases =
+    make_mi210_k_major_b_cases(mi210_wide_a_128x16_cases, mi210_k_major_b_128x16_prefix);
+inline constexpr auto mi210_k_major_b_16x128_cases =
+    make_mi210_k_major_b_cases(mi210_wide_a_16x128_cases, mi210_k_major_b_16x128_prefix);
+inline constexpr auto mi210_k_major_b_128x16 = make_mi210_lds_experiment(123, {128, 16}, mi210_k_major_b_128x16_cases);
+inline constexpr auto mi210_k_major_b_16x128 = make_mi210_lds_experiment(170, {16, 128}, mi210_k_major_b_16x128_cases);
 
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);

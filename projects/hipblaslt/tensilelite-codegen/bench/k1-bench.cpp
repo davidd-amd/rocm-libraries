@@ -190,11 +190,13 @@ struct grouped_kernel {
     buffer records;
     k1_bench::launch_args args;
     const std::size_t packet_size;
+    const unsigned dispatch_groups;
 
-    explicit grouped_kernel(const k1_bench::grouped_launch& launch)
+    explicit grouped_kernel(const k1_bench::grouped_launch& launch, unsigned prefix_groups = 0)
         : records(launch.records.size()),
           args(launch.arguments(reinterpret_cast<std::uintptr_t>(records.address))),
-          packet_size(k1_bench::packet_bytes(launch.packet_format)) {
+          packet_size(k1_bench::packet_bytes(launch.packet_format)),
+          dispatch_groups(prefix_groups ? prefix_groups : launch.groups) {
         records.upload(launch.records.data());
     }
 
@@ -203,7 +205,7 @@ struct grouped_kernel {
         auto bytes = packet_size;
         void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
-        check(hipExtModuleLaunchKernel(function, args.workgroups * threads, 1, 1, threads, 1, 1,
+        check(hipExtModuleLaunchKernel(function, dispatch_groups * threads, 1, 1, threads, 1, 1,
                                        0, stream, nullptr, extra, nullptr, nullptr, 0), operation);
     }
 };
@@ -322,7 +324,8 @@ void reset_catalog_output(std::deque<catalog_record>& records) {
 
 std::size_t verify_catalog_output(std::string_view arm, std::string_view route_name,
                                   std::deque<catalog_record>& records,
-                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch) {
+                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch,
+                                  unsigned launched_prefix_records = 0) {
     std::vector<std::byte> records_after(layout.records.size());
     dispatch.records.download(records_after.data());
     if (records_after != layout.records)
@@ -331,13 +334,16 @@ std::size_t verify_catalog_output(std::string_view arm, std::string_view route_n
     for (std::size_t index = 0; index < records.size(); ++index) {
         auto& record = records[index];
         record.d.download(record.observed.data());
-        const auto diff = std::ranges::mismatch(record.observed, record.expected);
+        const bool launched = !launched_prefix_records || index < launched_prefix_records;
+        const auto& expected = launched ? record.expected : record.pristine;
+        const auto diff = std::ranges::mismatch(record.observed, expected);
         if (diff.in1 != record.observed.end())
             throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
                 " D or allocation guard mismatch at record " +
                 std::to_string(index) + ", byte " +
                 std::to_string(diff.in1 - record.observed.begin()));
-        cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
+        if (launched)
+            cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
     }
     return cells;
 }
@@ -345,11 +351,12 @@ std::size_t verify_catalog_output(std::string_view arm, std::string_view route_n
 std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, unsigned threads,
                                   std::string_view arm, std::string_view route_name,
                                   std::deque<catalog_record>& records,
-                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch) {
+                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch,
+                                  unsigned launched_prefix_records = 0) {
     reset_catalog_output(records);
     dispatch.launch(stream, function, threads, "launch catalog GEMM");
     check(hipStreamSynchronize(stream), "synchronize catalog GEMM");
-    return verify_catalog_output(arm, route_name, records, layout, dispatch);
+    return verify_catalog_output(arm, route_name, records, layout, dispatch, launched_prefix_records);
 }
 
 void verify_catalog_cases(hipStream_t stream, hipFunction_t function, const k1_bench::catalog_profile& selection,
@@ -459,9 +466,10 @@ struct register128_launch {
     grouped_kernel dispatch;
 
     register128_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route,
-                       const k1_bench::catalog_profile& profile, std::uint32_t workgroup_word)
+                       const k1_bench::catalog_profile& profile, std::uint32_t workgroup_word,
+                       unsigned prefix_groups)
         : layout(inputs, route, profile.tile, profile.packet),
-          dispatch(layout) {
+          dispatch(layout, prefix_groups) {
         dispatch.args.mapping = workgroup_word;
         dispatch.args.gsu |= profile.stagger_word << 16;
     }
@@ -483,8 +491,9 @@ struct register128_trial {
         for (const auto& workload : fixture.workloads)
             inputs.push_back(records.emplace_back(workload, profile, true,
                                                   static_cast<unsigned>(records.size())).args);
+        const auto prefix_groups = k1_bench::register128_prefix_groups(fixture, inputs, profile);
         for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
-            launches.emplace_back(inputs, route, profile, workgroup_word);
+            launches.emplace_back(inputs, route, profile, workgroup_word, prefix_groups);
     }
 };
 
@@ -549,6 +558,14 @@ constexpr auto mi210_lds_wide_a_comparison = [] {
     auto comparison = mi210_lds_write64_comparison;
     comparison.arms = mi210_lds_wide_a_names;
     comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL WRITE64 WRITE64_SYMBOL WIDE_A WIDE_A_SYMBOL";
+    return comparison;
+}();
+
+constexpr std::array mi210_lds_k_major_b_names{"native", "default", "wide-a", "k-major-b"};
+constexpr auto mi210_lds_k_major_b_comparison = [] {
+    auto comparison = mi210_lds_write64_comparison;
+    comparison.arms = mi210_lds_k_major_b_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL WIDE_A WIDE_A_SYMBOL K_MAJOR_B K_MAJOR_B_SYMBOL";
     return comparison;
 }();
 
@@ -628,9 +645,9 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
             for (auto& launch : trial.launches)
                 for (std::size_t arm = 0; arm < arms.size(); ++arm) {
                     const auto cells = verify_catalog_launch(hip.stream, functions[arm], profile.threads, arms[arm],
-                        launch.route(), trial.records, launch.layout, launch.dispatch);
+                        launch.route(), trial.records, launch.layout, launch.dispatch, trial.fixture.launched_prefix_records);
                     std::cout << phase << '\t' << trial.fixture.name << '\t' << launch.route() << '\t' << arms[arm]
-                              << '\t' << trial.records.size() << '\t' << launch.layout.groups << '\t' << cells << '\n';
+                              << '\t' << trial.records.size() << '\t' << launch.dispatch.dispatch_groups << '\t' << cells << '\n';
                 }
     };
     verify("verified");
@@ -691,6 +708,10 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-k-major-b-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_k_major_b_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-k-major-b-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_16x128, mi210_lds_k_major_b_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-wide-a-128x16")
         return run_register128(argc, argv, k1_bench::mi210_wide_a_128x16, mi210_lds_wide_a_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-wide-a-16x128")

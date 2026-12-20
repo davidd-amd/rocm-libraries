@@ -56,9 +56,14 @@ namespace {
 
 using prefetched_tile = std::array<std::vector<llvm::Value*>, 2>;
 
+bool b_k_major_lds(const kernel::configuration& config) {
+    return config.operand_copy == kernel::lds_operand_copy::wide_ab_k_major_b;
+}
+
 bool groups_b_by_k(const kernel::configuration& config) {
     return config.operands.b == kernel::contiguous_axis::reduction &&
-        kernel::explicit_register_128_b_copy(config.operand_copy);
+        (kernel::explicit_register_128_b_copy(config.operand_copy)
+         || b_k_major_lds(config));
 }
 using staging_widths = std::array<unsigned, 2>;
 using staging_global_bases = std::array<llvm::Value*, 2>;
@@ -170,7 +175,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
         const auto elements_per_load = widths[side];
         const auto elements_per_step = config.max_workgroup_size * elements_per_load;
         const bool scalar = elements_per_load == 1;
-        const bool b_k_group = side == 1 && !scalar && groups_b_by_k(config);
+        const bool b_k_group = side == 1 && (!scalar || b_k_major_lds(config)) && groups_b_by_k(config);
         const bool k_in_minor = side == 0 || b_k_group;
         const auto group_width = b_k_group ? depth : width;
         if (group_width % elements_per_load || elements % elements_per_load
@@ -253,37 +258,46 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                 tile[side].push_back(loaded);
         }
     };
-    if (config.operand_copy == kernel::lds_operand_copy::wide_a_store_64) {
+    const auto fetch_operand = [&](unsigned side, unsigned packed_extent, unsigned free_extent,
+                                   const matrix_view& matrix, llvm::Value* base, llvm::Value* extent,
+                                   llvm::Value* tile_index, bool vectorize) {
+        if (!vectorize) {
+            fetch_matrix(side, packed_extent, free_extent * depth, matrix, base, extent);
+            return;
+        }
         auto* function = ir.GetInsertBlock()->getParent();
-        auto* vector = llvm::BasicBlock::Create(ir.getContext(), "lds.a.vector", function);
-        auto* scalar = llvm::BasicBlock::Create(ir.getContext(), "lds.a.scalar", function);
-        auto* ready = llvm::BasicBlock::Create(ir.getContext(), "lds.a.ready", function);
+        const llvm::StringRef prefix = side == 0 ? "lds.a." : "lds.b.";
+        auto* vector = llvm::BasicBlock::Create(ir.getContext(), prefix + "vector", function);
+        auto* scalar = llvm::BasicBlock::Create(ir.getContext(), prefix + "scalar", function);
+        auto* ready = llvm::BasicBlock::Create(ir.getContext(), prefix + "ready", function);
         // The effective batch view and K origin must align every four-half read.
-        auto* a_aligned = aligned_operand(ir, a, widths[0]);
-        auto* k_aligned = ir.CreateICmpEQ(ir.CreateAnd(start_k, ir.getInt64(widths[0] - 1)), ir.getInt64(0));
+        auto* operand_aligned = aligned_operand(ir, matrix, widths[side]);
+        auto* k_aligned = ir.CreateICmpEQ(ir.CreateAnd(start_k, ir.getInt64(widths[side] - 1)), ir.getInt64(0));
         auto* full_k = complete_k_panel(ir, start_k, depth, size.k);
-        auto* full_m = whole_tile_axis(ir, lane.tile_x, rows, size.m);
-        ir.CreateCondBr(ir.CreateAnd(ir.CreateAnd(a_aligned, k_aligned), ir.CreateAnd(full_k, full_m)), vector, scalar);
+        auto* full_tile = whole_tile_axis(ir, tile_index, free_extent, extent);
+        ir.CreateCondBr(ir.CreateAnd(ir.CreateAnd(operand_aligned, k_aligned), ir.CreateAnd(full_k, full_tile)),
+                        vector, scalar);
 
         ir.SetInsertPoint(vector);
-        fetch_matrix(0, depth, rows * depth, a, row_base, size.m, true);
-        auto vector_values = std::move(tile[0]);
-        tile[0].clear();
+        fetch_matrix(side, packed_extent, free_extent * depth, matrix, base, extent, true);
+        auto vector_values = std::move(tile[side]);
+        tile[side].clear();
         auto* vector_end = ir.GetInsertBlock();
         ir.CreateBr(ready);
 
         ir.SetInsertPoint(scalar);
-        fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
+        fetch_matrix(side, packed_extent, free_extent * depth, matrix, base, extent);
         auto* scalar_end = ir.GetInsertBlock();
         ir.CreateBr(ready);
 
         ir.SetInsertPoint(ready);
-        join_operand_fragments(ir, vector_values, tile[0], vector_end, scalar_end);
-        tile[0] = std::move(vector_values);
-    } else {
-        fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
-    }
-    fetch_matrix(1, columns, depth * columns, b, column_base, size.n);
+        join_operand_fragments(ir, vector_values, tile[side], vector_end, scalar_end);
+        tile[side] = std::move(vector_values);
+    };
+    const bool wide_b = b_k_major_lds(config);
+    const bool wide_a = wide_b || config.operand_copy == kernel::lds_operand_copy::wide_a_store_64;
+    fetch_operand(0, depth, rows, a, row_base, size.m, lane.tile_x, wide_a);
+    fetch_operand(1, columns, columns, b, column_base, size.n, lane.tile_y, wide_b);
     return tile;
 }
 
@@ -332,7 +346,7 @@ void publish_lds(ir_builder& ir, const kernel::configuration& config,
             const auto group = begin_staged_group(ir, workitem, (elements - first) / widths[side],
                                                   config.max_workgroup_size);
             auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
-            if (side == 1 && widths[side] > 1 && groups_b_by_k(config)) {
+            if (side == 1 && widths[side] > 1 && groups_b_by_k(config) && !b_k_major_lds(config)) {
                 // B is grouped by K in registers and stored by column in LDS.
                 auto* depth = ir.getInt32(config.depth_u);
                 const auto columns = config.macro_tile[1];
@@ -397,9 +411,30 @@ llvm::Value* read_lds_b_transpose(ir_builder& ir, const OrdinaryLdsLayout& layou
     return ir.CreateShuffleVector(low, high, std::array{0, 1, 2, 3, 4, 5, 6, 7});
 }
 
+llvm::Value* read_lds_k_major(ir_builder& ir, const kernel::configuration& config,
+                              const OrdinaryLdsLayout& layout, llvm::Value* free, llvm::Value* k_base,
+                              llvm::Value* bank, llvm::FixedVectorType* vector, llvm::Align bank_alignment,
+                              unsigned side) {
+    const auto fragment_width = vector->getNumElements();
+    const unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
+
+    // Each row of A or column of B begins on a fragment boundary.
+    if (config.depth_u % fragment_width || layout.padding_intervals[side] % fragment_bytes)
+        throw std::invalid_argument("K-major LDS layout splits a matrix operand fragment");
+    auto* index = ir.CreateAdd(ir.CreateMul(free, ir.getInt32(config.depth_u)), k_base);
+    auto* address = lds_element(ir, layout, bank, side, index);
+    auto alignment = llvm::commonAlignment(std::min(bank_alignment, llvm::Align(fragment_bytes)),
+                                           layout.padding_bytes[side]);
+    if (side)
+        alignment = llvm::commonAlignment(alignment, layout.tensor_stride_bytes);
+    return ir.CreateAlignedLoad(vector, address, alignment, side ? "lds.b.fragment" : "lds.a.fragment");
+}
+
 llvm::Value* read_lds_b(ir_builder& ir, const kernel::configuration& config, const OrdinaryLdsLayout& layout,
                        llvm::Value* column, llvm::Value* k_base, llvm::Value* bank,
-                       llvm::FixedVectorType* vector) {
+                       llvm::FixedVectorType* vector, llvm::Align bank_alignment = llvm::Align(ordinary_lds_alignment)) {
+    if (b_k_major_lds(config))
+        return read_lds_k_major(ir, config, layout, column, k_base, bank, vector, bank_alignment, 1);
     const auto columns = config.macro_tile[1];
     if (config.transpose_lds_b)
         return read_lds_b_transpose(ir, layout, columns, column, k_base, bank);
@@ -416,21 +451,6 @@ llvm::Value* read_lds_b(ir_builder& ir, const kernel::configuration& config, con
 
 }
 
-static llvm::Value* read_lds_a(ir_builder& ir, const kernel::configuration& config, const OrdinaryLdsLayout& layout,
-                              llvm::Value* row, llvm::Value* k_base, llvm::Value* bank,
-                              llvm::FixedVectorType* vector, llvm::Align bank_alignment) {
-    const auto fragment_width = vector->getNumElements();
-    const unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
-
-    // The A row, padding boundary and MFMA step must start on fragment boundaries.
-    if (config.depth_u % fragment_width || layout.padding_intervals[0] % fragment_bytes)
-        throw std::invalid_argument("LDS A layout splits a matrix operand fragment");
-    auto* a_index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(config.depth_u)), k_base);
-    auto* a_base = lds_element(ir, layout, bank, 0, a_index);
-    const auto a_alignment = llvm::commonAlignment(std::min(bank_alignment, llvm::Align(fragment_bytes)),
-                                                   layout.padding_bytes[0]);
-    return ir.CreateAlignedLoad(vector, a_base, a_alignment, "lds.a.fragment");
-}
 
 operands read_lds(ir_builder& ir, const kernel::configuration& config,
                   const OrdinaryLdsLayout& layout, const traversal& lane,
@@ -441,8 +461,8 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     auto* k_base = ir.CreateAdd(inner_k, lane.k_lane);
     const unsigned fragment_width = config.mfma[2] * matrix_extent(lane.instruction) / mfma_wave_size;
     auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
-    auto* a = read_lds_a(ir, config, layout, row, k_base, bank, vector, bank_alignment);
-    return {a, read_lds_b(ir, config, layout, column, k_base, bank, vector)};
+    auto* a = read_lds_k_major(ir, config, layout, row, k_base, bank, vector, bank_alignment, 0);
+    return {a, read_lds_b(ir, config, layout, column, k_base, bank, vector, bank_alignment)};
 }
 
 namespace {
@@ -488,7 +508,7 @@ llvm::Value* next_lds_a(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* k_base, llvm::FixedVectorType* vector, unsigned fragment) {
     const auto next = output_fragment(ir, lane, fragment * lane.wave_fragments.columns);
     auto* row = ir.CreateURem(next.row, ir.getInt32(config.macro_tile[0]));
-    return read_lds_a(ir, config, layout, row, k_base, bank, vector, llvm::Align(ordinary_lds_alignment));
+    return read_lds_k_major(ir, config, layout, row, k_base, bank, vector, llvm::Align(ordinary_lds_alignment), 0);
 }
 
 llvm::Value* next_lds_b(ir_builder& ir, const kernel::configuration& config,
