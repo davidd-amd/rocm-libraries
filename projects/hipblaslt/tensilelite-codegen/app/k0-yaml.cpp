@@ -765,14 +765,14 @@ void require_gfx942_hhs_problem(const k0_yaml_problem& problem, const problem_co
 void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
                                bool narrow_split) {
     const auto& defaults = library.defaults;
-    const auto name = narrow_split ? "gfx942 HHS split workspace" : "gfx942 HHS DepthU128";
+    const std::string name = narrow_split ? "gfx942 HHS split workspace" : "gfx942 HHS DepthU128";
     if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
         required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != (narrow_split ? 2 : 1) ||
         required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
         required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
         !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
         !(selected.wave_group || defaults.wave_group))
-        throw std::runtime_error(std::string(name) + " requires Equality and explicit ordinary wave geometry");
+        throw std::runtime_error(name + " requires Equality and explicit ordinary wave geometry");
 
     const auto& support = required_geometry(selected.internal_support, defaults.internal_support,
                                             "InternalSupportParams", name);
@@ -780,7 +780,7 @@ void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geo
     if (support.version.value_or(3) != 3 || !support.universal ||
         !support.custom_stagger || !support.custom_mapping || !support.user_gsu || support.use_sfc ||
         (curve && !curve->empty()) || !selected.universal_args.value_or(defaults.universal_args.value_or(true)))
-        throw std::runtime_error(std::string(name) + " requires the v3 mapping and stagger launch words");
+        throw std::runtime_error(name + " requires the v3 mapping and stagger launch words");
 
     const std::array multiples{
         required_geometry(selected.m_multiple, defaults.m_multiple, "AssertFree0ElementMultiple", name),
@@ -800,7 +800,7 @@ void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geo
         !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
         selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
         selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
-        throw std::runtime_error(std::string(name) + " requires the verified ordinary HHS source schedule");
+        throw std::runtime_error(name + " requires the verified ordinary HHS source schedule");
 
     struct schedule {
         int mapping, stagger, stride, stagger_mapping;
