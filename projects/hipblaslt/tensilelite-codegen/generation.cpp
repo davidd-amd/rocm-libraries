@@ -503,9 +503,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
         config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
         k1_prefetch <= global_read_prefetch::two_blocks_ahead;
+    const bool gfx90a_k1_store64 = gfx90a_fixed_grouped &&
+        expected->operand_copy == lds_operand_copy::scalar_store_64;
 #else
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;
+    const bool gfx90a_k1_store64 = false;
 #endif
     if (config.operand_copy == lds_operand_copy::register_128_a && !gfx942_k1_register128)
         return diagnostic{error_code::invalid_configuration,
@@ -523,8 +526,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
         };
         const bool scalar_global_reads = config.operand_copy == lds_operand_copy::ordinary
-            || (gfx90a_fixed_grouped && config.operand_copy == lds_operand_copy::scalar_store_64
-                && config.operand_copy == expected->operand_copy);
+            || (gfx90a_k1_store64 && config.operand_copy == expected->operand_copy);
         const bool supported = supported_target && known(config.operands.a) && known(config.operands.b) &&
             scalar_global_reads && config.tail_staging == lds_tail_staging::scalar;
 #else
@@ -569,8 +571,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};
 
-    if (config.operand_copy == lds_operand_copy::scalar_store_64 &&
-        (!gfx90a_fixed_grouped || expected->operand_copy != lds_operand_copy::scalar_store_64))
+    if (config.operand_copy == lds_operand_copy::scalar_store_64 && !gfx90a_k1_store64)
         return diagnostic{error_code::invalid_configuration, "64-bit LDS stores require a named gfx90a grouped kernel"};
     if (config.operand_copy != lds_operand_copy::ordinary && config.operand_copy != lds_operand_copy::scalar_store_64) {
         const auto width = lds_copy_bytes(config.operand_copy);
