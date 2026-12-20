@@ -22,7 +22,7 @@ legacy build with LLVM code generation disabled passed all 82 CTests.
 ## Coverage queue
 
 Start each cycle with the [shared branch workflow](../../../AGENTS.md).
-The last reviewed fork revision is `2c248edc855`. The latest MI350X
+The last reviewed fork revision is `26a2c792a6c`. The latest MI350X
 receipt measured only a small change from adding two-bank prefetch to
 128-bit staging on row 162. Keep that combination experimental while
 the next catalog batches add independently verified cases.
@@ -35,8 +35,8 @@ the next catalog batches add independently verified cases.
 | Done | gfx942 split-K HHS row 119 | Row 119 reuses two workspace planes with the compact 136-byte launch layout. [Workspace and converter replay](gfx942-k0-split-row119.md) |
 | Done | gfx950 Origami HSS T/T rows 170 and 181 | The two shapes share the scalar four-part builder and replay fixtures. [Smaller Stream-K tile results](gfx950-stream-k-rows170-181.md) |
 | Done | gfx950 Origami HSS T/T rows 166 and 175 | The four-part builder shares workspace addressing for both packed layouts. [Original writer and LLVM marker replay](gfx950-stream-k-rows166-175.md) |
-| Next local batch | gfx950 HIP correctness for rows 31 and 111 | Reuse the row 162 device runner with the original and generated image symbols, DepthU32 or 64, and the verified all-split schedule. Compare workspace, output and guards before timing. |
-| Waiting on device | New catalog batches | Record correctness against the original library and CPU GEMM before timing the new rows. Pair candidate and original results on the same board and workload. |
+| Ready on gfx950 | HIP correctness for rows 31 and 111 | The runner shares row 162's guarded dispatch and takes separate symbols for the original and generated images. [Run the device correctness check](gfx950-stream-k-device.md) |
+| Waiting on device | New catalog batches | Record correctness against the original library and CPU GEMM before timing. Pair candidate and original results on the same board and workload. |
 
 Track catalog selection, CPU replay, and hardware correctness with timing
 as separate results. Record the target, launch route, operand layout and

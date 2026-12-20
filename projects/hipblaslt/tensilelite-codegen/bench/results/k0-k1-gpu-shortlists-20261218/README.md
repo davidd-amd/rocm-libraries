@@ -4,6 +4,11 @@ Use this README to track the device runs and link completed results. The
 [GPU runbook](../k0-k1-cpu-campaign-20261218/GPU.md) has the pinned build
 commands, image checksums, correctness steps and timing commands.
 
+The [gfx950 Stream-K catalog correctness run](../llvm-coverage-20261219/gfx950-stream-k-device.md)
+compares rows 31 and 111 with their pinned original hipBLASLt writer
+images on a gfx950 device. The same fixtures passed CPU replay for the
+writer and both LLVM LTO builds. The device results are pending.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

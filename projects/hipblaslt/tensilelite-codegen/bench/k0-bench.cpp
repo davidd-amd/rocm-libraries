@@ -325,22 +325,19 @@ struct stream_k_guarded_words {
     }
 };
 
-struct row162_pair {
+struct stream_k_pair {
     unsigned parts;
-    k0_bench::stream_k::row162_reference reference;
+    k0_bench::stream_k::split_reference reference;
     stream_k_guarded_words workspace;
     std::array<std::byte, k0_bench::stream_k::segment_bytes> packet;
 
-    row162_pair(const k0_bench::problem& data, const k0_bench::stream_k::row162_case& test,
-                unsigned count, unsigned tiles, std::uint64_t flags)
-        : parts(count), reference(data, count, test.cancellation),
+    stream_k_pair(const k0_bench::problem& data, const k0_bench::stream_k::verification_case& test,
+                  unsigned count, unsigned tiles, std::uint64_t flags)
+        : parts(count), reference(data, count, test),
           workspace(std::size_t{tiles} * count * k0_bench::stream_k::geometry.rows
                     * k0_bench::stream_k::geometry.columns, std::bit_cast<std::uint32_t>(k0_bench::unwritten)) {
         namespace stream_k = tensilelite::stream_k;
-        const auto depth = k0_bench::stream_k::row162_depth;
-        const auto iterations = (data.args.k + depth - 1) / depth;
-        const stream_k::dynamic_words schedule{iterations, tiles * parts, stream_k::hybrid_dynamic | tiles,
-                                               parts, iterations / parts, test.grid};
+        const auto schedule = k0_bench::stream_k::split_schedule(data.args.k, test.depth, tiles, parts, test.grid);
         packet = k0_bench::stream_k::pack_launch(data.args, std::as_bytes(std::span(&schedule, 1)), test.grid,
             stream_k::gfx950_xcc_mapping, flags, workspace.address());
     }
@@ -348,21 +345,21 @@ struct row162_pair {
 
 enum class row162_comparison { part_counts, four_part_variants, combined_variants };
 
-struct row162_arm {
+struct stream_k_arm {
     std::string_view label;
     hipFunction_t function;
 };
 
-void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& kernels,
-                    const k0_bench::stream_k::row162_case& test, int warmups, int rounds,
-                    row162_comparison comparison) {
+void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& kernels,
+                       const k0_bench::stream_k::verification_case& test, int warmups, int rounds,
+                       row162_comparison comparison, std::optional<unsigned> catalog_parts = std::nullopt) {
     namespace stream_k = tensilelite::stream_k;
     constexpr auto tile = k0_bench::stream_k::geometry;
     constexpr unsigned tile_values = tile.rows * tile.columns;
     constexpr std::uint32_t unwritten = std::bit_cast<std::uint32_t>(k0_bench::unwritten);
     constexpr unsigned queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
     constexpr unsigned arrivals = stream_k::gfx950_queue_count * queue_words;
-    auto data = k0_bench::stream_k::make_row162_problem(test);
+    auto data = k0_bench::stream_k::make_problem(test);
     auto& args = data.args;
     const auto rows = (args.m + tile.rows - 1) / tile.rows;
     const auto columns = (args.n + tile.columns - 1) / tile.columns;
@@ -379,11 +376,12 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
     args.b = reinterpret_cast<std::uint64_t>(b.address);
     args.c = reinterpret_cast<std::uint64_t>(c.address);
     args.d = d.address();
-    constexpr auto vector_width = k0_bench::stream_k::row162_operand_vector;
+    constexpr auto vector_width = k0_bench::stream_k::aligned_operand_elements;
     if ((args.a | args.b) % (vector_width * sizeof(data.a[0]))
         || args.stride_a % vector_width || args.stride_b % vector_width
         || args.batch_a % vector_width || args.batch_b % vector_width)
-        throw std::runtime_error("row 162 requires aligned FP16 vector loads");
+        throw std::runtime_error(catalog_parts ? "Stream-K catalog verification requires aligned FP16 vector loads"
+                                              : "row 162 requires aligned FP16 vector loads");
     if (flags.address() % stream_k::gfx950_queue_stride)
         throw std::runtime_error("HIP allocated an unaligned Stream-K flag array");
     for (unsigned q = 0; q < stream_k::gfx950_queue_count; ++q)
@@ -395,23 +393,24 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
 
     const bool fixed_parts = comparison != row162_comparison::part_counts;
     const bool combined = comparison == row162_comparison::combined_variants;
-    std::deque<row162_pair> pairs;
-    const auto selected_counts = std::span(part_counts).subspan(fixed_parts ? 2 : 0);
+    std::deque<stream_k_pair> pairs;
+    const std::span<const unsigned> selected_counts = catalog_parts
+        ? std::span<const unsigned>(&*catalog_parts, 1) : std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
         pairs.emplace_back(data, test, parts, tiles, flags.address());
-    const std::array<row162_arm, 4> four_part_arms{{
+    const std::array<stream_k_arm, 4> four_part_arms{{
         {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
         {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
     }};
-    const std::array<row162_arm, 3> combined_arms{{
+    const std::array<stream_k_arm, 3> combined_arms{{
         {"original", kernels[0]}, {"load128", kernels[1]}, {"combined", kernels[2]},
     }};
-    const auto variant_arms = combined ? std::span<const row162_arm>(combined_arms)
-                                       : std::span<const row162_arm>(four_part_arms);
-    const auto part_count_arms = [&](const row162_pair& pair) {
-        return std::array{row162_arm{"original", kernels[0]}, row162_arm{"llvm", kernels[pair.parts - 1]}};
+    const auto variant_arms = combined ? std::span<const stream_k_arm>(combined_arms)
+                                       : std::span<const stream_k_arm>(four_part_arms);
+    const auto part_count_arms = [&](const stream_k_pair& pair) {
+        return std::array{stream_k_arm{"original", kernels[0]}, stream_k_arm{"llvm", kernels[pair.parts - 1]}};
     };
-    const auto launch = [&](row162_pair& pair, const row162_arm& arm, bool timed) {
+    const auto launch = [&](stream_k_pair& pair, const stream_k_arm& arm, bool timed) {
         d.reset();
         flags.reset();
         pair.workspace.reset();
@@ -422,13 +421,14 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
             check(hipEventRecord(hip.start, hip.stream), "start Stream-K timing");
         check(hipExtModuleLaunchKernel(arm.function, test.grid * tile.threads, 1, 1,
                                        tile.threads, 1, 1, 0, hip.stream, nullptr, extra,
-                                       nullptr, nullptr, 0), "launch row 162 Stream-K");
+                                       nullptr, nullptr, 0), catalog_parts ? "launch Stream-K catalog" : "launch row 162 Stream-K");
         if (timed)
             check(hipEventRecord(hip.stop, hip.stream), "stop Stream-K timing");
-        check(hipStreamSynchronize(hip.stream), "synchronize row 162 Stream-K");
+        check(hipStreamSynchronize(hip.stream),
+              catalog_parts ? "synchronize Stream-K catalog" : "synchronize row 162 Stream-K");
     };
 
-    const auto verify = [&](row162_pair& pair, const row162_arm& arm) {
+    const auto verify = [&](stream_k_pair& pair, const stream_k_arm& arm) {
         launch(pair, arm, false);
         const auto output = d.read("D");
         const auto workspace = pair.workspace.read("workspace");
@@ -470,10 +470,12 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
                 }
             }
         }
-        std::cout << "row162_verified\t" << test.dimensions.name << '\t' << pair.parts << '\t' << label << '\t'
+        const auto record = catalog_parts ? "stream_k_catalog_verified" : "row162_verified";
+        std::cout << record << '\t' << test.dimensions.name << '\t' << pair.parts << '\t' << label << '\t'
                   << args.m * args.n * args.batches << '\t' << args.m * args.n * args.batches * pair.parts << '\n';
     };
-    std::cout << "row162_problem\t" << test.dimensions.name << '\t' << args.m << '\t'
+    const auto record = catalog_parts ? "stream_k_catalog_problem" : "row162_problem";
+    std::cout << record << '\t' << test.dimensions.name << '\t' << args.m << '\t'
               << args.n << '\t' << args.k << '\t' << args.batches << '\t' << test.grid << '\n';
     const auto verify_all = [&] {
         if (fixed_parts) {
@@ -491,7 +493,7 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
 
     check(hipEventCreate(&hip.start), "create Stream-K start event");
     check(hipEventCreate(&hip.stop), "create Stream-K stop event");
-    const auto sample = [&](row162_pair& pair, const row162_arm& arm, int round, std::size_t position) {
+    const auto sample = [&](stream_k_pair& pair, const stream_k_arm& arm, int round, std::size_t position) {
         launch(pair, arm, round >= 0);
         if (round < 0)
             return;
@@ -535,6 +537,31 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
     verify_all();
 }
 
+void select_stream_k_device(bool catalog = false) {
+    check(hipSetDevice(0), catalog ? "select Stream-K catalog device" : "select row 162 device");
+    hipDeviceProp_t properties{};
+    check(hipGetDeviceProperties(&properties, 0),
+          catalog ? "read Stream-K catalog device properties" : "read row 162 device properties");
+    const auto arch = std::string_view(properties.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx950")
+        throw std::runtime_error(catalog ? "Stream-K catalog verification requires gfx950"
+                                         : "row 162 Stream-K requires gfx950");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << properties.name << '\t' << arch << '\t'
+              << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+}
+
+hipFunction_t load_stream_k_image(launch_context& hip, const char* image, const char* symbol, bool catalog = false) {
+    hipModule_t module{};
+    check(hipModuleLoad(&module, image), catalog ? "load Stream-K catalog code object" : "load row 162 code object");
+    hip.modules.push_back(module);
+    hipFunction_t function{};
+    check(hipModuleGetFunction(&function, module, symbol), catalog ? "look up Stream-K catalog symbol" : "look up row 162 symbol");
+    return function;
+}
+
 int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
     const bool fixed_parts = comparison != row162_comparison::part_counts;
     const bool combined = comparison == row162_comparison::combined_variants;
@@ -561,17 +588,7 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
     if (action == "time" && rounds == 0)
         throw std::invalid_argument("Stream-K timing requires at least one round");
 
-    check(hipSetDevice(0), "select row 162 device");
-    hipDeviceProp_t properties{};
-    check(hipGetDeviceProperties(&properties, 0), "read row 162 device properties");
-    const auto arch = std::string_view(properties.gcnArchName);
-    if (arch.substr(0, arch.find(':')) != "gfx950")
-        throw std::runtime_error("row 162 Stream-K requires gfx950");
-    int driver{}, runtime{};
-    check(hipDriverGetVersion(&driver), "read HIP driver version");
-    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
-    std::cout << "device\t" << properties.name << '\t' << arch << '\t'
-              << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+    select_stream_k_device();
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create Stream-K stream");
@@ -585,19 +602,40 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
     const std::array<const char*, 4> images{argv[3], argv[5], argv[6], combined ? nullptr : argv[7]};
     std::array<hipFunction_t, 4> kernels{};
     const auto image_count = combined ? 3u : 4u;
-    for (std::size_t i = 0; i < image_count; ++i) {
-        hipModule_t module{};
-        check(hipModuleLoad(&module, images[i]), "load row 162 code object");
-        hip.modules.push_back(module);
-        check(hipModuleGetFunction(&kernels[i], module, symbols[i]), "look up row 162 symbol");
-    }
-    run_row162_case(hip, kernels, k0_bench::stream_k::row162_edge, 0, 0, comparison);
-    run_row162_case(hip, kernels, k0_bench::stream_k::row162_dense, warmups, rounds, comparison);
+    for (std::size_t i = 0; i < image_count; ++i)
+        kernels[i] = load_stream_k_image(hip, images[i], symbols[i]);
+    run_stream_k_case(hip, kernels, k0_bench::stream_k::row162_edge, 0, 0, comparison);
+    run_stream_k_case(hip, kernels, k0_bench::stream_k::row162_dense, warmups, rounds, comparison);
+    return 0;
+}
+
+int run_stream_k_catalog(int argc, char** argv) {
+    if (argc != 8 || std::string_view(argv[2]) != "verify")
+        throw std::invalid_argument(
+            "expected --stream-k-catalog verify 31|111 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
+    const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
+    if (!profile)
+        throw std::invalid_argument("Stream-K catalog verification supports row 31 or 111");
+    if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
+        throw std::invalid_argument("Stream-K catalog verification requires both kernel symbols");
+
+    select_stream_k_device(true);
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create Stream-K stream");
+    std::array<hipFunction_t, 4> kernels{};
+    kernels[0] = load_stream_k_image(hip, argv[4], argv[5], true);
+    kernels[profile->parts - 1] = load_stream_k_image(hip, argv[6], argv[7], true);
+    std::cout << "stream_k_catalog_profile\t" << argv[3] << '\t'
+              << static_cast<unsigned>(profile->cases.front().depth) << '\t' << profile->parts << '\n';
+    for (const auto& test : profile->cases)
+        run_stream_k_case(hip, kernels, test, 0, 0, row162_comparison::part_counts, profile->parts);
     return 0;
 }
 
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-catalog")
+        return run_stream_k_catalog(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162")
         return run_stream_k_row162(argc, argv, row162_comparison::part_counts);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-four")
