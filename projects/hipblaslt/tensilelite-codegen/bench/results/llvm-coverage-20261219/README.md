@@ -8,7 +8,7 @@ targets. The results measure functional correctness in CPU replay.
 | Distinct linked binaries passing replay in the baseline sweep | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
 | gfx90a grouped source rows accepted in the pinned sample | 12 of 2,200 |
-| Explicit gfx950 Stream-K launch profiles | 15 |
+| Explicit gfx950 Stream-K launch profiles | 17 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
 storage layouts and schedules can generate separate binaries for one
@@ -22,7 +22,7 @@ legacy build with LLVM code generation disabled passed all 82 CTests.
 ## Coverage queue
 
 Start each cycle with the [shared branch workflow](../../../AGENTS.md).
-The last reviewed fork revision is `bf2cf1e727f`. The latest MI350X
+The last reviewed fork revision is `79809d93a08`. The latest MI350X
 receipt measured only a small change from adding two-bank prefetch to
 128-bit staging on row 162. Keep that combination experimental while
 the next catalog batches add independently verified cases.
@@ -33,7 +33,9 @@ the next catalog batches add independently verified cases.
 | Done | gfx950 Origami HSS T/T rows 31 and 111 | The explicit catalog route selects the verified two- and three-part profiles. [Exact selection and replay](#catalog-selection-for-gfx950-stream-k) |
 | Done | gfx90a grouped HSS and HHS rows 86 and 90 | Four new selections reuse the K1 reduction and A-contiguous-along-M loaders at DepthU64. [Packed and external replay](gfx90a-k1-a-free-depth64.md) |
 | Done | gfx942 split-K HHS row 119 | Row 119 reuses two workspace planes with the compact 136-byte launch layout. [Workspace and converter replay](gfx942-k0-split-row119.md) |
-| 4 | gfx950 Origami HSS T/T rows 170 and 181 | The original 96×32 and 32×32 kernels passed the scalar four-part workspace check. Add the tile requests and prove the LLVM output with the same edge, tail and cancellation fixtures. |
+| Done | gfx950 Origami HSS T/T rows 170 and 181 | The two shapes share the scalar four-part builder and replay fixtures. [Smaller Stream-K tile results](gfx950-stream-k-rows170-181.md) |
+| Next local batch | gfx950 Origami HSS T/T rows 166 and 175 | Original writer replay confirms different workspace packing for these two vector widths. Extend the shared workspace addressing and verify the generated kernels on both widths, including identifiable M-edge coordinates. |
+| Waiting on device | New catalog batches | Record correctness against the original library and CPU GEMM before timing the new rows. Pair candidate and original results on the same board and workload. |
 
 Track catalog selection, CPU replay, and hardware correctness with timing
 as separate results. Record the target, launch route, operand layout and
@@ -49,7 +51,7 @@ LTO and tuning variants are useful timing comparisons for the same row.
 | Alternate A/B layouts | The configuration states which axis is contiguous for each operand. The scalar loaders use those axes while matrix multiplication and output stay shared. | Repeat builds match assembly, object and linked bytes. CPU replay checks non-square shapes, padding, odd strides, shifted addresses and pointer-array or grouped launches. |
 | BF16 bias | Bias selector 7 converts BF16 to FP32 before the existing epilogue. | ABI, repeatability and linked CPU execution tested for K0 and K1 on gfx90a and gfx950 with LTO on and off. |
 | FP16 C/D with FP32 accumulation | C loads widen to FP32 and the epilogue rounds D once for storage. The option supports direct output with one split. | Linked CPU tests cover exact FP16 stores, rounding ties, odd strides, padding and untouched output on unsupported split counts. They also exercise BF16 bias and FP16 C/D together. |
-| Select ordinary CDNA catalog solutions | The YAML reader resolves a solution index, validates its source ISA and maps supported geometry into existing builders. | The frozen K0 input reproduces its prior bytes. Native gfx90a and gfx942 selections match named configurations. The reader rejects catalog rows that request Stream-K scheduling. |
+| Select ordinary CDNA catalog solutions | The YAML reader resolves a solution index, validates its source ISA and maps supported geometry into existing builders. | The frozen K0 input reproduces its prior bytes. Native gfx90a and gfx942 selections match named configurations. Stream-K selection requires the explicit part count and a verified source row. |
 
 K0 is ordinary GEMM and K1 is grouped GEMM. The default A layout has
 K contiguous. The default B layout has its free matrix axis contiguous.
@@ -166,9 +168,9 @@ profile also checked workspace ordering using a cancellation case.
 
 ### Catalog selection for gfx950 Stream-K
 
-The explicit YAML route selects the existing 160×32 scalar profiles and
-preserves their assembly and linked code objects byte for byte in both
-LTO builds. It admits these all-split launch schedules for the pinned
+The first explicit YAML selections reuse the 160×32 scalar profiles and
+preserve their assembly and linked code objects byte for byte in both
+LTO builds. These are the DepthU32 and DepthU64 schedules for the pinned
 `gfx950_Cijk_Alik_Bjlk_HSS_BH_BiasS_HAS_SAV_UserArgs.yaml` catalog at
 `507324fffa540b53e9e2d4da45ddce57742c5417` (SHA-256
 `63d2e61aa113e22cfcfbe9b61a20726c53e2604120f93b01ecdb0e753a069d4d`).

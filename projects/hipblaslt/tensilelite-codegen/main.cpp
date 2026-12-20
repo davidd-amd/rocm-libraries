@@ -337,6 +337,8 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-split2-depth128") return emit(app::k0_stream_k_dynamic_split2_depth128_request);
         if(config=="k0-160x32-sk5-split3-depth128") return emit(app::k0_stream_k_dynamic_split3_depth128_request);
         if(config=="k0-160x32-sk5-split4-depth128") return emit(app::k0_stream_k_dynamic_split4_depth128_request);
+        if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
+        if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128") return emit(app::k0_stream_k_split4_wide128_request);
         if(config=="k0-160x32-sk5-split4-depth128-prefetch2") return emit(app::k0_stream_k_split4_prefetch2_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-prefetch2") return emit(app::k0_stream_k_split4_wide128_prefetch2_request);
@@ -378,6 +380,7 @@ int main(int argc,char** argv) {
     const auto stream_k_output = [](std::string_view value) -> std::optional<k0_yaml_output> {
         if (value == "2") return k0_yaml_output::stream_k_two;
         if (value == "3") return k0_yaml_output::stream_k_three;
+        if (value == "4") return k0_yaml_output::stream_k_four;
         return std::nullopt;
     };
     if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
@@ -388,7 +391,7 @@ int main(int argc,char** argv) {
             ? stream_k_output(argv[4]) : std::nullopt;
         if (argc != 3 && !narrow_split && !stream_k) {
             std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT"
-                      << (grouped ? "" : " [--narrow-split-workspace 2 | --stream-k-parts 2|3]") << '\n';
+                      << (grouped ? "" : " [--narrow-split-workspace 2 | --stream-k-parts 2|3|4]") << '\n';
             return 2;
         }
         try {
@@ -427,7 +430,7 @@ int main(int argc,char** argv) {
             } else if (!grouped && option == "--stream-k-parts" && !stream_k) {
                 stream_k = stream_k_output(value);
                 if (!stream_k) {
-                    std::cerr << "K0 YAML --stream-k-parts must be 2 or 3.\n";
+                    std::cerr << "K0 YAML --stream-k-parts must be 2, 3 or 4.\n";
                     return 2;
                 }
             } else if (!grouped && tuning_option.empty() &&
@@ -447,7 +450,7 @@ int main(int argc,char** argv) {
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
-                         " | --lds-tail separate] [--narrow-split-workspace 2 | --stream-k-parts 2|3]\n"
+                         " | --lds-tail separate] [--narrow-split-workspace 2 | --stream-k-parts 2|3|4]\n"
                          "       gfx950 Stream-K requires an explicit solution index and part count.\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
@@ -548,7 +551,7 @@ int main(int argc,char** argv) {
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
-    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3]\n";
+    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3|4]\n";
     std::cerr<<"       gfx942 FP8 K0 YAML requires --launch-abi standalone-v3-136 or standalone-v3-192\n";
     std::cerr<<"       generator-llvm-ordinary --emit-k1-yaml INPUT --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k1-yaml INPUT\n";

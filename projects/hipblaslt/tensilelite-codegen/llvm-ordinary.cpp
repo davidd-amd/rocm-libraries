@@ -923,7 +923,7 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
     set_module_target(module, amdgpu_triple);
-    std::string_view symbol;
+    std::string symbol;
     switch (id) {
     case kernel::configuration_id::k0:
         switch (config.schedule) {
@@ -945,6 +945,8 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                 break;
             case kernel::stream_k_part_count::four:
                 symbol = "tensilelite_stream_k5_split4_depth128";
+                if (config.macro_tile != std::array{160u, 32u})
+                    symbol += "_" + std::to_string(config.macro_tile[0]) + "x" + std::to_string(config.macro_tile[1]);
                 break;
             }
             break;

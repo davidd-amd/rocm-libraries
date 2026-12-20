@@ -91,10 +91,11 @@ struct k0_yaml_library {
     const catalog_target* target{};
 };
 
-enum class catalog_mode { ordinary, narrow_split_workspace, grouped, stream_k_two, stream_k_three };
+enum class catalog_mode { ordinary, narrow_split_workspace, grouped, stream_k_two, stream_k_three, stream_k_four };
 
 constexpr bool stream_k_catalog(catalog_mode mode) {
-    return mode == catalog_mode::stream_k_two || mode == catalog_mode::stream_k_three;
+    return mode == catalog_mode::stream_k_two || mode == catalog_mode::stream_k_three ||
+           mode == catalog_mode::stream_k_four;
 }
 
 struct catalog_read_context {
@@ -900,6 +901,10 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_dynamic_split3_request},
         profile{111, "0uR2gHqjq3kG", catalog_mode::stream_k_three, "k0-160x32-sk5-split3-depth64",
                 &k0_stream_k_dynamic_split3_depth64_request},
+        profile{170, "0uR2gHqlLmXT", catalog_mode::stream_k_four, "k0-96x32-sk5-split4-depth128",
+                &k0_stream_k_split4_96x32_request},
+        profile{181, "0uR2gHqlkEgj", catalog_mode::stream_k_four, "k0-32x32-sk5-split4-depth128",
+                &k0_stream_k_split4_32x32_request},
     };
     const auto match = std::ranges::find_if(profiles, [&](const auto& candidate) {
         return selected.index == candidate.index && selected.uid == candidate.uid &&
@@ -941,7 +946,8 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         !std::ranges::equal(field(&geometry::workgroup, "WorkGroup"), config.workgroup) ||
         !std::ranges::equal(field(&geometry::matrix_instruction, "MatrixInstruction"), std::array{16, 16, 32, 1}) ||
         !std::ranges::equal(field(&geometry::wave_group, "MIWaveGroup"), std::array{2, 2}) ||
-        !std::ranges::equal(field(&geometry::wave_tile, "MIWaveTile"), std::array{5, 1}) ||
+        !std::ranges::equal(field(&geometry::wave_tile, "MIWaveTile"),
+                            std::array{config.wave_fragments.rows, config.wave_fragments.columns}) ||
         field(&geometry::threads, "NumThreads") != static_cast<int>(config.max_workgroup_size) ||
         field(&geometry::wavefront, "WavefrontSize") != 64)
         throw std::runtime_error("Stream-K row has unverified ISA, tile, DepthU or wave geometry");
@@ -1275,6 +1281,7 @@ catalog_mode k0_catalog_mode(k0_yaml_output output) {
     case k0_yaml_output::narrow_split_workspace: return catalog_mode::narrow_split_workspace;
     case k0_yaml_output::stream_k_two: return catalog_mode::stream_k_two;
     case k0_yaml_output::stream_k_three: return catalog_mode::stream_k_three;
+    case k0_yaml_output::stream_k_four: return catalog_mode::stream_k_four;
     case k0_yaml_output::ordinary: return catalog_mode::ordinary;
     }
     throw std::invalid_argument("Unknown K0 catalog output");

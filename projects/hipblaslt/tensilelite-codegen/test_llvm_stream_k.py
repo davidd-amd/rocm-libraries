@@ -57,7 +57,7 @@ def expected_argument(name, offset, encoding):
     return record
 
 
-def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank):
+def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank, tile_rows=160):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", obj], text=True)
@@ -78,7 +78,8 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
         raise ValueError(f"{symbol} expected {len(expected)} argument records, got {len(metadata['args'])}")
     descriptor = kernel_descriptor(dump)
     if depth128:
-        expected_lds = 12292 if args.compact_lds else 13188
+        compact_lds, padded_lds = {32: (4100, 4484), 96: (8196, 8836), 160: (12292, 13188)}[tile_rows]
+        expected_lds = compact_lds if args.compact_lds else padded_lds
         if double_bank:
             expected_lds += 16384
         if (descriptor["lds"], descriptor["scratch"]) != (expected_lds, 0):
@@ -93,11 +94,13 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
             raise ValueError(f"{symbol} descriptor {field} expected {value}, got {descriptor[field]}")
 
 
-def verify_named_profile(args, work, profile, experiment=None):
-    configuration = f"k0-160x32-sk5-{profile}"
+def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160):
+    configuration = f"k0-{tile_rows}x32-sk5-{profile}"
     if experiment:
         configuration += f"-{experiment}"
     symbol = f"tensilelite_stream_k5_{profile.replace('-', '_')}"
+    if tile_rows != 160:
+        symbol += f"_{tile_rows}x32"
     first, second = (work / f"{configuration}-{i}.s" for i in (0, 1))
     command = [args.program, "--emit-config", configuration, "--target", "gfx950", "--output"]
     for source in (first, second):
@@ -108,13 +111,16 @@ def verify_named_profile(args, work, profile, experiment=None):
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
-    verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128, double_bank=double_bank)
+    verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128,
+                           double_bank=double_bank, tile_rows=tile_rows)
     assembly = first.read_text()
     mfma_count = len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
     wide = experiment in ("wide128", "wide128-prefetch2")
     if profile == "split3-depth64" or wide:
         expected_counts = (10,)
+    if tile_rows != 160:
+        expected_counts = (tile_rows // 32,)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
     if mfma_count not in expected_counts:
@@ -136,14 +142,16 @@ def verify_named_profile(args, work, profile, experiment=None):
     if args.rocjitsu_runner:
         image = work / f"{configuration}.hsaco"
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
-        verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128, double_bank=double_bank)
+        verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128,
+                               double_bank=double_bank, tile_rows=tile_rows)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
-        subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
+        geometry = [] if tile_rows == 160 else [str(tile_rows)]
+        subprocess.run([*runner, f"--gfx950-stream-k-{profile}", *geometry], check=True, env=env)
         if depth128 or profile in ("dynamic", "split2", "mixed-split2"):
-            subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile], check=True, env=env)
+            subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile, *geometry], check=True, env=env)
         if depth128 or profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
-            subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections"], check=True, env=env)
+            subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections", *geometry], check=True, env=env)
 
 
 def verify_catalog_guard(args, work):
@@ -161,6 +169,7 @@ def verify_stream_k_catalog(args, work):
     profiles = {
         2: {31: "k0-160x32-sk5-split2"},
         3: {31: "k0-160x32-sk5-split3", 111: "k0-160x32-sk5-split3-depth64"},
+        4: {170: "k0-96x32-sk5-split4-depth128", 181: "k0-32x32-sk5-split4-depth128"},
     }
     for parts, expected in profiles.items():
         schedule = ["--stream-k-parts", str(parts)]
@@ -190,7 +199,11 @@ def verify_stream_k_catalog(args, work):
         (catalog, ["--solution-index", "31"]),
         (catalog, ["--stream-k-parts", "3"]),
         (catalog, ["--solution-index", "111", "--stream-k-parts", "2"]),
+        (catalog, ["--solution-index", "31", "--stream-k-parts", "4"]),
+        (catalog, ["--solution-index", "170", "--stream-k-parts", "3"]),
         (altered, ["--solution-index", "31", "--stream-k-parts", "2"]),
+        (altered, ["--solution-index", "170", "--stream-k-parts", "4"]),
+        (altered, ["--solution-index", "181", "--stream-k-parts", "4"]),
     ):
         result = subprocess.run([args.program, "--emit-k0-yaml", fixture, "--output", rejected, *options],
                                 capture_output=True, text=True)
@@ -217,6 +230,8 @@ def main():
             verify_named_profile(args, work, profile)
         for experiment in ("wide128", "prefetch2", "wide128-prefetch2"):
             verify_named_profile(args, work, "split4-depth128", experiment)
+        for tile_rows in (96, 32):
+            verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
         verify_catalog_guard(args, work)
         verify_stream_k_catalog(args, work)
 

@@ -934,11 +934,12 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
 
 void check_gfx950_stream_k_parts(const char* profile, const char* image, const char* symbol,
                                 bool rejected, bool mixed, unsigned partials, unsigned depth_u,
-                                bool profile_aligned = false)
+                                bool profile_aligned = false,
+                                k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry)
 {
     namespace stream_k = tensilelite::stream_k;
-    constexpr auto geometry = k0_bench::stream_k::geometry;
-    constexpr unsigned elements = geometry.rows * geometry.columns;
+    const unsigned elements = geometry.rows * geometry.columns;
+    const unsigned m_fragments = geometry.rows / 32;
     constexpr std::uint64_t workspace_allocation = 0x900000;
     const unsigned front_guard = partials == 4 ? 32 : 0;
     const auto workspace_address = workspace_allocation + front_guard * sizeof(float);
@@ -1180,7 +1181,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         }
         const auto ws = mutation == change::workspace ? std::uint64_t{0} : workspace_address;
         using schedule_bits = std::array<std::uint32_t, 6>;
-        if (host_schedule && std::bit_cast<schedule_bits>(schedule) != std::bit_cast<schedule_bits>(*host_schedule))
+        if (host_schedule && geometry == k0_bench::stream_k::geometry &&
+            std::bit_cast<schedule_bits>(schedule) != std::bit_cast<schedule_bits>(*host_schedule))
             throw std::runtime_error("four-part packet differs from the pinned host solver");
         const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, ws);
         const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
@@ -1215,8 +1217,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                     const auto ordinal = index / geometry.threads;
                     const auto wave = serial / 64;
                     const auto lane = serial % 64;
-                    const auto row = tile_row + (wave % 2 + 2 * (ordinal % 5)) * 16 + lane % 16;
-                    const auto col = tile_col + (wave / 2) * 16 + (lane / 16) * 4 + ordinal / 5;
+                    const auto row = tile_row + (wave % 2 + 2 * (ordinal % m_fragments)) * 16 + lane % 16;
+                    const auto col = tile_col + (wave / 2) * 16 + (lane / 16) * 4 + ordinal / m_fragments;
                     if (!rejected && (row >= args.m || col >= args.n))
                         continue;
                     for (unsigned part = 0; part < partials; ++part) {
@@ -2220,10 +2222,10 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
 }
 
 void check_gfx950_stream_k_epilogue(const char* profile, const char* image, const char* symbol,
-                                     std::string_view schedule_name)
+                                   std::string_view schedule_name,
+                                   k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry)
 {
     namespace stream_k = tensilelite::stream_k;
-    constexpr auto geometry = k0_bench::stream_k::geometry;
     const bool depth128 = schedule_name.ends_with("-depth128");
     const unsigned depth = depth128 ? 128 : 32;
     const unsigned parts = schedule_name == "split4-depth128" ? 4
@@ -2886,16 +2888,29 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
-        if (argc == 6 && mode == "--gfx950-stream-k-epilogue") {
+        const auto stream_k_geometry = [](std::string_view rows) {
+            auto geometry = k0_bench::stream_k::geometry;
+            if (rows == "32") geometry.rows = 32;
+            else if (rows == "96") geometry.rows = 96;
+            else throw std::invalid_argument("expected Stream-K tile rows 32 or 96");
+            return geometry;
+        };
+        if ((argc == 6 || argc == 7) && mode == "--gfx950-stream-k-epilogue") {
             const std::string_view schedule = argv[5];
             if (schedule != "dynamic" && schedule != "split2" && schedule != "mixed-split2" &&
                 schedule != "split2-depth128" && schedule != "split3-depth128" &&
                 schedule != "split4-depth128")
                 throw std::invalid_argument("unknown Stream-K epilogue profile");
-            check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule);
+            if (argc == 7 && schedule != "split4-depth128")
+                throw std::invalid_argument("Stream-K tile rows require split4-depth128");
+            const auto geometry = argc == 7 ? stream_k_geometry(argv[6]) : k0_bench::stream_k::geometry;
+            check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule, geometry);
             return 0;
         }
-        if (argc == 5 && (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
+        const bool four_part_shape = mode == "--gfx950-stream-k-split4-depth128" ||
+            mode == "--gfx950-stream-k-split4-depth128-rejections";
+        if ((argc == 5 || (argc == 6 && four_part_shape)) &&
+                        (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
                          mode == "--gfx950-stream-k-mixed-split2" || mode == "--gfx950-stream-k-mixed-split2-rejections" ||
                          mode == "--gfx950-stream-k-split3" || mode == "--gfx950-stream-k-split3-rejections" ||
                          mode == "--gfx950-stream-k-split3-depth64" ||
@@ -2904,15 +2919,14 @@ int main(int argc, char** argv)
                          mode == "--gfx950-stream-k-split2-depth128-rejections" ||
                          mode == "--gfx950-stream-k-split3-depth128" ||
                          mode == "--gfx950-stream-k-split3-depth128-rejections" ||
-                         mode == "--gfx950-stream-k-split4-depth128" ||
-                         mode == "--gfx950-stream-k-split4-depth128-profile" ||
-                         mode == "--gfx950-stream-k-split4-depth128-rejections")) {
+                         mode == "--gfx950-stream-k-split4-depth128-profile" || four_part_shape)) {
             const unsigned parts = mode.starts_with("--gfx950-stream-k-split4") ? 4
                 : mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
             const unsigned depth = mode.find("-depth128") != mode.npos ? 128
                 : mode.find("-depth64") != mode.npos ? 64 : 32;
+            const auto geometry = argc == 6 ? stream_k_geometry(argv[5]) : k0_bench::stream_k::geometry;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
-                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"));
+                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"), geometry);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||

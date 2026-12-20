@@ -372,6 +372,19 @@ inline constexpr auto k0_stream_k_dynamic_split4_depth128_configuration =
 inline constexpr kernel::request k0_stream_k_dynamic_split4_depth128_request{
     kernel::target::gfx950,91,k0_stream_k_dynamic_split4_depth128_configuration};
 
+constexpr kernel::configuration stream_k_scalar_shape(unsigned rows) {
+    auto config = k0_stream_k_dynamic_split4_depth128_configuration;
+    config.macro_tile[0] = rows;
+    config.wave_fragments.rows = rows / 32;
+    return config;
+}
+inline constexpr auto k0_stream_k_split4_96x32_configuration = stream_k_scalar_shape(96);
+inline constexpr auto k0_stream_k_split4_32x32_configuration = stream_k_scalar_shape(32);
+inline constexpr kernel::request k0_stream_k_split4_96x32_request{
+    kernel::target::gfx950,95,k0_stream_k_split4_96x32_configuration};
+inline constexpr kernel::request k0_stream_k_split4_32x32_request{
+    kernel::target::gfx950,96,k0_stream_k_split4_32x32_configuration};
+
 inline constexpr auto k0_stream_k_split4_wide128_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.operand_copy = kernel::lds_operand_copy::register_128;
