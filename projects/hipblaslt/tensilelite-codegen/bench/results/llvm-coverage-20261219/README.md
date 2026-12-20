@@ -22,7 +22,7 @@ legacy build with LLVM code generation disabled passed all 82 CTests.
 ## Coverage queue
 
 Start each cycle with the [shared branch workflow](../../../AGENTS.md).
-The last reviewed fork revision is `b05d11148e8`. The latest MI350X
+The last reviewed fork revision is `bf2cf1e727f`. The latest MI350X
 receipt measured only a small change from adding two-bank prefetch to
 128-bit staging on row 162. Keep that combination experimental while
 the next catalog batches add independently verified cases.
@@ -32,7 +32,7 @@ the next catalog batches add independently verified cases.
 | --- | --- | --- |
 | Done | gfx950 Origami HSS T/T rows 31 and 111 | The explicit catalog route selects the verified two- and three-part profiles. [Exact selection and replay](#catalog-selection-for-gfx950-stream-k) |
 | Done | gfx90a grouped HSS and HHS rows 86 and 90 | Four new selections reuse the K1 reduction and A-contiguous-along-M loaders at DepthU64. [Packed and external replay](gfx90a-k1-a-free-depth64.md) |
-| 3 | gfx942 split-K HHS row 119 | The original uses row 327's 96×128 tile and two workspace planes, with the existing compact 136-byte launch layout. Verify both workspace planes and final FP16 D through the original alpha/beta-only converter. |
+| Done | gfx942 split-K HHS row 119 | Row 119 reuses two workspace planes with the compact 136-byte launch layout. [Workspace and converter replay](gfx942-k0-split-row119.md) |
 | 4 | gfx950 Origami HSS T/T rows 170 and 181 | The original 96×32 and 32×32 kernels passed the scalar four-part workspace check. Add the tile requests and prove the LLVM output with the same edge, tail and cancellation fixtures. |
 
 Track catalog selection, CPU replay, and hardware correctness with timing

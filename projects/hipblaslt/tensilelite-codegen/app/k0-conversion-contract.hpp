@@ -95,6 +95,16 @@ struct K0OutputDispatch
     std::optional<K0OutputConversion> after_gemm;
 };
 
+constexpr unsigned k0_conversion_width_index(std::uint64_t elements, std::uint32_t m) {
+    if (elements <= 2048)
+        return 0;
+    if (m % 4 == 0)
+        return 2;
+    if (m % 2 == 0)
+        return 1;
+    return 0;
+}
+
 // The pinned generated K0 solution resolves MultipleBuffer without StreamK.
 // This is a CPU contract for its non-grouped strided F32-bias split fixtures.
 inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& request)
@@ -115,11 +125,7 @@ inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& reque
     if (elements > (std::numeric_limits<std::uint64_t>::max() - request.workspace) / 8)
         throw std::overflow_error("K0 workspace range overflows");
 
-    std::size_t width_index = 0;
-    if (elements > 2048 && request.m % 4 == 0)
-        width_index = 2;
-    else if (elements > 2048 && request.m % 2 == 0)
-        width_index = 1;
+    const auto width_index = k0_conversion_width_index(elements, request.m);
     const auto width = 1u << width_index;
     const auto symbol = k0_conversion_symbols(request.output_format)[width_index];
     const std::uint32_t elements_per_group = K0OutputConversion::work_group_size * width;
@@ -146,5 +152,50 @@ inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& reque
             static_cast<std::uint32_t>(groups),
         },
     };
+}
+
+// The pinned gfx942 alpha/beta converter uses a 72-byte inner argument.
+struct K0CompactConversionArguments {
+    std::uint64_t d, workspace, c;
+    float alpha, beta;
+    std::uint32_t stride_d1, stride_d2, stride_w1, stride_w2, stride_c1, stride_c2;
+    std::uint32_t size_m, size_n, size_batch, split_count;
+    std::uint32_t batch_mode, padding_per_batch;
+    std::int64_t batch_offset_d, batch_offset_c;
+};
+
+static_assert(sizeof(K0CompactConversionArguments) == 96 && alignof(K0CompactConversionArguments) == 8);
+static_assert(offsetof(K0CompactConversionArguments, alpha) == 24);
+static_assert(offsetof(K0CompactConversionArguments, stride_w1) == 40);
+static_assert(offsetof(K0CompactConversionArguments, split_count) == 68);
+static_assert(offsetof(K0CompactConversionArguments, batch_mode) == 72);
+static_assert(offsetof(K0CompactConversionArguments, padding_per_batch) == 76);
+static_assert(offsetof(K0CompactConversionArguments, batch_offset_d) == 80);
+static_assert(offsetof(K0CompactConversionArguments, batch_offset_c) == 88);
+
+struct K0CompactOutputConversion {
+    std::string_view symbol;
+    K0CompactConversionArguments arguments;
+    std::uint32_t work_groups;
+    static constexpr auto work_group_size = K0OutputConversion::work_group_size;
+};
+
+inline K0CompactOutputConversion describe_k0_compact_output_conversion(const K0OutputRequest& request) {
+    if (request.output_format != k0_output_format::f16 || request.split_count != 2)
+        throw std::invalid_argument("Compact K0 conversion requires FP16 output and two splits");
+    if (request.bias || request.scale_alpha_vector || request.bias_batch_stride ||
+        request.activation_type || request.activation_alpha != 0 || request.activation_beta != 0)
+        throw std::invalid_argument("Compact K0 conversion requires an alpha/beta epilogue");
+
+    const auto full = describe_k0_output_dispatch(request).after_gemm.value();
+    const auto index = k0_conversion_width_index(full.bytes_per_split / sizeof(float), request.m);
+    constexpr std::array symbols{"Cijk_SH_PostGSU2_VW1", "Cijk_SH_PostGSU2_VW2", "Cijk_SH_PostGSU2_VW4"};
+    const auto& args = full.arguments;
+    return {symbols[index],
+            {args.d, args.workspace, args.c, args.alpha, args.beta,
+             args.stride_d1, args.stride_d2, args.stride_w1, args.stride_w2, args.stride_c1, args.stride_c2,
+             args.size_m, args.size_n, args.size_batch, args.split_count,
+             args.batch_mode, args.padding_per_batch, args.batch_offset_d, args.batch_offset_c},
+            full.work_groups};
 }
 } // namespace tensilelite::codegen

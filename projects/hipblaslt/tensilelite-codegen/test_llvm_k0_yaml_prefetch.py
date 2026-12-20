@@ -812,6 +812,52 @@ def verify_gfx942_narrow_split(args, work, expected, env):
             raise ValueError(f"gfx942 row 327 accepted {new!r} with {run.stderr!r}")
 
 
+def verify_gfx942_compact_narrow_split(args, work, expected, env):
+    fixture = (GFX942_HHS_NARROW_SPLIT.replace("SolutionIndex: 327", "SolutionIndex: 119")
+               .replace("UseBias: 1", "UseBias: 0")
+               .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
+               .replace("Activation: true", "Activation: false")
+               .replace("ActivationType: hipblaslt_all", "ActivationType: none")
+               .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0"))
+    path = work / "gfx942-hhs-compact-split.yaml"
+    path.write_text(fixture)
+    split = ["--narrow-split-workspace", "2"]
+    abi = ["--launch-abi", "standalone-v3-136"]
+    command = [args.program, "--emit-k0-yaml", path, "--output"]
+    options = ["--solution-index", "119", *split]
+    source, repeated = work / "gfx942-hhs-compact-split.s", work / "gfx942-hhs-compact-split-repeat.s"
+    for output in (source, repeated):
+        subprocess.run([*command, output, *options, *abi], check=True, env=env)
+
+    metadata = alpha_beta_metadata(expected, hhs=True)
+    if len(metadata["args"]) != 26:
+        raise ValueError("gfx942 compact HHS split reference must contain 26 argument fields")
+    verify_cdna_pair(args, source, repeated, metadata, 136, 64256, target="gfx942")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", path, *split], env=env))
+    row, = report["solutions"]
+    if (row["status"], row["launch_abi"], row["kernarg_bytes"], row["argument_fields"],
+        row["workspace_planes"], row["workspace_element_type"], row["requires_conversion"]) != (
+            "accepted", "standalone-v3-136", 136, 26, 2, "f32", True):
+        raise ValueError("gfx942 row 119 lost its compact argument or workspace contract")
+
+    rejected = work / "gfx942-hhs-compact-split-rejected.s"
+    for flags, reason in (
+        ([], b"requires --launch-abi standalone-v3-136"),
+        (["--launch-abi", "standalone-v3-176"], b"standalone-v3-136 with split-workspace"),
+    ):
+        run = subprocess.run([*command, rejected, *options, *flags], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 row 119 accepted the wrong launch ABI {flags}: {run.stderr!r}")
+    for old, new, reason in (
+        ("UseBias: 0", "UseBias: 1", b"requires the v3 alpha-scale"),
+        ("WorkGroupMappingXCC: 32", "WorkGroupMappingXCC: 8", b"mapping and stagger profile"),
+    ):
+        path.write_text(fixture.replace(old, new, 1))
+        run = subprocess.run([*command, rejected, *options, *abi], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 row 119 accepted an unverified source field {new}: {run.stderr!r}")
+
+
 def verify_gfx90a_narrow_split(args, work, expected, env):
     command = [args.program, "--emit-config", "k0", "--target", "gfx90a", "--output"]
     split = ["--operand-layout", "b-k", "--depth-u", "64", "--narrow-split-workspace", "2"]
@@ -1133,24 +1179,28 @@ def replay_gfx90a(args, obj, expected, *options):
                    check=True, env=dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1"))
 
 
-def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
+def alpha_beta_metadata(expected, *, hhs):
     omitted = {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
                "activationType", "activationAlpha", "activationBeta"}
+    fields = []
+    for argument in expected["args"]:
+        name = argument["name"]
+        if name in omitted:
+            continue
+        field = {**argument}
+        if hhs and name in ("C", "D"):
+            field["value_type"] = "f16"
+        if name.startswith("batchOffset"):
+            field["offset"] = str(int(field["offset"]) - 36)
+        fields.append(field)
+    return {**expected, "args": fields,
+            "kernel": {**expected["kernel"], "kernarg_segment_size": "136",
+                       "max_flat_workgroup_size": "256"}}
+
+
+def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
     for hhs in (False, True):
-        fields = []
-        for argument in expected["args"]:
-            name = argument["name"]
-            if name in omitted:
-                continue
-            field = {**argument}
-            if hhs and name in ("C", "D"):
-                field["value_type"] = "f16"
-            if name.startswith("batchOffset"):
-                field["offset"] = str(int(field["offset"]) - 36)
-            fields.append(field)
-        metadata = {**expected, "args": fields,
-                    "kernel": {**expected["kernel"], "kernarg_segment_size": "136",
-                               "max_flat_workgroup_size": "256"}}
+        metadata = alpha_beta_metadata(expected, hhs=hhs)
         for shape, lds, profile in (("64x128", 59904, ""), ("128x128", 50688, ""),
                                     ("256x128", 59392, "-scratch")):
             config = f"k0-{shape}-mfma-32x32x8{profile}" + ("-hhs" if hhs else "")
@@ -1400,6 +1450,7 @@ def run_cdna_checks(args, work):
     verify_gfx942_deep_tiles(args, work, expected, env)
     verify_gfx942_hhs_depth128(args, work, expected, env)
     verify_gfx942_narrow_split(args, work, expected, env)
+    verify_gfx942_compact_narrow_split(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

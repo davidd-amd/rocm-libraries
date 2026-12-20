@@ -452,6 +452,8 @@ int main(int argc,char** argv) {
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
                          "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n"
+                         "       Compact gfx942 split workspace requires --narrow-split-workspace 2"
+                         " and --launch-abi standalone-v3-136.\n"
                          "       gfx942 64x32 DepthU128 requires --launch-abi standalone-v3-176.\n";
             return 2;
         }
@@ -490,8 +492,9 @@ int main(int argc,char** argv) {
                 std::cerr << "K0 launch ABI must be standalone-v3-136, standalone-v3-176 or standalone-v3-192.\n";
                 return 2;
             }
-            if (narrow_split || !tuning_option.empty()) {
-                std::cerr << "K0 explicit launch ABI excludes split-workspace and tuning overrides.\n";
+            if ((narrow_split && catalog_abi != k0_yaml_launch_abi::v3_136) || !tuning_option.empty()) {
+                std::cerr << "K0 explicit launch ABI excludes tuning overrides and requires "
+                             "standalone-v3-136 with split-workspace.\n";
                 return 2;
             }
         }

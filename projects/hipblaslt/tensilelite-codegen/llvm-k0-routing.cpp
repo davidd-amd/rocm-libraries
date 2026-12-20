@@ -166,7 +166,10 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
         auto* route = ir.CreateLShr(header, launch_route_shift, "route.type");
         auto* ordinary = ir.CreateICmpEQ(route, ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));
         auto* split = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
-        ir.CreateCondBr(ir.CreateAnd(ordinary, ir.CreateICmpEQ(split, ir.getInt32(1))), direct, done);
+        auto* supported_split = ir.CreateICmpEQ(split, ir.getInt32(1));
+        if (config.enable_narrow_split_workspace)
+            supported_split = ir.CreateOr(supported_split, ir.CreateICmpEQ(split, ir.getInt32(2)));
+        ir.CreateCondBr(ir.CreateAnd(ordinary, supported_split), direct, done);
         ir.SetInsertPoint(direct);
         return {load_arguments(ir, config.launch_layout, kernarg, header, packed_gsu, 8, config.epilogue),
                 flat_workgroup, {}, nullptr};

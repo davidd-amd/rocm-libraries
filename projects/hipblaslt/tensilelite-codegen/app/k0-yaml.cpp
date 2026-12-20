@@ -777,17 +777,26 @@ bool is_gfx942_hhs_depth128_shape(const k0_yaml_geometry& selected, const k0_yam
         matrix && std::ranges::equal(*matrix, std::array{16, 16, 16, 1});
 }
 
-void require_gfx942_hhs_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
+kernel::epilogue_fields gfx942_hhs_epilogue(const k0_yaml_problem& problem, const problem_contract& contract,
+                                          bool narrow_split) {
     constexpr kernel::operand_layout layout{kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
     if (contract.operands != layout || contract.ab != kernel::ab_format::f16 || contract.cd != kernel::cd_format::f16)
         throw std::runtime_error("gfx942 HHS requires FP16 A/B/C/D and A-K/B-K operands");
-    if (!problem.user_args || !problem.use_beta || problem.bias_mode != 1 || problem.beta_only_bias ||
-        problem.bias_source != "D" || !std::ranges::equal(problem.bias_types, std::array{0u, 4u}) ||
-        problem.scale_alpha_vector != 1 || !problem.activation || problem.activation_type != "hipblaslt_all" ||
+    const auto epilogue_error = narrow_split
+        ? "gfx942 HHS requires the v3 alpha-scale, D bias and activation packet or the compact alpha/beta packet"
+        : "gfx942 HHS requires the v3 alpha-scale, D bias and activation packet";
+    if (!problem.user_args || !problem.use_beta || problem.beta_only_bias || problem.bias_source != "D" ||
         problem.activation_compute_type != 0 || problem.activation_no_guard ||
         !problem.high_precision_accumulation || problem.stochastic_rounding ||
         !problem.universal_args.value_or(true))
-        throw std::runtime_error("gfx942 HHS requires the v3 alpha-scale, D bias and activation packet");
+        throw std::runtime_error(epilogue_error);
+    if (problem.bias_mode == 1 && std::ranges::equal(problem.bias_types, std::array{0u, 4u}) &&
+        problem.scale_alpha_vector == 1 && problem.activation && problem.activation_type == "hipblaslt_all")
+        return kernel::epilogue_fields::scale_bias_activation;
+    if (narrow_split && problem.bias_mode == 0 && problem.bias_types.empty() &&
+        problem.scale_alpha_vector == 0 && !problem.activation && problem.activation_type == "none")
+        return kernel::epilogue_fields::alpha_beta;
+    throw std::runtime_error(epilogue_error);
 }
 
 void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
@@ -1012,11 +1021,11 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     };
     for (const auto* problem : declarations) {
         if (!*problem) continue;
-        const auto checked = verify_problem(**problem, grouped, gfx90a_grouped);
+        auto checked = verify_problem(**problem, grouped, gfx90a_grouped);
         if (gfx90a_mfma32)
             require_gfx90a_mfma32_problem(**problem, checked);
         if (gfx942_hhs_depth128 || gfx942_narrow_split)
-            require_gfx942_hhs_problem(**problem, checked);
+            checked.epilogue = gfx942_hhs_epilogue(**problem, checked, gfx942_narrow_split);
         if (contract && *contract != checked)
             throw std::runtime_error("Conflicting " + name + " ProblemType operand layout or numeric formats");
         contract = checked;
@@ -1100,7 +1109,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (narrow_split) {
         auto& config = *mapped.request.options;
         config.enable_narrow_split_workspace = true;
-        config.launch_layout = k0_narrow_split_layout(config.ab);
+        config.epilogue = contract->epilogue;
+        config.launch_layout = config.epilogue == kernel::epilogue_fields::alpha_beta
+            ? codegen::layout_view(k0_hhs_alpha_beta_layout) : k0_narrow_split_layout(config.ab);
     }
     return mapped;
 }
@@ -1115,6 +1126,8 @@ k0_yaml_launch_abi required_catalog_abi(const kernel::request& request) {
     if (request.processor == kernel::target::gfx942 && request.id == kernel::configuration_id::k0 &&
         is_gfx942_hhs_depth128_solution(request.solution_index))
         return k0_yaml_launch_abi::v3_176;
+    if (config.enable_narrow_split_workspace && config.epilogue == kernel::epilogue_fields::alpha_beta)
+        return k0_yaml_launch_abi::v3_136;
     if (config.operands.mixed_fp8())
         return config.epilogue == kernel::epilogue_fields::scalar_ab
             ? k0_yaml_launch_abi::v3_192 : k0_yaml_launch_abi::v3_136;

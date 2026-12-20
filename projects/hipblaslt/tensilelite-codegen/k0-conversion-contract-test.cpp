@@ -83,6 +83,55 @@ void check_narrow_conversion_symbols()
     assert(std::memcmp(&bf16.arguments, &ordinary.arguments, sizeof(ordinary.arguments)) == 0);
 }
 
+void check_compact_conversion()
+{
+    auto split = request;
+    split.split_count = 2;
+    split.output_format = codegen::k0_output_format::f16;
+    split.bias = split.scale_alpha_vector = split.bias_batch_stride = 0;
+    split.activation_alpha = split.activation_beta = 0;
+    split.activation_type = 0;
+    const auto convert = codegen::describe_k0_compact_output_conversion(split);
+    assert(convert.symbol == "Cijk_SH_PostGSU2_VW1");
+    assert(convert.work_group_size == 256 && convert.work_groups == 2);
+
+    constexpr std::uint32_t expected[]{
+        0x1000, 0, 0x8000, 0, 0x2000, 0, 0x3fc00000, 0xbf000000,
+        48, 240, 33, 165, 40, 200, 33, 5, 2, 2, 0, 0,
+        0xfffffff0, 0xffffffff, 32, 0,
+    };
+    static_assert(sizeof(expected) == sizeof(codegen::K0CompactConversionArguments));
+    assert(std::memcmp(&convert.arguments, expected, sizeof(expected)) == 0);
+
+    split.m = 32;
+    split.n = 32;
+    assert(codegen::describe_k0_compact_output_conversion(split).symbol == "Cijk_SH_PostGSU2_VW1");
+    split.n = 33;
+    assert(codegen::describe_k0_compact_output_conversion(split).symbol == "Cijk_SH_PostGSU2_VW4");
+    split.m = 34;
+    assert(codegen::describe_k0_compact_output_conversion(split).symbol == "Cijk_SH_PostGSU2_VW2");
+
+    const auto rejects = [](const codegen::K0OutputRequest& bad) {
+        try {
+            (void)codegen::describe_k0_compact_output_conversion(bad);
+            assert(false);
+        } catch (const std::invalid_argument&) {
+        }
+    };
+    auto invalid = split;
+    invalid.bias = 1;
+    rejects(invalid);
+    invalid = split;
+    invalid.output_format = codegen::k0_output_format::bf16;
+    rejects(invalid);
+    invalid = split;
+    invalid.workspace = 0;
+    rejects(invalid);
+    invalid = split;
+    invalid.split_count = 1;
+    rejects(invalid);
+}
+
 void reject_missing_workspace()
 {
     auto split = request;
@@ -132,6 +181,7 @@ int main()
     check_split_output();
     check_vector_width();
     check_narrow_conversion_symbols();
+    check_compact_conversion();
     reject_missing_workspace();
     reject_workspace_overflow();
 }

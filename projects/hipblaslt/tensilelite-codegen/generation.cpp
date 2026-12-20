@@ -203,8 +203,16 @@ result<const configuration*> resolve_configuration(const request& selection) {
         && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b)
         supported_geometry.depth_u = 64;
 #endif
-    if (config.enable_narrow_split_workspace)
-        supported_geometry.launch_layout = app::k0_narrow_split_layout(config.ab);
+    const bool gfx942_narrow_split = selection.processor == target::gfx942 &&
+        app::is_k0_gfx942_mfma16_solution(selection.solution_index) &&
+        config.macro_tile == std::array{96u, 128u} && config.ab == ab_format::f16;
+    if (config.enable_narrow_split_workspace) {
+        const bool compact = gfx942_narrow_split && config.epilogue == epilogue_fields::alpha_beta;
+        if (compact)
+            supported_geometry.epilogue = epilogue_fields::alpha_beta;
+        supported_geometry.launch_layout = compact
+            ? codegen::layout_view(app::k0_hhs_alpha_beta_layout) : app::k0_narrow_split_layout(config.ab);
+    }
     if (gfx90a_mfma_32x32x8 &&
         (config.cd != expected->cd || config.operands != expected->operands ||
          config.prefetch_global_read != expected->prefetch_global_read ||
@@ -265,7 +273,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "Preshuffled operands require gfx942 K0 32x16, FP16 A, PGR2, and strided B"};
     const bool selected_fp8 = expected->operands.mixed_fp8();
-    if (selected_fp8 != config.operands.mixed_fp8() || config.epilogue != expected->epilogue ||
+    if (selected_fp8 != config.operands.mixed_fp8() || config.epilogue != supported_geometry.epilogue ||
         (selected_fp8 && (config.operands != expected->operands || config.cd != cd_format::f16 ||
                           config.ab != ab_format::f16 || config.enable_bf16_bias)))
         return diagnostic{error_code::invalid_configuration,
@@ -361,9 +369,6 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
 
     const bool gfx90a_narrow_split = selection.processor == target::gfx90a && selection.solution_index == 0;
-    const bool gfx942_narrow_split = selection.processor == target::gfx942 &&
-        app::is_k0_gfx942_mfma16_solution(selection.solution_index) &&
-        config.macro_tile == std::array{96u, 128u} && config.ab == ab_format::f16;
     if (config.enable_narrow_split_workspace &&
         ((!gfx90a_narrow_split && !gfx942_narrow_split) || selection.id != configuration_id::k0
          || (config.ab == ab_format::f16 ? config.cd != cd_format::f16 : config.cd != cd_format::bf16)
@@ -444,7 +449,8 @@ result<generated> generate(const request& selection) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         auto config = **chosen;
         if (selection.processor == target::gfx942 && selection.id == configuration_id::k0
-            && app::is_k0_gfx942_mfma16_solution(selection.solution_index))
+            && app::is_k0_gfx942_mfma16_solution(selection.solution_index)
+            && config.epilogue == epilogue_fields::scale_bias_activation)
             config.launch_layout = gfx942_mfma16_layout(config.ab, config.cd);
         return codegen::llvm_ordinary::generate(selection.processor, selection.id, config, nullptr,
                                                  selection.scheduler);
