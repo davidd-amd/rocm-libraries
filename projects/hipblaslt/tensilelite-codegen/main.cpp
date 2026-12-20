@@ -347,7 +347,9 @@ int main(int argc,char** argv) {
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
                 if (config == app::k1_gfx942_bbs_request.name) return app::k1_gfx942_bbs_request.request;
-                for (const auto& profile : app::k1_gfx942_a_free_requests)
+                if (config == app::k1_gfx942_register128_rotate_request.name)
+                    return app::k1_gfx942_register128_rotate_request.request;
+                for (const auto& profile : app::k1_gfx942_typed_requests)
                     if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_full_rectangular_requests)
                     if (config == profile.name) return profile.request;
@@ -501,19 +503,26 @@ int main(int argc,char** argv) {
         if (value == "4") return k0_yaml_output::narrow_split_workspace_four;
         return std::nullopt;
     };
+    const auto static_grid_output = [](std::string_view value) -> std::optional<k0_yaml_output> {
+        if (value == "85") return k0_yaml_output::gfx1250_static_grid85;
+        if (value == "128") return k0_yaml_output::gfx1250_static_grid128;
+        return std::nullopt;
+    };
     if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
         const bool grouped = yaml_mode == "--inspect-k1-yaml";
         const auto narrow_split = !grouped && argc == 5 && std::string_view(argv[3]) == "--narrow-split-workspace"
             ? split_workspace_output(argv[4]) : std::nullopt;
         const auto stream_k = !grouped && argc == 5 && std::string_view(argv[3]) == "--stream-k-parts"
             ? stream_k_output(argv[4]) : std::nullopt;
-        if (argc != 3 && !narrow_split && !stream_k) {
+        const auto static_grid = !grouped && argc == 5 && std::string_view(argv[3]) == "--static-grid"
+            ? static_grid_output(argv[4]) : std::nullopt;
+        if (argc != 3 && !narrow_split && !stream_k && !static_grid) {
             std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT"
-                      << (grouped ? "" : " [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4]") << '\n';
+                      << (grouped ? "" : " [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4 | --static-grid 85|128]") << '\n';
             return 2;
         }
         try {
-            const auto output = stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary));
+            const auto output = static_grid.value_or(stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary)));
             std::cout << (grouped ? app::inspect_k1_yaml(argv[2]) : app::inspect_k0_yaml(argv[2], output));
             return std::cout ? 0 : 1;
         } catch (const std::exception& error) {
@@ -527,6 +536,7 @@ int main(int argc,char** argv) {
         std::optional<std::string_view> launch_abi;
         std::optional<k0_yaml_output> stream_k;
         std::optional<k0_yaml_output> narrow_split;
+        std::optional<k0_yaml_output> static_grid;
         std::string_view tuning_option, tuning_value;
         int output_argc = argc;
         while (output_argc >= 7) {
@@ -554,6 +564,12 @@ int main(int argc,char** argv) {
                     std::cerr << "K0 YAML --stream-k-parts must be 2, 3 or 4.\n";
                     return 2;
                 }
+            } else if (!grouped && option == "--static-grid" && !static_grid) {
+                static_grid = static_grid_output(value);
+                if (!static_grid) {
+                    std::cerr << "gfx1250 --static-grid must be 85 or 128.\n";
+                    return 2;
+                }
             } else if (!grouped && tuning_option.empty() &&
                        (option == "--scheduler" || option == "--lds-copy" || option == "--lds-tail")) {
                 tuning_option = option;
@@ -573,6 +589,7 @@ int main(int argc,char** argv) {
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
                          " | --lds-tail separate] [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4]\n"
                          "       gfx950 Stream-K requires an explicit solution index and part count.\n"
+                         "       gfx1250 row 39 requires --static-grid 85|128 --solution-index 39 --launch-abi standalone-v3-216.\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
                          "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n"
@@ -611,6 +628,12 @@ int main(int argc,char** argv) {
         }
         using app::k0_yaml_launch_abi;
         auto catalog_abi = k0_yaml_launch_abi::ordinary;
+        if (static_grid && (!solution_index || narrow_split || stream_k || !tuning_option.empty() ||
+            launch_abi != app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_216) ||
+            (override_target && output->processor != tensilelite::kernel::target::gfx1250))) {
+            std::cerr << "gfx1250 StaticGrid YAML requires an explicit solution index, standalone-v3-216 and no other overrides.\n";
+            return 2;
+        }
         if (!grouped && launch_abi) {
             if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_136))
                 catalog_abi = k0_yaml_launch_abi::v3_136;
@@ -618,6 +641,8 @@ int main(int argc,char** argv) {
                 catalog_abi = k0_yaml_launch_abi::v3_176;
             else if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_192))
                 catalog_abi = k0_yaml_launch_abi::v3_192;
+            else if (static_grid)
+                catalog_abi = k0_yaml_launch_abi::v3_216;
             else {
                 std::cerr << "K0 launch ABI must be standalone-v3-136, standalone-v3-176 or standalone-v3-192.\n";
                 return 2;
@@ -636,7 +661,7 @@ int main(int argc,char** argv) {
         try {
             using tensilelite::kernel::llvm_scheduler;
             const auto index = solution_index.value_or(0);
-            const auto mode = stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary));
+            const auto mode = static_grid.value_or(stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary)));
             auto request = grouped ? app::load_k1_yaml(argv[2], index, *launch_abi) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
@@ -682,7 +707,7 @@ int main(int argc,char** argv) {
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
-    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3|4]\n";
+    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3|4 | --static-grid 85|128]\n";
     std::cerr<<"       gfx942 FP8 K0 YAML requires --launch-abi standalone-v3-136 or standalone-v3-192\n";
     std::cerr<<"       generator-llvm-ordinary --emit-k1-yaml INPUT --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k1-yaml INPUT\n";

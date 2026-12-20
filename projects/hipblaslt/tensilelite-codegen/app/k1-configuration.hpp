@@ -96,6 +96,16 @@ struct named_k1_request {
     kernel::request request;
 };
 
+inline constexpr auto k1_gfx942_register128_rotate_configuration = [] {
+    auto config = k1_configuration;
+    config.prefetch_global_read = k1_prefetch;
+    config.operand_copy = kernel::lds_operand_copy::register_128;
+    config.alternate_operand_registers = true;
+    return config;
+}();
+inline constexpr named_k1_request k1_gfx942_register128_rotate_request{"k1-register128-pgr2-rotate",
+    {kernel::target::gfx942, 64, k1_gfx942_register128_rotate_configuration, kernel::configuration_id::k1}};
+
 constexpr named_k1_request k1_gfx942_compact_request(std::string_view name, unsigned index,
                                                        std::array<unsigned, 2> tile, kernel::cd_format cd) {
     auto config = k1_mfma16_configuration(tile);
@@ -148,18 +158,26 @@ inline constexpr auto k1_gfx942_bbs_configuration = [] {
 inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
     {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
 
-constexpr named_k1_request k1_gfx942_a_free_request(std::string_view name, unsigned index,
-    std::array<unsigned, 2> tile, kernel::cd_format cd,
-    kernel::contiguous_axis b = kernel::contiguous_axis::free) {
+constexpr named_k1_request k1_gfx942_typed_request(std::string_view name, unsigned index,
+    std::array<unsigned, 2> tile, kernel::cd_format cd, kernel::operand_layout operands) {
     auto config = k1_mfma16_configuration(tile);
-    config.operands = {kernel::contiguous_axis::free, b};
+    config.operands = operands;
     config.cd = cd;
     config.launch_layout = k1_full_launch_layout(cd);
     config.prefetch_global_read = k1_prefetch;
     return {name, {kernel::target::gfx942, index, config, kernel::configuration_id::k1}};
 }
 
-inline constexpr std::array k1_gfx942_a_free_requests{
+constexpr named_k1_request k1_gfx942_a_free_request(std::string_view name, unsigned index,
+    std::array<unsigned, 2> tile, kernel::cd_format cd,
+    kernel::contiguous_axis b = kernel::contiguous_axis::free) {
+    return k1_gfx942_typed_request(name, index, tile, cd, {kernel::contiguous_axis::free, b});
+}
+
+inline constexpr kernel::operand_layout k1_k_k_operands{
+    kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
+
+inline constexpr std::array k1_gfx942_typed_requests{
     k1_gfx942_a_free_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
     k1_gfx942_a_free_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
     k1_gfx942_a_free_request("k1-16x64-mfma16-a-m-b-n", 40, {16, 64}, kernel::cd_format::f32),
@@ -190,10 +208,30 @@ inline constexpr std::array k1_gfx942_a_free_requests{
                             kernel::contiguous_axis::reduction),
     k1_gfx942_a_free_request("k1-16x64-mfma16-hhs-a-m-b-k", 53, {16, 64}, kernel::cd_format::f16,
                             kernel::contiguous_axis::reduction),
+    k1_gfx942_typed_request("k1-16x16-mfma16-k-k", 54, {16, 16},
+                            kernel::cd_format::f32, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-16x16-mfma16-hhs-k-k", 55, {16, 16},
+                            kernel::cd_format::f16, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-32x16-mfma16-k-k", 56, {32, 16},
+                            kernel::cd_format::f32, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-32x16-mfma16-hhs-k-k", 57, {32, 16},
+                            kernel::cd_format::f16, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-64x16-mfma16-k-k", 58, {64, 16},
+                            kernel::cd_format::f32, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-64x16-mfma16-hhs-k-k", 59, {64, 16},
+                            kernel::cd_format::f16, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-32x32-mfma16-k-k", 60, {32, 32},
+                            kernel::cd_format::f32, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-32x32-mfma16-hhs-k-k", 61, {32, 32},
+                            kernel::cd_format::f16, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-16x64-mfma16-k-k", 62, {16, 64},
+                            kernel::cd_format::f32, k1_k_k_operands),
+    k1_gfx942_typed_request("k1-16x64-mfma16-hhs-k-k", 63, {16, 64},
+                            kernel::cd_format::f16, k1_k_k_operands),
 };
 
-constexpr const kernel::configuration* k1_gfx942_a_free_config(unsigned index) {
-    for (const auto& profile : k1_gfx942_a_free_requests)
+constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {
+    for (const auto& profile : k1_gfx942_typed_requests)
         if (profile.request.solution_index == index) return &*profile.request.options;
     return nullptr;
 }

@@ -155,6 +155,34 @@ inline constexpr register128_experiment gfx942_register128{
     gfx942_register128_cases, gfx942_mi300x_compute_units,
 };
 
+inline constexpr auto gfx942_register128_rotation_workloads = [] {
+    constexpr std::array aligned{
+        k0_bench::workload{"two-tiles", 32, 16, 1024},
+        k0_bench::workload{"three-tiles", 16, 48, 1024},
+    };
+    std::array cases{aligned, aligned, aligned};
+    for (auto& workload : cases[1])
+        workload.extra_stride_a = 1;
+    for (auto& workload : cases[2])
+        workload.extra_stride_b = 1;
+    return cases;
+}();
+inline constexpr auto gfx942_register128_rotation_cases = [] {
+    constexpr auto count = gfx942_register128_cases.size();
+    constexpr auto& workloads = gfx942_register128_rotation_workloads;
+    std::array<register128_case, count + workloads.size()> cases{};
+    for (std::size_t i = 0; i < count; ++i)
+        cases[i] = gfx942_register128_cases[i];
+    cases[count] = {"aligned-k1024-asymmetric", workloads[0], true};
+    cases[count + 1] = {"odd-a-k1024-asymmetric", workloads[1]};
+    cases[count + 2] = {"odd-b-k1024-asymmetric", workloads[2]};
+    return cases;
+}();
+inline constexpr register128_experiment gfx942_register128_rotation{
+    gfx942_register128.target, gfx942_register128.source_row, gfx942_register128.kernel,
+    gfx942_register128_rotation_cases, gfx942_register128.replay_compute_units,
+};
+
 inline constexpr unsigned gfx90a_mi210_compute_units = 104;
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);

@@ -2626,6 +2626,7 @@ struct grouped_replay_options {
     k1_bench::argument_packet packet = k1_bench::argument_packet::full;
     matrix_storage narrow_bias = matrix_storage::f16;
     std::uint32_t stagger_word = 0;
+    bool preserve_workgroup_word = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2711,7 +2712,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     if (options.mapping) {
         const auto [prefix, block, stripe] = *options.mapping;
         physical_groups = prefix;
-        packet.mapping = static_cast<std::uint16_t>(block) | (stripe.xcc << 16) | (stripe.chunk << 22);
+        if (!options.preserve_workgroup_word)
+            packet.mapping = static_cast<std::uint16_t>(block) | (stripe.xcc << 16) | (stripe.chunk << 22);
         const auto order = interleaved_groups(grouped.groups, stripe.xcc, stripe.chunk);
         std::vector<bool> active_groups(grouped.groups, false);
         for (unsigned i = 0; i < prefix; ++i)
@@ -4497,10 +4499,49 @@ int main(int argc, char** argv)
                  .bf16_inputs = true, .narrow_bias = matrix_storage::bf16}, argc == 6);
             return 0;
         }
+        if (mode == "--gfx942-k1-k-k-wgm8" && argc == 6) {
+            const auto tile = k1_replay_tile(argv[5], true);
+            const auto [m, n] = tile;
+            if (tile != std::array{16u, 64u} && tile != std::array{32u, 32u} && tile != std::array{32u, 16u})
+                throw std::invalid_argument("expected one of the three gfx942 K/K WGM8 tiles");
+            const std::array workloads{
+                k0_bench::workload{"K/K full and remainder WGM8 stripes", 2 * m + 3, 9 * n + 5, 65,
+                    1, 1, 3, 0, 0, -0.5f, 0.5f},
+                k0_bench::workload{"K/K long reduction and K tail", m + 1, n - 3, 387,
+                    1, 5, 2, 0, 0, 0.25f, -0.5f},
+                k0_bench::workload{"K/K asymmetric strides and batches", m - 1, n + 7, 127,
+                    2, 2, 5, 0, 0, 0.5f, 0.25f},
+            };
+            constexpr auto wgm = 8u;
+            constexpr auto xcc = 1u;
+            constexpr auto workgroup_word = wgm | (xcc << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
+            constexpr auto stagger_mode = 0u;
+            constexpr auto stagger_word = stagger_mode << 13;
+            static_assert(workgroup_word == 0x4c010008 && (stagger_word << 16 | 1u) == 0x00000001);
+            const grouped_replay_options options{
+                .mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = tile,
+                .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("b-k"),
+                .output = matrix_storage::f16, .workgroup_word = workgroup_word,
+                .verify_record_workspace = true, .verify_output_bytes = true, .stagger_word = stagger_word,
+                .preserve_workgroup_word = true
+            };
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
+                auto prefix = options;
+                prefix.mapping = grouped_mapping{7, wgm, {xcc, 0}};
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, prefix);
+                auto fault = options;
+                fault.mode = grouped_case::wrong_second_a;
+                check_grouped(argv[1], argv[2], argv[3], std::span{workloads}.first(2), route, fault);
+            }
+            return 0;
+        }
         if ((mode == "--gfx942-k1-source-swap" || mode == "--gfx942-k1-source-swap-wgm8" ||
-             mode == "--gfx942-k1-source-swap-stagger8") &&
+             mode == "--gfx942-k1-source-swap-stagger8" || mode == "--gfx942-k1-k-k") &&
             (argc == 8 || argc == 9)) {
-            const bool wgm8 = mode != "--gfx942-k1-source-swap";
+            const bool both_reduction = mode == "--gfx942-k1-k-k";
+            const bool wgm8 = mode == "--gfx942-k1-source-swap-wgm8"
+                || mode == "--gfx942-k1-source-swap-stagger8";
             const std::string_view cd = argv[5];
             const std::string_view depth_option = argv[6];
             const auto tile = k1_replay_tile(argv[7], true);
@@ -4525,11 +4566,13 @@ int main(int argc, char** argv)
             const auto padding = padded ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
             const grouped_replay_options options{
                 .mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = tile,
-                .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("a-free-b-k"),
+                .target = ROCJITSU_CODE_TARGET_GFX942,
+                .operands = parse_operand_layout(both_reduction ? "b-k" : "a-free-b-k"),
                 .output = parse_precision("f16", cd).output, .workgroup_word = (wgm8 ? 8u | (k1_bench::gfx942_mi300x_compute_units << 22) : 1u)
                     | (1u << 16),
                 .verify_record_workspace = true, .operand_padding = padding, .verify_output_bytes = true,
-                .stagger_word = mode == "--gfx942-k1-source-swap-stagger8" ? (8u | (1u << 13)) : 0u
+                .stagger_word = mode == "--gfx942-k1-source-swap-stagger8" ? (8u | (1u << 13)) : 0u,
+                .preserve_workgroup_word = wgm8
             };
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
@@ -4585,8 +4628,10 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 5 && (mode == "--gfx942-k1-register128-cases" || mode == "--gfx90a-k1-register128-cases" ||
-                          mode == "--gfx90a-k1-register128-five-cases" || mode == "--gfx942-k1-register128-four-cases")) {
-            const auto& experiment = mode == "--gfx942-k1-register128-four-cases" ? k1_bench::gfx942_register128_staging
+                          mode == "--gfx90a-k1-register128-five-cases" || mode == "--gfx942-k1-register128-four-cases" ||
+                          mode == "--gfx942-k1-register128-rotation-cases")) {
+            const auto& experiment = mode == "--gfx942-k1-register128-rotation-cases" ? k1_bench::gfx942_register128_rotation
+                : mode == "--gfx942-k1-register128-four-cases" ? k1_bench::gfx942_register128_staging
                 : mode == "--gfx90a-k1-register128-five-cases" ? k1_bench::gfx90a_register128_five
                 : mode == "--gfx942-k1-register128-cases" ? k1_bench::gfx942_register128 : k1_bench::gfx90a_register128;
             const auto& profile = experiment.kernel;
@@ -4991,7 +5036,8 @@ int main(int argc, char** argv)
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
-                "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8 CD DEPTH TILE [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | "
+                "--gfx942-k1-k-k-wgm8 TILE | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

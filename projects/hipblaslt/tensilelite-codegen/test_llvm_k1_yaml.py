@@ -661,16 +661,20 @@ def verify_gfx942_full_deep_catalog(args, work):
         raise ValueError("gfx942 full DepthU64 accepted a compact launch packet")
 
     verify_gfx942_bbs_catalog(args, work, common, reference)
-    verify_gfx942_a_free_catalog(args, work, common, reference)
-    verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True)
-    verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True, source_swapped=True)
-    verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True, source_swapped=True,
+    verify_gfx942_typed_catalog(args, work, common, reference)
+    verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True)
+    verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, source_swapped=True)
+    verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, source_swapped=True,
                                  scheduled_swap=True)
+    verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, a_free=False)
+    verify_gfx942_kk_native_aliases(args, work, common, reference)
 
 
-def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=False,
-                                 source_swapped=False, scheduled_swap=False):
-    common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=False,
+                                 source_swapped=False, scheduled_swap=False, a_free=True):
+    common = full.split("Solutions:", 1)[0]
+    if a_free:
+        common = common.replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
     rows = (
         ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-n", (
             (32, 0, 6528, ("0uR2vq702kOO", "0uR2vq70CZS3", "0uR2vq6zhjKI", "0uR2vq6zrri3")),
@@ -821,6 +825,77 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
             ((32, 32), "f16", "k1-32x32-mfma16-hhs-a-m-b-k", ((128, 1879, 51712, ("0uR2vqNaC1EC",)),)),
         )
         b_k_widths = {(32, 16, 128): ((8, 8),), (16, 16, 128): ((8, 8),), (32, 32, 128): ((8, 8),)}
+    if not a_free:
+        suffix = "kk"
+        rows = (
+            ((16, 16), "f32", "k1-16x16-mfma16-k-k", (
+                (32, 0, 6528, ("0uR2vqyDO6OU",)),
+                (64, 26, 12928, ("0uR2vqyCDYCN",)),
+                (128, 52, 25856, ("0uR2vqyAo33b",)),
+            )),
+            ((16, 16), "f16", "k1-16x16-mfma16-hhs-k-k", (
+                (32, 0, 6528, ("0uR2vqwf8v4V",)),
+                (64, 26, 12928, ("0uR2vqwcx2wW",)),
+                (128, 52, 25856, ("0uR2vqwa5UNC",)),
+            )),
+            ((32, 16), "f32", "k1-32x16-mfma16-k-k", (
+                (32, 1, 7552, ("0uR2vqyDP6i3",)),
+                (64, 27, 15104, ("0uR2vqyCad6U",)),
+                (128, 53, 30208, ("0uR2vqyAiUHu",)),
+            )),
+            ((32, 16), "f16", "k1-32x16-mfma16-hhs-k-k", (
+                (32, 1, 7552, ("0uR2vqwec85g",)),
+                (64, 27, 15104, ("0uR2vqwdJRpw",)),
+                (128, 53, 30208, ("0uR2vqwaMgf3",)),
+            )),
+            ((64, 16), "f32", "k1-64x16-mfma16-k-k", (
+                (32, 2, 13824, ("0uR2vqyDb0ia",)),
+                (64, 28, 27648, ("0uR2vqyCq8Ko",)),
+                (128, 54, 55296, ("0uR2vqyBWamB",)),
+            )),
+            ((64, 16), "f16", "k1-64x16-mfma16-hhs-k-k", (
+                (32, 2, 13824, ("0uR2vqwfF5vU",)),
+                (64, 28, 27648, ("0uR2vqwcvpL8",)),
+                (128, 54, 55296, ("0uR2vqwaS5Cy",)),
+            )),
+            ((32, 32), "f32", "k1-32x32-mfma16-k-k", (
+                (32, 3, 12928, ("0uR2vqyDzx6w",)),
+                (64, 29, 25856, ("0uR2vqyBwi89",)),
+                (128, 55, 51712, ("0uR2vqyB0op0",)),
+            )),
+            ((32, 32), "f16", "k1-32x32-mfma16-hhs-k-k", (
+                (32, 3, 12928, ("0uR2vqwfNeij",)),
+                (64, 29, 25856, ("0uR2vqwdFL0W",)),
+                (128, 55, 51712, ("0uR2vqwaWpx7",)),
+            )),
+            ((16, 64), "f32", "k1-16x64-mfma16-k-k", (
+                (32, 6, 14464, ("0uR2vqyDTYIa",)),
+                (64, 32, 28800, ("0uR2vqyCiBoq",)),
+                (128, 57, 57600, ("0uR2vqyAiFI9",)),
+            )),
+            ((16, 64), "f16", "k1-16x64-mfma16-hhs-k-k", (
+                (32, 6, 14464, ("0uR2vqwfKNjH",)),
+                (64, 32, 28800, ("0uR2vqwcfMiJ",)),
+                (128, 57, 57600, ("0uR2vqwa6Skd",)),
+            )),
+        )
+        b_k_widths = {
+            (16, 16, 32): ((4, 4),),
+            (16, 16, 64): ((8, 8),),
+            (16, 16, 128): ((8, 8),),
+            (32, 16, 32): ((4, 4),),
+            (32, 16, 64): ((8, 8),),
+            (32, 16, 128): ((8, 8),),
+            (64, 16, 32): ((4, 2),),
+            (64, 16, 64): ((8, 4),),
+            (64, 16, 128): ((8, 8),),
+            (32, 32, 32): ((4, 4),),
+            (32, 32, 64): ((8, 8),),
+            (32, 32, 128): ((8, 8),),
+            (16, 64, 32): ((2, 4),),
+            (16, 64, 64): ((4, 8),),
+            (16, 64, 128): ((8, 8),),
+        }
     path = work / f"gfx942-k1-{suffix}.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
@@ -870,7 +945,7 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
                 row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
                 if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
                         row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
-                        "accepted", config, cd, "M", "K" if b_reduction else "N", depth, threads):
+                        "accepted", config, cd, "M" if a_free else "K", "K" if b_reduction else "N", depth, threads):
                     raise ValueError(f"gfx942 {suffix} row {index} selected the wrong contract: {row!r}")
                 selected, named = (work / f"gfx942-k1-{suffix}-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
                 index_option = ["--solution-index", str(index)]
@@ -884,6 +959,15 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
                                       "--output", reject, "--depth-u", "256"], capture_output=True)
             if failure.returncode == 0 or reject.exists():
                 raise ValueError(f"gfx942 {suffix} admitted unverified DepthU256")
+        if not a_free:
+            path.write_text(fixture.replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]"))
+            failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)
+            if failure.returncode == 0 or reject.exists():
+                raise ValueError("gfx942 K/K catalog admitted a changed A layout")
+            failure = subprocess.run([args.program, "--emit-config", config, "--target", "gfx942",
+                                      "--output", reject, "--operand-layout", "a-free-b-k"], capture_output=True)
+            if failure.returncode == 0 or reject.exists():
+                raise ValueError("gfx942 named K/K profile admitted a changed A layout")
         if scheduled_swap:
             for changed in (
                 fixture.replace("WorkGroupMapping: 8", "WorkGroupMapping: 1"),
@@ -919,6 +1003,104 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
             failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)
             if failure.returncode == 0 or reject.exists():
                 raise ValueError(f"gfx942 {suffix} catalog admitted {after}")
+
+
+def verify_gfx942_kk_native_aliases(args, work, full, reference):
+    common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
+    path = work / "gfx942-k1-kk-alias.yaml"
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    cases = (
+        (69, "0uR2vqyBRPRe", 16, 16, 32, "f32", 4, 4, True, "null", False, 0, 0, 6528, 1),
+        (69, "0uR2vqwZrtZU", 16, 16, 32, "f16", 4, 4, True, "null", False, 0, 0, 6528, 1),
+        (453, "0uR2vqw54gvp", 64, 16, 128, "f16", 8, 8, True, "MultipleBuffer", True, 4, 0, 55296, 1),
+        (2398, "0uR2vquMqi4f", 16, 16, 64, "f16", 8, 8, True, "MultipleBuffer", True, 0, 0, 12928, 1),
+        (1626, "0uR2vqusjet4", 16, 64, 128, "f16", 8, 2, True, "MultipleBuffer", True, 0, 4, 57600, 1),
+        (2402, "0uR2vquMuJoP", 32, 16, 128, "f16", 8, 8, False, "MultipleBuffer", True, 0, 0, 30208, 1),
+        (2084, "0uR2vquXzjYw", 16, 64, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 57600, 8),
+        (2182, "0uR2vquTa248", 32, 32, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 51712, 8),
+        (2266, "0uR2vquS5kJg", 32, 16, 128, "f16", 8, 8, True, "MultipleBuffer", False, 0, 0, 30208, 8),
+    )
+    for index, uid, m, n, depth, cd, read_a, read_b, swapped, accumulation, arch_vgpr, nt_a, nt_b, lds, mapping in cases:
+        threads = m * n // 4
+        suffix = "-hhs" if cd == "f16" else ""
+        configuration = f"k1-{m}x{n}-mfma16{suffix}-k-k"
+        header = common.replace("DepthU: 64", f"DepthU: {depth}")
+        if cd == "f16":
+            header = header.replace("DestDataType: 0", "DestDataType: 4").replace(
+                "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+        fields = f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: {m}
+  MacroTile1: {n}
+  WorkGroup: [{m}, {threads // m}, 1]
+  NumThreads: {threads}
+  MIWaveGroup: [{m // 16}, {n // 16}]
+  GlobalReadVectorWidthA: {read_a}
+  GlobalReadVectorWidthB: {read_b}
+  WorkGroupMapping: {mapping}
+  SourceSwap: {str(swapped).lower()}
+  MIArchVgpr: {str(arch_vgpr).lower()}
+  NonTemporalA: {nt_a}
+  NonTemporalB: {nt_b}
+  ActivationFused: true
+  ActivationFuncCall: true
+  _GlobalAccumulation: {accumulation}
+"""
+        if mapping == 8:
+            fields += """  InternalSupportParams:
+    SupportCustomStaggerU: true
+    SupportCustomWGM: true
+    SupportUserGSU: true
+    UseUniversalArgs: true
+"""
+        path.write_text(header + fields)
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+        if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
+                row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
+                "accepted", configuration, cd, "K", "K", depth, threads):
+            raise ValueError(f"gfx942 K/K alias {index} selected the wrong contract: {row!r}")
+        selected, named, refused = (work / f"gfx942-kk-alias-{cd}-{index}-{kind}.s"
+                                    for kind in ("catalog", "named", "refused"))
+        abi = ["--launch-abi", "standalone-v3", "--solution-index", str(index)]
+        subprocess.run([*emit, selected, *abi], check=True)
+        depth_option = ["--depth-u", str(depth)] if depth != 32 else []
+        subprocess.run([args.program, "--emit-config", configuration, "--target", "gfx942", "--output", named,
+                        *depth_option], check=True)
+        expected = {
+            **reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
+            "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                     for field in reference["args"]],
+        }
+        verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
+        mutations = (
+            (f"  SolutionUID: {uid}", "  SolutionUID: unsupported"),
+            (f"  SourceSwap: {str(swapped).lower()}", f"  SourceSwap: {str(not swapped).lower()}"),
+            (f"  MIArchVgpr: {str(arch_vgpr).lower()}", f"  MIArchVgpr: {str(not arch_vgpr).lower()}"),
+            (f"  NonTemporalA: {nt_a}", f"  NonTemporalA: {4 - nt_a}"),
+            (f"  NonTemporalB: {nt_b}", f"  NonTemporalB: {4 - nt_b}"),
+            ("  ActivationFused: true", "  ActivationFused: false"),
+            ("  ActivationFuncCall: true", "  ActivationFuncCall: false"),
+            (f"  _GlobalAccumulation: {accumulation}",
+             "  _GlobalAccumulation: null" if accumulation == "MultipleBuffer"
+             else "  _GlobalAccumulation: MultipleBuffer"),
+        )
+        if mapping == 8:
+            mutations += (
+                ("  WorkGroupMapping: 8", "  WorkGroupMapping: 1"),
+                ("  SourceSwap: true", "  SourceSwap: true\n  StaggerU: 8"),
+                ("  SourceSwap: true", "  SourceSwap: true\n  StaggerUStride: 256"),
+                ("    SupportCustomStaggerU: true", "    SupportCustomStaggerU: false"),
+                ("    SupportCustomWGM: true", "    SupportCustomWGM: false"),
+                ("    SupportUserGSU: true", "    SupportUserGSU: false"),
+                ("    UseUniversalArgs: true", "    UseUniversalArgs: false"),
+                ("    UseUniversalArgs: true", "    UseUniversalArgs: true\n    KernArgsVersion: 2"),
+            )
+        for before, after in mutations:
+            path.write_text(header + fields.replace(before, after))
+            failure = subprocess.run([*emit, refused, *abi], capture_output=True)
+            if failure.returncode == 0 or refused.exists():
+                raise ValueError(f"gfx942 K/K alias {index} admitted {after.strip()}")
 
 
 def verify_gfx942_bbs_catalog(args, work, full, reference):
@@ -1078,6 +1260,29 @@ def verify_gfx90a_k1_register128(args, work):
                 raise ValueError(f"gfx90a grouped {profile} admitted {qualifiers}")
 
 
+def verify_gfx942_register_rotation(args, work):
+    profile = "k1-register128-pgr2-rotate"
+    control = work / "gfx942-k1-register128-first.s"
+    reference = metadata_contract(assemble(args, control, work / "rotation-reference.o", target="gfx942"))
+    first, repeat = (work / f"gfx942-rotation-{kind}.s" for kind in ("first", "repeat"))
+    command = [args.program, "--emit-config", profile, "--target", "gfx942", "--output"]
+    for path in (first, repeat):
+        subprocess.run([*command, path], check=True)
+    assembly = verify_cdna_pair(args, first, repeat, reference, 144, 6528, target="gfx942")
+    if (assembly == control.read_bytes() or assembly.count(b"global_load_dwordx4 ") <= 6
+            or b"global_load_ushort" not in assembly):
+        raise ValueError("gfx942 grouped rotation requires two wide phases and the scalar fallback")
+    rejected = work / "gfx942-rotation-rejected.s"
+    bad_requests = ([*command, rejected, "--prefetch", "1"],
+                    [*command, rejected, "--lds-copy", "register128-b"],
+                    [*command, rejected, "--operand-layout", "b-k"],
+                    [args.program, "--emit-config", profile, "--target", "gfx90a", "--output", rejected])
+    for request in bad_requests:
+        result = subprocess.run(request, capture_output=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError("gfx942 grouped rotation accepted an unverified configuration")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
@@ -1096,6 +1301,7 @@ def main():
             verify_gfx942_full_deep_catalog(args, Path(work))
             verify_gfx942_compact_catalog(args, Path(work))
             verify_gfx942_register128(args, Path(work))
+            verify_gfx942_register_rotation(args, Path(work))
 
 
 if __name__ == "__main__":

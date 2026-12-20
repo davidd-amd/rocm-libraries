@@ -79,7 +79,7 @@ The exact gfx1250 Equality row 39 uses M64 N24, 128 batches
 and K192. The named compact profiles reuse the same mapper for
 both the grid85 peer-workspace route and the grid128 whole-tile
 route. Native and LLVM match all 196,608 FP16 outputs on each
-route. [Compact row 39 and launch packets](gfx1250-static-row39-compact.md)
+route. [Compact row 39 and launch packets](gfx1250-static-row39-compact.md) · [Pinned YAML selection](gfx1250-static-row39-yaml.md) · [GPU correctness and timing](gfx1250-static-row39-device.md)
 
 The 32×32 K/K row 246 reuses the same StaticGrid scheduler, WMMA
 reduction and peer fold. Its native workspace is stored by component
@@ -187,6 +187,13 @@ existing LLVM programs byte for byte. They raise the census
 to 265, covering 96 A-M/B-K rows with 30 configurations per
 LTO build.
 [First SourceSwap aliases](gfx942-k1-source-swap.md) · [WGM8 aliases](gfx942-k1-source-swap-wgm8.md) · [Remaining WGM1 aliases](gfx942-k1-source-swap-rest.md)
+
+The full-epilogue K/K path uses both operands contiguous in K
+and the existing group launcher. Thirty typed configurations
+cover five tile shapes and three depths per LTO build. Forty-seven
+source aliases and three WGM8 choices reuse those programs. The
+pinned grouped census now admits 345 rows.
+[Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
 [First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)
 
 ## Grouped operand staging on gfx942
@@ -195,7 +202,7 @@ One 16×16 HSS row can compare scalar, wide A, wide B and wide A+B at
 prefetch depths 0, 1 and 2 using the same launch packet and reducer.
 CPU replay checks both launch routes, alignment fallbacks and output
 against the original. Device timing remains pending.
-[Prefetch alternatives](gfx942-k1-prefetch.md) · [A-only staging](gfx942-k1-a-only.md) · [Device commands](gfx942-k1-four-device.md)
+[Rotate the grouped operand registers](gfx942-k1-register-rotation.md) · [Matched K1024 device comparison](gfx942-k1-register-rotation-long-k.md) · [Prefetch alternatives](gfx942-k1-prefetch.md) · [A-only staging](gfx942-k1-a-only.md) · [Device commands](gfx942-k1-four-device.md)
 
 ## Deeper gfx942 MFMA16 tiles
 

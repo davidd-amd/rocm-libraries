@@ -487,6 +487,13 @@ constexpr register128_comparison register128_three{
     register128_three_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL WIDE WIDE_SYMBOL",
     "three", "six", "all-six-permutations", 6, 18, nullptr,
 };
+constexpr std::array register128_rotation_names{"native", "pgr2-ab", "pgr2-ab-rotate"};
+constexpr auto register128_rotation = [] {
+    auto comparison = register128_three;
+    comparison.arms = register128_rotation_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL AB AB_SYMBOL ROTATE ROTATE_SYMBOL";
+    return comparison;
+}();
 constexpr register128_comparison register128_four{
     register128_four_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL",
     "four", "twelve", "four-arm-12-round-cycle", k1_bench::register128_four_round_cycle,
@@ -621,6 +628,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 int run(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-rotation")
+        return run_register128(argc, argv, k1_bench::gfx942_register128_rotation, register128_rotation);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-four")
         return run_register128(argc, argv, k1_bench::gfx942_register128_staging, register128_four);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-five")

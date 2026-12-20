@@ -44,3 +44,5 @@ ctest --test-dir "$build" --no-tests=error --output-on-failure -R '^llvm-k0-gfx1
 ```
 
 [Linked images and CPU replay receipts](gfx1250-static-row39-compact.tsv)
+
+[Select the pinned Equality source](gfx1250-static-row39-yaml.md) · [Verify and time both grids on gfx1250](gfx1250-static-row39-device.md)

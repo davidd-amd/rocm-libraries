@@ -103,14 +103,15 @@ static_assert(check_arm_order(k1_bench::register128_four_arm_count, k1_bench::re
 static_assert(check_arm_order(k1_bench::register128_five_arm_count, k1_bench::register128_five_round_cycle,
                              k1_bench::register128_five_arm_at));
 
-void check_operand_workload(const k0_bench::workload& workload, unsigned extent, unsigned expected_k,
+void check_operand_workload(const k0_bench::workload& workload, std::array<unsigned, 2> extent,
+                            unsigned expected_k,
                             std::array<bool, 2> expected_alignment, const k1_bench::catalog_profile& kernel) {
     k0_bench::problem problem(workload);
     k0_bench::pack_operands(problem, workload, kernel.operands);
     const auto aligned = [](unsigned stride, unsigned shift) { return stride % 8 == 0 && shift % 8 == 0; };
     const std::array actual{aligned(problem.args.stride_a, workload.shift_a),
                             aligned(problem.args.stride_b, workload.shift_b)};
-    if (actual != expected_alignment || problem.args.m != extent || problem.args.n != extent ||
+    if (actual != expected_alignment || problem.args.m != extent[0] || problem.args.n != extent[1] ||
         problem.args.k != expected_k)
         throw std::runtime_error("incorrect dimensions or alignment for grouped staging fixture");
 }
@@ -124,14 +125,23 @@ void check_operand_workloads() {
         for (std::size_t cohort = 0; cohort < alignment.size(); ++cohort) {
             const auto expected_k = cohort == alignment.size() - 1 ? 65u : 64u;
             for (const auto& workload : cohorts[cohort])
-                check_operand_workload(workload, extent, expected_k, alignment[cohort], kernel);
+                check_operand_workload(workload, {extent, extent}, expected_k, alignment[cohort], kernel);
         }
     };
     check_cohorts(k1_bench::gfx942_register128_staging_timing, k1_bench::gfx942_register128.kernel, 32);
     check_cohorts(k1_bench::gfx90a_register128_five_timing, k1_bench::gfx90a_register128.kernel, 64);
     const auto& long_checks = k1_bench::gfx90a_register128_long_checks;
-    check_operand_workload(long_checks[0], 32, 224, {true, true}, k1_bench::gfx90a_register128.kernel);
-    check_operand_workload(long_checks[1], 32, 225, {true, true}, k1_bench::gfx90a_register128.kernel);
+    check_operand_workload(long_checks[0], {32, 32}, 224, {true, true}, k1_bench::gfx90a_register128.kernel);
+    check_operand_workload(long_checks[1], {32, 32}, 225, {true, true}, k1_bench::gfx90a_register128.kernel);
+    const auto& rotation = k1_bench::gfx942_register128_rotation;
+    const auto first_long_case = k1_bench::gfx942_register128_cases.size();
+    for (std::size_t index = 0; index < 3; ++index) {
+        const auto& fixture = rotation.cases[first_long_case + index];
+        if (fixture.workloads.size() != 2 || fixture.time != (index == 0))
+            throw std::runtime_error("incorrect grouped rotation case size or timing selection");
+        check_operand_workload(fixture.workloads[0], {32, 16}, 1024, alignment[index], rotation.kernel);
+        check_operand_workload(fixture.workloads[1], {16, 48}, 1024, alignment[index], rotation.kernel);
+    }
 }
 }
 
@@ -172,6 +182,9 @@ int main() {
     check(k1_bench::late_workloads, late_starts, 5);
     check(k1_bench::workloads, screen_starts, 8);
     check(k1_bench::skewed_workloads, skewed_starts, 116);
+    constexpr unsigned rotation_starts[]{0, 2};
+    for (const auto& inputs : k1_bench::gfx942_register128_rotation_workloads)
+        check(inputs, rotation_starts, 5, k1_bench::gfx942_register128_rotation.kernel.tile);
 
     constexpr auto max_extent = std::numeric_limits<std::uint32_t>::max();
     constexpr auto edge = [] {

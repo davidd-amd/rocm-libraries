@@ -37,8 +37,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     const bool cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
         selection.processor == target::gfx950;
-    const auto* gfx942_a_free = selection.processor == target::gfx942 && selection.id == configuration_id::k1
-        ? app::k1_gfx942_a_free_config(selection.solution_index) : nullptr;
+    const auto* gfx942_typed = selection.processor == target::gfx942 && selection.id == configuration_id::k1
+        ? app::k1_gfx942_typed_config(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k1 && cdna) {
         if (selection.solution_index == app::k1_32x32_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x32_mfma16_request.options;
@@ -55,8 +55,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
         else if (selection.processor == target::gfx942 &&
                  selection.solution_index == app::k1_gfx942_bbs_request.request.solution_index)
             wide_tile = &app::k1_gfx942_bbs_configuration;
-        else if (gfx942_a_free)
-            wide_tile = gfx942_a_free;
+        else if (selection.processor == target::gfx942 &&
+                 selection.solution_index == app::k1_gfx942_register128_rotate_request.request.solution_index)
+            wide_tile = &app::k1_gfx942_register128_rotate_configuration;
+        else if (gfx942_typed)
+            wide_tile = gfx942_typed;
         else if (selection.processor == target::gfx942) {
             const auto profile = std::ranges::find_if(app::k1_gfx942_compact_requests, [&](const auto& entry) {
                 return entry.request.solution_index == selection.solution_index;
@@ -256,15 +259,17 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
-    const bool a_free_depth = config.depth_u == 32 || config.depth_u == 64 || config.depth_u == 128;
-    if (gfx942_a_free &&
-        (!a_free_depth ||
+    const bool typed_depth = config.depth_u == 32 || config.depth_u == 64 || config.depth_u == 128;
+    if (gfx942_typed &&
+        (!typed_depth ||
          config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
          config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx942 K1 with A contiguous along M requires the selected B layout, C/D type and a verified reduction depth, with FP16 A/B, prefetch 2 and scalar staging"};
+                          expected->operands.a == contiguous_axis::free
+                              ? "gfx942 K1 with A contiguous along M requires the selected B layout, C/D type and a verified reduction depth, with FP16 A/B, prefetch 2 and scalar staging"
+                              : "gfx942 K/K requires the selected C/D type, DepthU 32, 64 or 128, FP16 A/B, prefetch 2 and scalar staging"};
     if (expected == &app::k1_gfx942_bbs_configuration &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          !config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
@@ -288,7 +293,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #endif
     auto supported_geometry = *expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-    if (gfx942_a_free)
+    if (gfx942_typed)
         supported_geometry.depth_u = config.depth_u;
     const bool gfx942_compact = selection.processor == target::gfx942 && expected->epilogue == epilogue_fields::alpha_beta;
     const bool gfx90a_depth64 = selection.processor == target::gfx90a && app::supports_k1_gfx90a_depth64(selection.solution_index);
@@ -444,7 +449,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.operand_copy == lds_operand_copy::register_128_a ||
          config.operand_copy == lds_operand_copy::register_128_b) &&
         k1_prefetch <= global_read_prefetch::two_blocks_ahead;
-    const bool gfx942_k1_register128 = gfx942_k1_prefetch && register_128_copy(config.operand_copy);
+    const bool gfx942_k1_rotate = expected == &app::k1_gfx942_register128_rotate_configuration;
+    if (gfx942_k1_rotate && (!k1_fp16_staging || config.operands != expected->operands ||
+        config.operand_copy != expected->operand_copy || k1_prefetch != app::k1_prefetch))
+        return diagnostic{error_code::invalid_configuration,
+            "gfx942 K1 register rotation requires HSS K/N operands, both-wide staging and prefetch 2"};
+    const bool gfx942_k1_register128 = (gfx942_k1_prefetch || gfx942_k1_rotate)
+        && register_128_copy(config.operand_copy);
     const bool gfx90a_k1_register128 = k1_fp16_staging && register_128_copy(config.operand_copy) &&
         config.operand_copy != lds_operand_copy::register_128_a && selection.processor == target::gfx90a &&
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
