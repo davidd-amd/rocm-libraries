@@ -683,23 +683,27 @@ def verify_gfx942_register128(args, work):
 
 def verify_gfx90a_k1_register128(args, work):
     selector = [args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a", "--output"]
-    scalar, wide, repeated = (work / f"gfx90a-k1-{kind}.s" for kind in ("scalar", "wide", "wide-repeat"))
+    scalar = work / "gfx90a-k1-scalar.s"
     layout = ["--operand-layout", "b-k"]
     subprocess.run([*selector, scalar, *layout], check=True)
-    for path in (wide, repeated):
-        subprocess.run([*selector, path, *layout, "--lds-copy", "register128"], check=True)
     reference = metadata_contract(assemble(args, scalar, scalar.with_suffix(".o"), target="gfx90a"))
-    assembly = verify_cdna_pair(args, wide, repeated, reference, 144, 12928)
-    if (b"global_load_dwordx4" not in assembly or b"global_load_ushort" not in assembly or
-            b"global_load_dwordx4" in scalar.read_bytes()):
-        raise ValueError("gfx90a grouped register128 requires an A-wide path and scalar fallback")
+    if b"global_load_dwordx4" in scalar.read_bytes():
+        raise ValueError("gfx90a grouped default must keep scalar staging")
 
-    for qualifiers in ((), ("--operand-layout", "a-free-b-k"),
-                       (*layout, "--depth-u", "64"), (*layout, "--cd-format", "f16")):
-        rejected = work / "gfx90a-k1-register128-rejected.s"
-        run = subprocess.run([*selector, rejected, *qualifiers, "--lds-copy", "register128"], capture_output=True)
-        if run.returncode == 0 or rejected.exists():
-            raise ValueError(f"gfx90a grouped register128 admitted {qualifiers}")
+    for profile, load_sites in (("register128", 3), ("register128-b", 3), ("register128-ab", 6)):
+        wide, repeated = (work / f"gfx90a-k1-{profile}-{kind}.s" for kind in ("first", "repeat"))
+        for path in (wide, repeated):
+            subprocess.run([*selector, path, *layout, "--lds-copy", profile], check=True)
+        assembly = verify_cdna_pair(args, wide, repeated, reference, 144, 12928)
+        if assembly.count(b"global_load_dwordx4 ") != load_sites or b"global_load_ushort" not in assembly:
+            raise ValueError(f"gfx90a grouped {profile} requires the selected wide loads and scalar fallback")
+
+        for qualifiers in ((), ("--operand-layout", "a-free-b-k"),
+                           (*layout, "--depth-u", "64"), (*layout, "--cd-format", "f16")):
+            rejected = work / "gfx90a-k1-register128-rejected.s"
+            run = subprocess.run([*selector, rejected, *qualifiers, "--lds-copy", profile], capture_output=True)
+            if run.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx90a grouped {profile} admitted {qualifiers}")
 
 
 def main():

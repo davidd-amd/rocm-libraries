@@ -5,10 +5,25 @@ recipe=$(cd "$(dirname "$0")" && pwd)
 repo=$(git rev-parse --show-toplevel)
 component="$repo/projects/hipblaslt/tensilelite-codegen"
 runtime=${ROCM_PATH:-/opt/rocm}
-export LD_LIBRARY_PATH="$runtime/lib:$runtime/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 llvm=${LLVM_BIN:-"$runtime/lib/llvm/bin"}
 host_cxx=${CXX:-/usr/bin/clang++-20}
-receipt=${REGISTER128_REFERENCE_TSV:-"$recipe/gfx90a-k1-register128.tsv"}
+compare_b=${COMPARE_B_STAGING:-0}
+mode_flag=--gfx90a-register128
+default_rounds=18
+default_receipt=gfx90a-k1-register128.tsv
+labels=(scalar wide)
+case $compare_b in
+  0) ;;
+  1)
+    mode_flag=--gfx90a-register128-five
+    default_rounds=20
+    default_receipt=gfx90a-k1-b-wide.tsv
+    labels+=(b ab)
+    ;;
+  *) echo "COMPARE_B_STAGING must be 0 or 1" >&2; exit 2 ;;
+esac
+receipt=${REGISTER128_REFERENCE_TSV:-"$recipe/$default_receipt"}
+llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
 out=$(mktemp -d "${TMPDIR:-/tmp}/gfx90a-k1-register128.XXXXXX")
 export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
 echo "Writing receipts to $out"
@@ -20,8 +35,11 @@ git -C "$repo" show "$catalog_pin:$logic/$rel" > "$out/catalog.yaml"
 printf '%s  %s\n' 8bbceb0cc1f80d9186b8029023e51645d410de1f08fad2ad87d5bb100c5aec30 \
   "$out/catalog.yaml" | sha256sum -c
 git -C "$repo" rev-parse HEAD > "$out/revision.txt"
+(cd "$component" && sha256sum bench/{k1-bench.cpp,k1-catalog-inputs.hpp,gfx1250-gemm-rocjitsu.cpp,k1-bench-input-test.cpp}) \
+  > "$out/benchmark-sources.sha256"
 uname -a > "$out/host.txt"
 "$host_cxx" --version | tee "$out/host-cxx.txt"
+grep -F "clang version 20.1.2" "$out/host-cxx.txt"
 "$llvm/clang++" --version | tee "$out/device-clang.txt"
 grep -F f58b06dce1f9c15707c5f808fd002e18c2accf7e "$out/device-clang.txt"
 
@@ -41,8 +59,10 @@ for name in amdhip64 hipblaslt; do
   test -f "$libdir/lib$name.so"
   link+=("-L$libdir" "-Wl,-rpath,$libdir")
 done
-"$host_cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
-  -isystem "$runtime/include" "$component/bench/k1-bench.cpp" "${link[@]}" \
+read -r -a host_flags <<< "${CXXFLAGS:-}"
+read -r -a link_flags <<< "${LDFLAGS:-}"
+"$host_cxx" "${host_flags[@]}" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$runtime/include" "$component/bench/k1-bench.cpp" "${link[@]}" "${link_flags[@]}" \
   -lhipblaslt -lamdhip64 -o "$out/k1-bench"
 
 symbol() {
@@ -54,7 +74,7 @@ test -n "$original_symbol"
 for lto in off on; do
   mkdir -p "$out/$lto"
   cmake -S "$component" -B "$out/build-$lto" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_CXX_COMPILER="$host_cxx" -DTL_LLVM_CONFIG="$llvm/llvm-config" \
+    -DCMAKE_CXX_COMPILER="$host_cxx" -DTL_LLVM_CONFIG="$llvm_config" \
     -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
     -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
     -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_ENABLE_LLVM_LTO="${lto^^}"
@@ -63,41 +83,70 @@ for lto in off on; do
   "$gen" --emit-k1-yaml "$out/catalog.yaml" --output "$out/$lto/scalar.s" \
     --launch-abi standalone-v3 --solution-index 2
   emit=("$gen" --emit-config k1-32x32-mfma16 --target gfx90a --output)
-  "$gen" --emit-config k1-32x32-mfma16 --target gfx90a --output "$out/$lto/scalar-repeat.s" --operand-layout b-k
-  for label in wide wide-repeat; do
-    "${emit[@]}" "$out/$lto/$label.s" --operand-layout b-k --lds-copy register128
+  "${emit[@]}" "$out/$lto/scalar-repeat.s" --operand-layout b-k
+  for label in "${labels[@]:1}"; do
+    copy=register128
+    [[ $label == wide ]] || copy+="-$label"
+    "${emit[@]}" "$out/$lto/$label.s" --operand-layout b-k --lds-copy "$copy"
+    "${emit[@]}" "$out/$lto/$label-repeat.s" --operand-layout b-k --lds-copy "$copy"
   done
-  for label in scalar scalar-repeat wide wide-repeat; do
-    file="$out/$lto/$label"
-    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx90a -filetype=obj "$file.s" -o "$file.o"
-    "$llvm/ld.lld" -shared --no-undefined "$file.o" -o "$file.hsaco"
-  done
-  for label in scalar wide; do
+  for label in "${labels[@]}"; do
+    for repeat in '' -repeat; do
+      file="$out/$lto/$label$repeat"
+      "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx90a -filetype=obj "$file.s" -o "$file.o"
+      "$llvm/ld.lld" -shared --no-undefined "$file.o" -o "$file.hsaco"
+    done
     for ext in s o hsaco; do cmp "$out/$lto/$label.$ext" "$out/$lto/$label-repeat.$ext"; done
   done
 done
-awk 'NR > 1 {
-  printf "%s  %s/%s.hsaco\n", $6, $1, ($2 == "plain" ? "scalar" : "wide")
-}' "$receipt" > "$out/generator.sha256"
+if [[ $compare_b == 1 ]]; then
+  awk -F '\t' 'NR == 1 {
+    if ($1 != "device_lto" || $2 != "arm" || $5 != "image_sha256") exit 1
+    next
+  }
+  {
+    if ($1 !~ /^(off|on)$/ || $2 !~ /^(scalar|a|b|ab)$/ || seen[$1,$2]++) exit 1
+    arm = ($2 == "a" ? "wide" : $2)
+    printf "%s  %s/%s.s\n%s  %s/%s.o\n%s  %s/%s.hsaco\n", $3, $1, arm, $4, $1, arm, $5, $1, arm
+  }
+  END { if (NR != 9) exit 1 }' "$receipt" > "$out/generator.sha256"
+else
+  awk 'NR > 1 {
+    printf "%s  %s/%s.hsaco\n", $6, $1, ($2 == "plain" ? "scalar" : "wide")
+  }' "$receipt" > "$out/generator.sha256"
+fi
 (cd "$out" && sha256sum -c generator.sha256)
-(cd "$out" && sha256sum k1-bench original.hsaco catalog.yaml {off,on}/{scalar,wide}.hsaco > SHA256SUMS)
-
-run_suite() {
-  local mode=$1 lto=$2 scalar wide scalar_symbol wide_symbol
-  shift 2
-  scalar="$out/$lto/scalar.hsaco"
-  wide="$out/$lto/wide.hsaco"
-  scalar_symbol=$(symbol "$scalar")
-  wide_symbol=$(symbol "$wide")
-  test -n "$scalar_symbol"
-  test -n "$wide_symbol"
-  "$out/k1-bench" --gfx90a-register128 "$mode" "$out/original.hsaco" "$original_symbol" \
-    "$scalar" "$scalar_symbol" "$wide" "$wide_symbol" "$@" | tee "$out/$lto-$mode.tsv"
-}
-for lto in off on; do run_suite verify "$lto"; done
-if [[ ${VERIFY_ONLY:-0} != 1 ]]; then
+{
+  cd "$out"
+  sha256sum k1-bench original.hsaco catalog.yaml
   for lto in off on; do
-    run_suite time "$lto" "${WARMUPS:-6}" "${ROUNDS:-18}" "${LAUNCHES_PER_SAMPLE:-20}"
+    for label in "${labels[@]}"; do sha256sum "$lto/$label.hsaco"; done
   done
+} > "$out/SHA256SUMS"
+if [[ ${PREPARE_ONLY:-0} != 1 ]]; then
+  export LD_LIBRARY_PATH="$runtime/lib:$runtime/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  run_suite() {
+    local mode=$1 lto=$2 label image kernel expected_marker log
+    shift 2
+    local -a images=("$out/original.hsaco" "$original_symbol")
+    for label in "${labels[@]}"; do
+      image="$out/$lto/$label.hsaco"
+      kernel=$(symbol "$image")
+      test -n "$kernel"
+      images+=("$image" "$kernel")
+    done
+    expected_marker=verification_complete
+    [[ $mode == verify ]] || expected_marker=postverification_complete
+    log="$out/$lto-$mode.tsv"
+    "$out/k1-bench" "$mode_flag" "$mode" "${images[@]}" "$@" | tee "$log.incomplete"
+    grep -Fqx "$expected_marker" "$log.incomplete"
+    mv "$log.incomplete" "$log"
+  }
+  for lto in off on; do run_suite verify "$lto"; done
+  if [[ ${VERIFY_ONLY:-0} != 1 ]]; then
+    for lto in off on; do
+      run_suite time "$lto" "${WARMUPS:-6}" "${ROUNDS:-$default_rounds}" "${LAUNCHES_PER_SAMPLE:-20}"
+    done
+  fi
 fi
 printf 'Receipts: %s\n' "$out"

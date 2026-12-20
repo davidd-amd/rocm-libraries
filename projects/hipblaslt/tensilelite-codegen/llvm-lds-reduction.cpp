@@ -134,8 +134,11 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
         const auto elements_per_load = widths[side];
         const auto elements_per_step = config.max_workgroup_size * elements_per_load;
         const bool scalar = elements_per_load == 1;
-        if (width % elements_per_load || elements % elements_per_load
-            || (elements % elements_per_step && config.operand_copy != kernel::lds_operand_copy::register_128))
+        const bool b_k_group = side == 1 && !scalar && kernel::register_128_b_k_copy(config.operand_copy);
+        const bool k_in_minor = side == 0 || b_k_group;
+        const auto group_width = b_k_group ? depth : width;
+        if (group_width % elements_per_load || elements % elements_per_load
+            || (elements % elements_per_step && !kernel::register_128_copy(config.operand_copy)))
             throw std::invalid_argument("LDS staging groups must fit evenly within each tile");
         for (unsigned first = 0; first < elements; first += elements_per_step) {
             const auto group = begin_staged_group(ir, workitem, (elements - first) / elements_per_load,
@@ -143,10 +146,10 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
             // Direct copies write to fixed contiguous lane offsets, so permute the source B groups.
             auto* logical = direct && side == 1 ? exchange_b_groups(ir, direct->layout, index) : index;
-            auto* major = ir.CreateUDiv(logical, ir.getInt32(width));
-            auto* minor = ir.CreateURem(logical, ir.getInt32(width));
-            auto* free = ir.CreateAdd(base, side ? minor : major);
-            auto* k = ir.CreateAdd(start_k, ir.CreateZExt(side ? major : minor, wide));
+            auto* major = ir.CreateUDiv(logical, ir.getInt32(group_width));
+            auto* minor = ir.CreateURem(logical, ir.getInt32(group_width));
+            auto* free = ir.CreateAdd(base, k_in_minor ? major : minor);
+            auto* k = ir.CreateAdd(start_k, ir.CreateZExt(k_in_minor ? minor : major, wide));
             auto* valid = scalar ? ir.CreateAnd(ir.CreateICmpULT(free, extent),
                                                 ir.CreateICmpULT(k, ir.CreateZExt(size.k, wide))) : nullptr;
             auto* free64 = ir.CreateZExt(free, wide);
@@ -175,7 +178,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                 fragment = llvm::PoisonValue::get(group);
                 for (unsigned element = 0; element < elements_per_load; ++element) {
                     auto* offset = ir.getInt64(element);
-                    auto* element_k = side == 0 ? ir.CreateAdd(k, offset) : k;
+                    auto* element_k = k_in_minor ? ir.CreateAdd(k, offset) : k;
                     auto* in_bounds = ir.CreateICmpULT(element_k, ir.CreateZExt(size.k, wide));
                     auto* value = load_operand(ir, matrix.base, ir.CreateAdd(address, offset), in_bounds);
                     fragment = ir.CreateInsertElement(fragment, value, ir.getInt32(element));
@@ -247,7 +250,22 @@ void publish_lds(ir_builder& ir, const kernel::configuration& config,
             const auto group = begin_staged_group(ir, workitem, (elements - first) / widths[side],
                                                   config.max_workgroup_size);
             auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
-            ir.CreateAlignedStore(tile[side][i], lds_element(ir, layout, bank, side, index), alignment);
+            if (side == 1 && widths[side] > 1 && kernel::register_128_b_k_copy(config.operand_copy)) {
+                // B is grouped by K in registers and stored by column in LDS.
+                auto* depth = ir.getInt32(config.depth_u);
+                const auto columns = config.macro_tile[1];
+                auto* column = ir.CreateUDiv(index, depth);
+                auto* k = ir.CreateURem(index, depth);
+                auto* first_lds = ir.CreateAdd(ir.CreateMul(k, ir.getInt32(columns)), column);
+                for (unsigned element = 0; element < widths[side]; ++element) {
+                    auto* lds_index = ir.CreateAdd(first_lds, ir.getInt32(element * columns));
+                    auto* value = ir.CreateExtractElement(tile[side][i], ir.getInt32(element));
+                    ir.CreateAlignedStore(value, lds_element(ir, layout, bank, side, lds_index),
+                                          llvm::Align(ordinary_element_bytes));
+                }
+            } else {
+                ir.CreateAlignedStore(tile[side][i], lds_element(ir, layout, bank, side, index), alignment);
+            }
             end_staged_group(ir, group);
         }
     }
@@ -740,10 +758,10 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     const bool guarded_tail = tail_staging == kernel::lds_tail_staging::guarded;
     const bool separate_tail = tail_staging == kernel::lds_tail_staging::separate;
     const auto copy_elements = kernel::lds_copy_bytes(config.operand_copy) / ordinary_element_bytes;
-    const bool register_a_only = config.operand_copy == kernel::lds_operand_copy::register_128 &&
-        staging == staging_mode::wide_a;
-    if (copy_elements && staging != staging_mode::wide && !register_a_only)
-        throw std::invalid_argument("LDS copies require both-wide staging or register128 A-only");
+    const bool register_single_operand = kernel::register_128_copy(config.operand_copy) &&
+        (staging == staging_mode::wide_a || staging == staging_mode::wide_b);
+    if (copy_elements && staging != staging_mode::wide && !register_single_operand)
+        throw std::invalid_argument("LDS copies require both-wide staging or single-operand register128");
     if ((guarded_tail || separate_tail) && staging == staging_mode::scalar)
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (config.transpose_lds_b && split.matrix_k != 32)
@@ -786,7 +804,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     for (unsigned side = 0; side < wide_widths.size(); ++side) {
         const auto bytes = wide_widths[side] * ordinary_element_bytes;
         const auto alignment = copy_elements ? bytes : wide_staging_bytes;
-        const bool register_128 = config.operand_copy == kernel::lds_operand_copy::register_128;
+        const bool register_128 = kernel::register_128_copy(config.operand_copy);
         if (wide_widths[side] > 1 && (layout.padding_intervals[side] % alignment ||
             (!register_128 && (layout.padding_bytes[side] % alignment
                 || (side && layout.tensor_stride_bytes % alignment) || layout.bank_bytes % alignment))))

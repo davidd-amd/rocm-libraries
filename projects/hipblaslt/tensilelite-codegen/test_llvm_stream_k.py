@@ -195,7 +195,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
 
 def verify_gfx1250_static_partials(args, work, profile):
     target = "gfx1250"
-    tile = "32x32" if profile == "pair-kk" else "64x32"
+    tile = "32x32" if profile.endswith("-kk") else "64x32"
     configuration = f"k0-{tile}-wmma32-static-{profile}"
     symbol = "tensilelite_stream_k_static_wmma_" + profile.replace("-", "_")
     command = [args.program, "--emit-config", configuration, "--target", target, "--output"]
@@ -228,7 +228,7 @@ def verify_gfx1250_static_partials(args, work, profile):
     for instruction in ("v_wmma_f32_16x16x32_f16", "s_barrier_signal", "s_barrier_wait", "scope:SCOPE_DEV"):
         if instruction not in assembly:
             raise ValueError(f"{configuration} omitted {instruction}")
-    other_layout = "a-free-b-k" if profile == "pair-kk" else "b-k"
+    other_layout = "a-free-b-k" if profile.endswith("-kk") else "b-k"
     for flags in (["--prefetch", "0"], ["--operand-layout", other_layout],
                   ["--ab-format", "bf16"], ["--cd-format", "bf16"]):
         rejected = work / "rejected.s"
@@ -244,10 +244,14 @@ def verify_gfx1250_static_partials(args, work, profile):
         modes = (fixture, fixture + "-reject")
         if profile == "pair-kk":
             modes = ("--gfx1250-static-row246", "--gfx1250-static-row246-reject")
+        elif profile == "cross-tile-kk":
+            base = "--gfx1250-static-row246-cross-tile"
+            modes = (base, base + "-edge", base + "-reject")
         elif profile == "cross-tile":
             modes += (fixture + "-edge",)
-        elif profile == "cross-tile-tails":
-            base = "--gfx1250-static-row26-cross-tile"
+        elif profile in ("cross-tile-tails", "cross-tile-tails-kk"):
+            row = 246 if profile.endswith("-kk") else 26
+            base = f"--gfx1250-static-row{row}-cross-tile"
             modes = (base,) + tuple(base + suffix for suffix in ("-k-tail", "-n-tail", "-kn-tail", "-kn-tail-reject"))
         for mode in modes:
             subprocess.run([*launch, mode], check=True, env=env)
@@ -378,6 +382,15 @@ Solutions:
   SolutionUID: 0uR2gHqZED0p
   DepthU: 128
   StaggerUStride: 256
+- SolutionIndex: 165
+  SolutionUID: 0uR2gHqZunlH
+  MacroTile0: 128
+  MIWaveTile: [4, 1]
+  DepthU: 128
+  StaggerUStride: 256
+  GlobalWriteVectorWidth: 4
+  StoreVectorWidth: 4
+  VectorWidthA: 4
 - SolutionIndex: 174
   SolutionUID: 0uR2gHqai5wH
   MacroTile0: 64
@@ -393,7 +406,7 @@ Solutions:
     schedule = ["--stream-k-parts", "4"]
     inspected = json.loads(subprocess.check_output(
         [args.program, "--inspect-k0-yaml", catalog, *schedule], text=True))
-    for row, expected_index, tile in zip(inspected["solutions"], (161, 174), (160, 64), strict=True):
+    for row, expected_index, tile in zip(inspected["solutions"], (161, 165, 174), (160, 128, 64), strict=True):
         if (row["status"], row["solution_index"], row["ab_format"], row["cd_format"],
             row["argument_fields"], row["kernarg_bytes"]) != ("accepted", expected_index, "f16", "f16", 41, 216):
             raise ValueError(f"Stream-K HHS row {expected_index} reported {row}")
@@ -409,7 +422,8 @@ Solutions:
         if expected_index == 161:
             mutations += (("SolutionUID: 0uR2gHqZED0p", "SolutionUID: 0uR2gHotteih"),)
         else:
-            mutations += (("VectorWidthA: 2", "VectorWidthA: 1"),)
+            packing = 4 if expected_index == 165 else 2
+            mutations += ((f"VectorWidthA: {packing}", "VectorWidthA: 1"),)
         for old, new in mutations:
             catalog.write_text(source.replace(old, new))
             result = subprocess.run(emit, capture_output=True, text=True)
@@ -467,7 +481,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -491,6 +505,7 @@ def main():
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
+        verify_named_profile(args, work, "split4-depth128", tile_rows=128, output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", output_encoding="f16")

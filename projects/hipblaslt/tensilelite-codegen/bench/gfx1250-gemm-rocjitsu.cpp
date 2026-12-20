@@ -3284,13 +3284,14 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
         std::cout << "Ordered peer fold produced FP16 0.25 at D(0,0), where replaying peer 2 first yields 0\n";
 }
 
-void check_gfx1250_static_row26_cross_tile(const char* profile, const char* image, const char* symbol,
+void check_gfx1250_static_cross_tile(const char* profile, const char* image, const char* symbol,
                                          unsigned m, unsigned n, unsigned k, unsigned grid,
-                                         bool reject_schedule)
+                                         bool reject_schedule, bool row246)
 {
     constexpr unsigned tile_columns = 32, padded_k = 256;
-    constexpr unsigned threads = 128, tile_rows = 64;
-    constexpr unsigned tile_values = tile_rows * tile_columns;
+    constexpr unsigned threads = 128, k_step = 64;
+    const unsigned tile_rows = row246 ? 32 : 64;
+    const unsigned tile_values = tile_rows * tile_columns;
     constexpr std::uint64_t workspace_address = 0x900000, flag_address = 0x800000;
     constexpr std::uint32_t guard = 0x5a5aa5a5;
     constexpr float poison = -321.0f;
@@ -3306,7 +3307,7 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
     packet.d = d_base;
     const auto tiles = (m + tile_rows - 1) / tile_rows;
     const auto lda = tiles * tile_rows;
-    packet.stride_a = lda;
+    packet.stride_a = row246 ? padded_k : lda;
     packet.stride_c = packet.stride_d = m;
     packet.stride_b = padded_k;
     packet.batch_a = lda * padded_k;
@@ -3319,25 +3320,33 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
         constexpr std::array weights{1.0f, -2.0f, 3.0f};
         return weights[tile];
     };
-    const auto marker = [](unsigned row, unsigned col) { return float(row + tile_rows * col + 1) / 256; };
+    const auto marker = [tile_rows](unsigned row, unsigned col) { return float(row + tile_rows * col + 1) / 256; };
     std::vector<std::uint16_t> a(packet.batch_a), b(packet.batch_b);
     std::vector<float> cin(m * n), dout(m * n + 2, poison), workspace(grid * tile_values + 2, poison);
     for (unsigned block = 0; block < block_weights.size(); ++block) {
         for (unsigned row = 0; row < tile_rows; ++row) {
-            const auto element = tile_rows * block + row;
+            const auto element = k_step * block + row;
             if (element >= k)
                 continue;
             for (unsigned tile = 0; tile < tiles; ++tile) {
                 const auto output_row = tile_rows * tile + row;
-                if (output_row < m)
-                    a[lda * element + output_row] = encode_narrow(block_weights[block] * tile_weight(tile), format);
+                if (output_row < m) {
+                    const auto a_offset = row246 ? padded_k * output_row + element : lda * element + output_row;
+                    a[a_offset] = encode_narrow(block_weights[block] * tile_weight(tile), format);
+                }
             }
             for (unsigned col = 0; col < n; ++col)
                 b[padded_k * col + element] = encode_narrow(marker(row, col), format);
         }
     }
-    // Nonzero padding exposes reliance on extra physical elements outside N or K.
-    std::fill(a.begin() + lda * k, a.end(), encode_narrow(2, format));
+    // Nonzero padding exposes reads outside logical M, N or K.
+    if (row246) {
+        std::fill(a.begin() + m * padded_k, a.end(), encode_narrow(2, format));
+        for (unsigned row = 0; row < m; ++row)
+            std::fill(a.begin() + row * padded_k + k, a.begin() + (row + 1) * padded_k, encode_narrow(2, format));
+    } else {
+        std::fill(a.begin() + lda * k, a.end(), encode_narrow(2, format));
+    }
     for (unsigned col = 0; col < tile_columns; ++col) {
         if (col >= n)
             std::fill_n(b.begin() + padded_k * col, padded_k, encode_narrow(4, format));
@@ -3358,7 +3367,7 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
                                                      grid, identity_mapping, flag_address, workspace_address);
     std::vector<std::uint32_t> flags(grid + 2, guard);
     std::fill_n(flags.begin(), grid, 0u);
-    if (tiles == 3)
+    if (tiles == 3 || row246)
         flags[0] = guard;
     if (reject_schedule && std::getenv("TL_ROCJITSU_CHECK_BUFFERS") == nullptr)
         throw std::invalid_argument("The StaticGrid rejection fixture requires buffer bounds checking");
@@ -3376,40 +3385,41 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
             return;
         for (unsigned index = 0; index < dout.size(); ++index) {
             const auto row = index % m, col = index / m;
-            const auto whole = row % tile_rows + 3 * tile_rows < k ? 2.5f : 1.75f;
+            const auto whole = row % tile_rows + 3 * k_step < k ? 2.5f : 1.75f;
             const auto want = index < m * n
                 ? rounded_output(packet.alpha * (whole * tile_weight(row / tile_rows) * marker(row % tile_rows, col))
                                      + packet.beta * cin[index], format)
                 : poison;
             const auto seen = read_output(read, packet.d + 2 * index, format);
             if (seen != want)
-                throw std::runtime_error("row26 cross-tile D mismatch at " + std::to_string(index) +
+                throw std::runtime_error("gfx1250 StaticGrid cross-tile D mismatch at " + std::to_string(index) +
                                          ": expected " + std::to_string(want) + ", got " + std::to_string(seen));
         }
         for (unsigned slot = 0; slot < workspace.size(); ++slot) {
             float want = poison;
             if (tile_values <= slot && slot < grid * tile_values) {
                 const auto rank = slot / tile_values;
-                const auto [row, col] = row26_workspace_coordinates(slot % tile_values);
-                const auto final_block = row + 3 * tile_rows < k ? block_weights[3] : 0.0f;
+                const auto [row, col] = row246 ? row246_workspace_coordinates(slot % tile_values)
+                                               : row26_workspace_coordinates(slot % tile_values);
+                const auto final_block = row + 3 * k_step < k ? block_weights[3] : 0.0f;
                 const auto contribution = rank == 1 && tiles == 2
                     ? final_block : tile_weight(1) * (block_weights[2] + final_block);
                 want = col >= n || (rank == 2 && row + tile_rows >= m) ? 0.0f : contribution * marker(row, col);
             }
             const auto seen = read(workspace_address + 4 * slot);
             if (seen != want)
-                throw std::runtime_error("row26 cross-tile workspace mismatch at " + std::to_string(slot) +
+                throw std::runtime_error("gfx1250 StaticGrid cross-tile workspace mismatch at " + std::to_string(slot) +
                                          ": expected " + std::to_string(want) + ", got " + std::to_string(seen));
         }
         for (unsigned index = 0; index < flags.size(); ++index)
             if (std::bit_cast<std::uint32_t>(read(flag_address + 4 * index)) != flags[index])
-                throw std::runtime_error("row26 cross-tile flag reset or guard mismatch at " + std::to_string(index));
+                throw std::runtime_error("gfx1250 StaticGrid cross-tile flag reset or guard mismatch at " + std::to_string(index));
     });
     if (reject_schedule) {
         std::cout << "gfx1250 rejected the inconsistent StaticGrid schedule without data access\n";
         return;
     }
-    std::cout << "gfx1250 row26 cross-tile " << m << 'x' << n << 'x' << k
+    std::cout << (row246 ? "gfx1250 row246" : "gfx1250 row26") << " cross-tile " << m << 'x' << n << 'x' << k
               << (tiles == 2 ? " rank1 published tile0 and owned tile1: "
                              : " ranks 0 and 1 completed whole tiles and rank1 published tile1: ") << m * n
               << " exact FP16 D cells, " << (grid - 1) * tile_values
@@ -3427,6 +3437,7 @@ int main(int argc, char** argv)
             unsigned m, n, k;
             bool rejects = false;
             unsigned grid = 3;
+            bool row246 = false;
         };
         constexpr std::array cross_tile_profiles{
             static_cross_tile_replay{"--gfx1250-static-row26-cross-tile", 128, 32, 256},
@@ -3438,12 +3449,19 @@ int main(int argc, char** argv)
             static_cross_tile_replay{"--gfx1250-static-row26-cross-tile-kn-tail-reject", 128, 29, 209, true},
             static_cross_tile_replay{"--gfx1250-static-row26-mixed-whole", 192, 32, 256, false, 2},
             static_cross_tile_replay{"--gfx1250-static-row26-mixed-whole-reject", 192, 32, 256, true, 2},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile", 64, 32, 256, false, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-edge", 49, 32, 256, false, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-reject", 49, 32, 256, true, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-k-tail", 64, 32, 209, false, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-n-tail", 64, 29, 256, false, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-kn-tail", 64, 29, 209, false, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-kn-tail-reject", 64, 29, 209, true, 3, true},
         };
         if (argc == 5) {
             const auto fixture = std::ranges::find(cross_tile_profiles, command, &static_cross_tile_replay::mode);
             if (fixture != cross_tile_profiles.end()) {
-                check_gfx1250_static_row26_cross_tile(argv[1], argv[2], argv[3], fixture->m, fixture->n, fixture->k,
-                                                     fixture->grid, fixture->rejects);
+                check_gfx1250_static_cross_tile(argv[1], argv[2], argv[3], fixture->m, fixture->n, fixture->k,
+                                                     fixture->grid, fixture->rejects, fixture->row246);
                 return 0;
             }
         }
@@ -3820,9 +3838,10 @@ int main(int argc, char** argv)
                                           parse_operand_layout(argv[6]), precision);
             return 0;
         }
-        if (argc == 5 && (mode == "--gfx942-k1-register128-cases" || mode == "--gfx90a-k1-register128-cases")) {
-            const auto& experiment = mode == "--gfx942-k1-register128-cases"
-                ? k1_bench::gfx942_register128 : k1_bench::gfx90a_register128;
+        if (argc == 5 && (mode == "--gfx942-k1-register128-cases" || mode == "--gfx90a-k1-register128-cases" ||
+                          mode == "--gfx90a-k1-register128-five-cases")) {
+            const auto& experiment = mode == "--gfx90a-k1-register128-five-cases" ? k1_bench::gfx90a_register128_five
+                : mode == "--gfx942-k1-register128-cases" ? k1_bench::gfx942_register128 : k1_bench::gfx90a_register128;
             const auto& profile = experiment.kernel;
             for (const auto& fixture : experiment.cases)
                 for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {

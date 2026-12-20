@@ -907,7 +907,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         && config.stream_k_parts == kernel::stream_k_part_count::four;
     const bool stream_k_wide128 = stream_k_split4 && config.operand_copy == kernel::lds_operand_copy::register_128;
     const bool stream_k_prefetch2 = stream_k_split4 && config.lds_staging && config.lds_staging->banks == 2;
-    const bool k1_register128 = is_k1 && config.operand_copy == kernel::lds_operand_copy::register_128;
+    const bool k1_register128 = is_k1 && kernel::register_128_copy(config.operand_copy);
     const bool gfx90a_k1_register128 = k1_register128 && processor == kernel::target::gfx90a;
     if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128 && !k1_register128)
         padding = {0, 0};
@@ -923,7 +923,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
         throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
-    const auto staging = gfx90a_k1_register128 ? staging_mode::wide_a
+    const auto staging = gfx90a_k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128
+        ? staging_mode::wide_a
+        : gfx90a_k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128_b
+        ? staging_mode::wide_b
         : stream_k_wide128 || k1_register128 ? staging_mode::wide
         : id == kernel::configuration_id::k0 && config.depth_u == 32
         && !bf16_mfma32 && config.wave_fragments.fits(4) && config.operands == kernel::operand_layout{}
@@ -1160,15 +1163,20 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
             else
                 symbol = "tensilelite_stream_k_static_wmma_pair";
             break;
-        case kernel::tile_schedule::stream_k_static_partials:
-            if (config.static_stream_k.tiles == 3)
+        case kernel::tile_schedule::stream_k_static_partials: {
+            const bool has_tail = config.static_stream_k.tail_columns || config.static_stream_k.tail_k;
+            if (config.static_stream_k.workspace == kernel::wmma_workspace_layout::component_planes)
+                symbol = has_tail ? "tensilelite_stream_k_static_wmma_cross_tile_tails_kk"
+                                  : "tensilelite_stream_k_static_wmma_cross_tile_kk";
+            else if (config.static_stream_k.tiles == 3)
                 symbol = "tensilelite_stream_k_static_wmma_mixed_whole";
-            else if (config.static_stream_k.tail_columns || config.static_stream_k.tail_k)
+            else if (has_tail)
                 symbol = "tensilelite_stream_k_static_wmma_cross_tile_tails";
             else
                 symbol = config.static_stream_k.tiles == 1 ? "tensilelite_stream_k_static_wmma_three"
                     : "tensilelite_stream_k_static_wmma_cross_tile";
             break;
+        }
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
         case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;

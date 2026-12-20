@@ -1,7 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "k1-inputs.hpp"
+#include "k1-catalog-inputs.hpp"
 
 #include <stdexcept>
 #include <string>
@@ -69,9 +69,58 @@ void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route
         check_record(records + prefix + i * stride, inputs[i], packed);
 }
 
+constexpr bool check_five_arm_order() {
+    constexpr auto size = k1_bench::register128_five_arm_count;
+    constexpr auto rounds = k1_bench::register128_five_round_cycle;
+    std::array<std::array<unsigned, size>, size> positions{}, pairs{}, inside_round{};
+    for (std::size_t round = 0; round < rounds; ++round) {
+        std::array<bool, size> seen{};
+        for (std::size_t position = 0; position < size; ++position) {
+            const auto arm = k1_bench::register128_five_arm_at(round, position);
+            if (seen[arm] || arm != k1_bench::register128_five_arm_at(round + rounds, position))
+                return false;
+            seen[arm] = true;
+            ++positions[position][arm];
+            const auto next = position + 1;
+            const auto successor = k1_bench::register128_five_arm_at(round + next / size, next % size);
+            ++pairs[arm][successor];
+            if (next < size)
+                ++inside_round[arm][successor];
+        }
+    }
+    for (std::size_t i = 0; i < size; ++i)
+        for (std::size_t j = 0; j < size; ++j)
+            if (positions[i][j] != 4 || pairs[i][j] != (i == j ? 0u : 5u) ||
+                inside_round[i][j] != (i == j ? 0u : 4u))
+                return false;
+    return true;
+}
+
+static_assert(check_five_arm_order());
+
+void check_five_arm_workloads() {
+    constexpr std::array alignment{
+        std::array{true, true}, std::array{false, true}, std::array{true, false}, std::array{true, true},
+    };
+    for (std::size_t cohort = 0; cohort < alignment.size(); ++cohort) {
+        for (const auto& workload : k1_bench::gfx90a_register128_five_timing[cohort]) {
+            k0_bench::problem problem(workload);
+            k0_bench::pack_operands(problem, workload, k1_bench::gfx90a_register128.kernel.operands);
+            const auto aligned = [](unsigned stride, unsigned shift) { return stride % 8 == 0 && shift % 8 == 0; };
+            const std::array actual{aligned(problem.args.stride_a, workload.shift_a),
+                                    aligned(problem.args.stride_b, workload.shift_b)};
+            const auto expected_k = cohort == alignment.size() - 1 ? 65u : 64u;
+            if (actual != alignment[cohort] || problem.args.m != 64 || problem.args.n != 64 ||
+                problem.args.k != expected_k)
+                throw std::runtime_error("incorrect dimensions or alignment for gfx90a staging timing cohort");
+        }
+    }
+}
+
 }
 
 int main() {
+    check_five_arm_workloads();
     auto check = [](std::span<const k0_bench::workload> workloads, std::span<const unsigned> starts, unsigned total,
                     std::array<unsigned, 2> tile = k1_bench::config.macro_tile) {
         std::vector<k0_bench::launch_args> inputs;

@@ -1022,6 +1022,8 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_bf16_request},
         profile{175, "0uR2gHovgmg0", catalog_mode::stream_k_four, "k0-64x32-sk5-split4-depth128-bf16",
                 &k0_stream_k_split4_64x32_bf16_request},
+        profile{165, "0uR2gHqZunlH", catalog_mode::stream_k_four, "k0-128x32-sk5-split4-depth128-hhs",
+                &k0_stream_k_split4_128x32_hhs_request},
         profile{161, "0uR2gHqZED0p", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-hhs",
                 &k0_stream_k_split4_hhs_request},
         profile{174, "0uR2gHqai5wH", catalog_mode::stream_k_four, "k0-64x32-sk5-split4-depth128-hhs",

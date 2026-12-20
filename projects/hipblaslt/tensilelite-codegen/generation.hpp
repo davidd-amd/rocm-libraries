@@ -31,7 +31,17 @@ enum class stream_k_workspace_packing : unsigned { scalar = 1, vector2 = 2, vect
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
-enum class lds_operand_copy { ordinary, register_32, direct_32, register_128, direct_128, interleaved_128 };
+enum class lds_operand_copy {
+    ordinary, register_32, direct_32, register_128, direct_128, interleaved_128, register_128_b, register_128_ab
+};
+
+constexpr bool register_128_b_k_copy(lds_operand_copy copy) {
+    return copy == lds_operand_copy::register_128_b || copy == lds_operand_copy::register_128_ab;
+}
+
+constexpr bool register_128_copy(lds_operand_copy copy) {
+    return copy == lds_operand_copy::register_128 || register_128_b_k_copy(copy);
+}
 
 constexpr bool direct_lds_copy(lds_operand_copy copy) {
     return copy == lds_operand_copy::direct_32 || copy == lds_operand_copy::direct_128
@@ -44,6 +54,8 @@ constexpr unsigned lds_copy_bytes(lds_operand_copy copy) {
     case lds_operand_copy::direct_32:
         return 4;
     case lds_operand_copy::register_128:
+    case lds_operand_copy::register_128_b:
+    case lds_operand_copy::register_128_ab:
     case lds_operand_copy::direct_128:
     case lds_operand_copy::interleaved_128:
         return 16;

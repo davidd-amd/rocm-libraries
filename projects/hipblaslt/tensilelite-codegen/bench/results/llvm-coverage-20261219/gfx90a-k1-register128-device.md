@@ -51,3 +51,5 @@ A timed run checks every case, both routes and all three arms before creating ev
 ## Record the results
 
 Keep the full output directory printed by the script. It contains the checkout revision, host and toolchain records, code-object checksums and per-LTO correctness and timing TSVs. Each timing log must contain `verification_complete` and `postverification_complete`. Report each workload, route and LTO setting separately. Include per-arm median and interquartile range, plus the median of wide/scalar and wide/original ratios for samples from the same round. The sample unit is microseconds per kernel launch.
+
+The [five-arm experiment](gfx90a-k1-five-device.md) adds B-only and A+B staging with the same MI210 script.

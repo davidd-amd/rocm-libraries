@@ -39,6 +39,8 @@ Hardware results are pending.
 The [MI210 grouped staging check](../llvm-coverage-20261219/gfx90a-k1-register128-device.md)
 compares the pinned writer, LLVM scalar and LLVM A-wide on the same
 allocations and both grouped routes before collecting timings. The
+[five-arm MI210 recipe](../llvm-coverage-20261219/gfx90a-k1-five-device.md)
+adds the B-only and A+B staging choices to the same comparison. The
 [gfx950 K-contiguous B checks](../llvm-coverage-20261219/gfx950-stream-k-layout-device.md)
 cover rows 158 and 169. GPU results are pending.
 

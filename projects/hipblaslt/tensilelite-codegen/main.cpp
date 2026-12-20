@@ -139,7 +139,7 @@ int main(int argc,char** argv) {
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n"
                      <<"       gfx942 K1 16x16 HSS: --lds-copy register128\n"
-                     <<"       gfx90a K1 32x32 HSS A-only: --operand-layout b-k --lds-copy register128\n";
+                     <<"       gfx90a K1 32x32 HSS: --operand-layout b-k --lds-copy register128|register128-b|register128-ab\n";
             for (const auto& profile : app::k0_gfx1250_static_requests)
                 std::cerr << "       generator --emit-config " << profile.name << " --target gfx1250 --output PATH\n";
             return 2;
@@ -149,10 +149,11 @@ int main(int argc,char** argv) {
         const std::string_view config=argv[2];
         std::optional<operand_layout> layout;
         const auto processor = output->processor;
-        const bool k1_register128_profile =
-            (config == "k1" && processor == tensilelite::kernel::target::gfx942) ||
-            (config == "k1-32x32-mfma16" && processor == tensilelite::kernel::target::gfx90a);
-        bool k1_register128 = false;
+        const bool gfx90a_register128_profile =
+            config == "k1-32x32-mfma16" && processor == tensilelite::kernel::target::gfx90a;
+        const bool k1_register128_profile = gfx90a_register128_profile ||
+            (config == "k1" && processor == tensilelite::kernel::target::gfx942);
+        std::optional<tensilelite::kernel::lds_operand_copy> k1_register128;
         bool bf16_bias = false;
         std::optional<tensilelite::kernel::cd_format> cd;
         bool bf16_ab = false;
@@ -171,9 +172,12 @@ int main(int argc,char** argv) {
                     std::cerr << "--operand-layout requires a-free, b-k, or a-free-b-k\n";
                     return 2;
                 }
-            } else if (option == "--lds-copy" && value == "register128" && !k1_register128 &&
-                       k1_register128_profile) {
-                k1_register128 = true;
+            } else if (option == "--lds-copy" && !k1_register128 && k1_register128_profile &&
+                       (value == "register128" || (gfx90a_register128_profile &&
+                        (value == "register128-b" || value == "register128-ab")))) {
+                using tensilelite::kernel::lds_operand_copy;
+                k1_register128 = value == "register128" ? lds_operand_copy::register_128
+                    : value == "register128-b" ? lds_operand_copy::register_128_b : lds_operand_copy::register_128_ab;
             } else if (option == "--bias-format" && value == "bf16" && !bf16_bias) {
                 bf16_bias = true;
             } else if (option == "--cd-format" && !cd && (value == "f16" || value == "bf16")) {
@@ -195,7 +199,7 @@ int main(int argc,char** argv) {
                 request.options->narrow_split_workspace = tensilelite::kernel::split_workspace_layout{
                     tensilelite::kernel::split_workspace_planes::two, tensilelite::kernel::split_workgroup_order::interleaved};
             if (k1_register128)
-                request.options->operand_copy = tensilelite::kernel::lds_operand_copy::register_128;
+                request.options->operand_copy = *k1_register128;
             if (layout)
                 request.options->operands = *layout;
             if (bf16_bias)
@@ -384,6 +388,7 @@ int main(int argc,char** argv) {
         if(config=="k0-64x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_64x32_bf16_request);
         if(config=="k0-160x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_hhs_request);
         if(config=="k0-64x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_64x32_hhs_request);
+        if(config=="k0-128x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_128x32_hhs_request);
         if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
         if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);
