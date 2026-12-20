@@ -245,6 +245,28 @@ struct problem {
     }
 };
 
+inline std::uint16_t encode_narrow(float value, tensilelite::codegen::k0_output_format format)
+{
+    if (format == tensilelite::codegen::k0_output_format::f16)
+        return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value));
+    const auto bits = std::bit_cast<std::uint32_t>(value);
+    return static_cast<std::uint16_t>((bits + 0x7fff + ((bits >> 16) & 1)) >> 16);
+}
+
+inline float decode_narrow(std::uint16_t bits, tensilelite::codegen::k0_output_format format)
+{
+    if (format == tensilelite::codegen::k0_output_format::f16)
+        return static_cast<float>(std::bit_cast<_Float16>(bits));
+    return std::bit_cast<float>(static_cast<std::uint32_t>(bits) << 16);
+}
+
+inline void encode_bf16_inputs(problem& data)
+{
+    for (auto* values : {&data.a, &data.b})
+        for (auto& bits : *values)
+            bits = encode_narrow(decode_narrow(bits, tensilelite::codegen::k0_output_format::f16), tensilelite::codegen::k0_output_format::bf16);
+}
+
 inline void pack_operands(problem& data, const workload& workload, tensilelite::kernel::operand_layout layout)
 {
     using tensilelite::kernel::contiguous_axis;

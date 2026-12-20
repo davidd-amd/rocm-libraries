@@ -72,3 +72,11 @@ done
 ctest --test-dir "$build" -R '^(llvm-k0-gfx90a-kernel|gsu-workspace-test)$' \
   --no-tests=error --output-on-failure
 ```
+
+## Verify on a gfx942 device
+
+Set `FOUR_SPLIT_ROW=32` and follow the
+[shared four-plane device commands](gfx942-hhs-rows303-95.md#verify-on-gfx942-hardware).
+Use the BF16 original GEMM and converter hashes above. The HIP runner tests
+the BF16 inputs, the four FP32 workspaces and final BF16 D for both device
+LTO builds.

@@ -118,6 +118,8 @@ enum class argument_packet { full, compact };
 inline constexpr auto compact_layout = tensilelite::app::k1_hss_compact_layout;
 inline constexpr auto compact_packed_bytes = compact_layout.payload_bytes - launch_header_bytes;
 static_assert(compact_packed_bytes == 88);
+static_assert(compact_layout.segment_bytes == 104);
+static_assert(external_layout.stride == 196);
 
 constexpr auto packet_bytes(argument_packet packet) {
     return packet == argument_packet::compact ? compact_layout.segment_bytes : layout.segment_bytes;
@@ -137,11 +139,12 @@ struct grouped_launch {
     std::uint32_t count = 0;
     std::uint32_t groups = 0;
     route argument_route;
+    argument_packet packet_format;
 
     grouped_launch(std::span<const k0_bench::launch_args> inputs, route argument_route,
                    std::array<unsigned, 2> tile = config.macro_tile,
                    argument_packet packet = argument_packet::full)
-        : count(static_cast<std::uint32_t>(inputs.size())), argument_route(argument_route) {
+        : count(static_cast<std::uint32_t>(inputs.size())), argument_route(argument_route), packet_format(packet) {
         using field = tensilelite::codegen::ExternalField;
         const bool packed = argument_route == route::packed;
         const auto prefix = packed ? inputs.size() * packed_layout.table_entry_bytes : 0;

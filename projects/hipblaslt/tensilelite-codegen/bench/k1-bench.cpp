@@ -187,16 +187,18 @@ struct production_gemm {
 struct grouped_kernel {
     buffer records;
     k1_bench::launch_args args;
+    const std::size_t packet_size;
 
     explicit grouped_kernel(const k1_bench::grouped_launch& launch)
         : records(launch.records.size()),
-          args(launch.arguments(reinterpret_cast<std::uintptr_t>(records.address))) {
+          args(launch.arguments(reinterpret_cast<std::uintptr_t>(records.address))),
+          packet_size(k1_bench::packet_bytes(launch.packet_format)) {
         records.upload(launch.records.data());
     }
 
     void launch(hipStream_t stream, hipFunction_t function, unsigned threads,
                 const char* operation = "launch LLVM K1") {
-        std::size_t bytes = sizeof(args);
+        auto bytes = packet_size;
         void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
         check(hipExtModuleLaunchKernel(function, args.workgroups * threads, 1, 1, threads, 1, 1,
@@ -221,10 +223,10 @@ std::size_t sample_index(std::size_t round, std::size_t position, std::size_t co
     return (round + offset) % count;
 }
 
-using k1_bench::free64_d_guard_bytes;
-constexpr std::byte free64_d_guard{0xa5};
+using k1_bench::catalog_d_guard_bytes;
+constexpr std::byte catalog_d_guard{0xa5};
 
-std::vector<std::byte> free64_output_values(std::span<const float> values, bool half) {
+std::vector<std::byte> catalog_output_values(std::span<const float> values, bool half) {
     if (!half) {
         const auto bytes = std::as_bytes(values);
         return {bytes.begin(), bytes.end()};
@@ -238,62 +240,63 @@ std::vector<std::byte> free64_output_values(std::span<const float> values, bool 
     return bytes;
 }
 
-struct free64_record {
+struct catalog_record {
     k0_bench::problem problem;
-    k0_bench::epilogue_fixture output;
+    std::optional<k0_bench::epilogue_fixture> output;
     k0_bench::launch_args args;
     const std::size_t offset_a, offset_b;
     std::vector<std::byte> expected, pristine, observed;
     buffer a, b, c, d, scale, bias;
 
-    free64_record(const k0_bench::workload& workload, k1_bench::free64_profile selection, bool writer, unsigned index)
+    catalog_record(const k0_bench::workload& workload, const k1_bench::catalog_profile& selection, bool writer, unsigned index)
         : problem([&] {
             k0_bench::problem data(workload);
             k0_bench::pack_operands(data, workload, selection.operands);
             return data;
           }()),
-          output(problem, k1_bench::grouped_activations[index % k1_bench::grouped_activations.size()],
-                 index % 2 != 0, 0, 0, index),
+          output(selection.packet == k1_bench::argument_packet::full
+              ? std::optional<k0_bench::epilogue_fixture>(
+                    std::in_place, problem,
+                    k1_bench::grouped_activations[index % k1_bench::grouped_activations.size()],
+                    index % 2 != 0, 0, 0, index)
+              : std::nullopt),
           args(problem.args),
-          offset_a(operand_offset(workload.shift_a, writer)),
-          offset_b(operand_offset(workload.shift_b, writer)),
-          expected(guard_output(output.expected, selection.half_cd)),
-          pristine(guard_output(std::vector<float>(output.expected.size(), k0_bench::unwritten), selection.half_cd)),
+          offset_a(workload.shift_a * sizeof(std::uint16_t) + (writer ? selection.writer_slack.prefix : 0)),
+          offset_b(workload.shift_b * sizeof(std::uint16_t) + (writer ? selection.writer_slack.prefix : 0)),
+          expected(guard_output(output ? output->expected : problem.expected, selection.half_cd)),
+          pristine(guard_output(std::vector<float>(problem.expected.size(), k0_bench::unwritten), selection.half_cd)),
           observed(expected.size()),
-          a(problem.a.size() * sizeof(problem.a[0]) + offset_a),
-          b(problem.b.size() * sizeof(problem.b[0]) + offset_b),
+          a(problem.a.size() * sizeof(problem.a[0]) + offset_a + (writer ? selection.writer_slack.suffix : 0)),
+          b(problem.b.size() * sizeof(problem.b[0]) + offset_b + (writer ? selection.writer_slack.suffix : 0)),
           c(problem.c.size() * (selection.half_cd ? sizeof(_Float16) : sizeof(float))),
           d(expected.size()),
-          scale(output.scale.size() * sizeof(output.scale[0])),
-          bias(output.args.bias_type == 4 ? output.half_bias.size() * sizeof(output.half_bias[0])
-                                         : output.bias.size() * sizeof(output.bias[0])) {
+          scale(output ? output->scale.size() * sizeof(output->scale[0]) : 0),
+          bias(!output ? 0 : output->args.bias_type == 4 ? output->half_bias.size() * sizeof(output->half_bias[0])
+                                                        : output->bias.size() * sizeof(output->bias[0])) {
         upload_operand(a, problem.a, offset_a);
         upload_operand(b, problem.b, offset_b);
-        const auto narrow_c = free64_output_values(problem.c, selection.half_cd);
+        const auto narrow_c = catalog_output_values(problem.c, selection.half_cd);
         c.upload(narrow_c.data());
-        if (scale.address)
-            scale.upload(output.scale.data());
-        if (output.args.bias_type == 4)
-            bias.upload(output.half_bias.data());
-        else
-            bias.upload(output.bias.data());
-
         const bool reads_operands = args.k && args.alpha != 0;
         args.a = reads_operands ? reinterpret_cast<std::uintptr_t>(a.address) + offset_a : 0;
         args.b = reads_operands ? reinterpret_cast<std::uintptr_t>(b.address) + offset_b : 0;
         args.c = args.beta != 0 ? reinterpret_cast<std::uintptr_t>(c.address) : 0;
-        args.d = reinterpret_cast<std::uintptr_t>(d.address) + free64_d_guard_bytes;
-        output.args.scale = reinterpret_cast<std::uintptr_t>(scale.address);
-        output.args.bias = reinterpret_cast<std::uintptr_t>(bias.address);
-        k0_bench::store_epilogue(args, output.args);
-    }
-
-    static std::size_t operand_offset(unsigned shift, bool writer) {
-        return shift * sizeof(std::uint16_t) + (writer ? k1_bench::writer_operand_prefix_bytes : 0);
+        args.d = reinterpret_cast<std::uintptr_t>(d.address) + catalog_d_guard_bytes;
+        if (output) {
+            if (scale.address)
+                scale.upload(output->scale.data());
+            if (output->args.bias_type == 4)
+                bias.upload(output->half_bias.data());
+            else
+                bias.upload(output->bias.data());
+            output->args.scale = reinterpret_cast<std::uintptr_t>(scale.address);
+            output->args.bias = reinterpret_cast<std::uintptr_t>(bias.address);
+            k0_bench::store_epilogue(args, output->args);
+        }
     }
 
     static void upload_operand(const buffer& device, std::span<const std::uint16_t> values, std::size_t offset) {
-        if (offset == 0) {
+        if (device.bytes == values.size_bytes()) {
             device.upload(values.data());
             return;
         }
@@ -303,18 +306,20 @@ struct free64_record {
     }
 
     static std::vector<std::byte> guard_output(std::span<const float> values, bool half) {
-        const auto payload = free64_output_values(values, half);
-        std::vector<std::byte> bytes(payload.size() + 2 * free64_d_guard_bytes, free64_d_guard);
-        std::ranges::copy(payload, bytes.begin() + free64_d_guard_bytes);
+        const auto payload = catalog_output_values(values, half);
+        std::vector<std::byte> bytes(payload.size() + 2 * catalog_d_guard_bytes, catalog_d_guard);
+        std::ranges::copy(payload, bytes.begin() + catalog_d_guard_bytes);
         return bytes;
     }
 };
 
-void verify_free64_cases(hipStream_t stream, hipFunction_t function, k1_bench::free64_profile selection,
-                         bool writer) {
+void verify_catalog_cases(hipStream_t stream, hipFunction_t function, const k1_bench::catalog_profile& selection,
+                          std::uint32_t workgroup_word, bool writer) {
     const std::string_view arm = writer ? "original" : "llvm";
-    for (const auto workloads : k1_bench::free64_cases) {
-        std::deque<free64_record> records;
+    const auto verified = selection.packet == k1_bench::argument_packet::compact
+        ? "compact_verified" : "free64_verified";
+    for (const auto workloads : selection.cases) {
+        std::deque<catalog_record> records;
         std::vector<k0_bench::launch_args> inputs;
         for (const auto& workload : workloads) {
             const auto& record = records.emplace_back(workload, selection, writer,
@@ -323,16 +328,17 @@ void verify_free64_cases(hipStream_t stream, hipFunction_t function, k1_bench::f
         }
         for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
             const std::string_view route_name = route == k1_bench::route::packed ? "packed" : "external";
-            const k1_bench::grouped_launch layout(inputs, route, k1_bench::free64_tile);
+            const k1_bench::grouped_launch layout(inputs, route, selection.tile, selection.packet);
             grouped_kernel dispatch(layout);
+            dispatch.args.mapping = workgroup_word;
             for (const auto& record : records)
                 record.d.upload(record.pristine.data());
-            dispatch.launch(stream, function, k1_bench::free64_threads, "launch grouped DepthU64 GEMM");
-            check(hipStreamSynchronize(stream), "synchronize grouped DepthU64 GEMM");
+            dispatch.launch(stream, function, selection.threads, "launch catalog GEMM");
+            check(hipStreamSynchronize(stream), "synchronize catalog GEMM");
             std::vector<std::byte> records_after(layout.records.size());
             dispatch.records.download(records_after.data());
             if (records_after != layout.records)
-                throw std::runtime_error("grouped DepthU64 GEMM modified its argument records");
+                throw std::runtime_error("catalog GEMM modified its argument records");
             std::size_t cells = 0;
             for (std::size_t index = 0; index < records.size(); ++index) {
                 auto& record = records[index];
@@ -340,57 +346,91 @@ void verify_free64_cases(hipStream_t stream, hipFunction_t function, k1_bench::f
                 const auto diff = std::ranges::mismatch(record.observed, record.expected);
                 if (diff.in1 != record.observed.end())
                     throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
-                        " DepthU64 D or allocation guard mismatch at record " +
+                        " D or allocation guard mismatch at record " +
                         std::to_string(index) + ", byte " +
                         std::to_string(diff.in1 - record.observed.begin()));
                 cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
             }
-            std::cout << "free64_verified\t" << arm << '\t' << route_name << '\t'
+            std::cout << verified << '\t' << arm << '\t' << route_name << '\t'
                       << records.size() << '\t' << dispatch.args.workgroups << '\t' << cells << '\n';
         }
     }
 }
 
-int run_free64(int argc, char** argv) {
-    if (argc != 9 || std::string_view(argv[2]) != "verify")
+enum class catalog_mode { gfx90a_full, gfx90a_compact, gfx942_compact };
+
+int run_catalog(int argc, char** argv, catalog_mode mode) {
+    const bool compact = mode != catalog_mode::gfx90a_full;
+    const bool gfx942 = mode == catalog_mode::gfx942_compact;
+    const auto cd_index = mode == catalog_mode::gfx90a_compact ? 3 : 4;
+    const auto first_image = cd_index + 1;
+    if (argc != first_image + 4 || std::string_view(argv[2]) != "verify") {
+        if (gfx942)
+            throw std::invalid_argument(
+                "expected --gfx942-compact verify 4 f16|f32 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
+        if (compact)
+            throw std::invalid_argument(
+                "expected --gfx90a-compact verify f16|f32 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
         throw std::invalid_argument(
             "expected --gfx90a-free64 verify 86|90 f16|f32 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
-    const auto selection = k1_bench::find_free64_profile(argv[3], argv[4]);
-    if (!selection)
-        throw std::invalid_argument("gfx90a-free64 requires row 86 or 90 and C/D f16 or f32");
-    if (std::string_view(argv[6]).empty() || std::string_view(argv[8]).empty())
-        throw std::invalid_argument("gfx90a-free64 requires both kernel symbols");
+    }
+    const std::string_view cd = argv[cd_index];
+    const auto selection = gfx942 ? k1_bench::find_gfx942_compact_profile(argv[3], cd)
+        : compact ? k1_bench::find_compact_profile(cd) : k1_bench::find_free64_profile(argv[3], cd);
+    if (!selection) {
+        if (gfx942)
+            throw std::invalid_argument("gfx942-compact requires row 4 and C/D f16 or f32");
+        throw std::invalid_argument(compact ? "gfx90a-compact requires C/D f16 or f32"
+                                            : "gfx90a-free64 requires row 86 or 90 and C/D f16 or f32");
+    }
+    if (std::string_view(argv[first_image + 1]).empty() || std::string_view(argv[first_image + 3]).empty()) {
+        if (gfx942)
+            throw std::invalid_argument("gfx942-compact requires both kernel symbols");
+        throw std::invalid_argument(compact ? "gfx90a-compact requires both kernel symbols"
+                                            : "gfx90a-free64 requires both kernel symbols");
+    }
 
-    check(hipSetDevice(0), "select grouped DepthU64 device");
+    check(hipSetDevice(0), "select catalog device");
     hipDeviceProp_t properties{};
-    check(hipGetDeviceProperties(&properties, 0), "read grouped DepthU64 device");
+    check(hipGetDeviceProperties(&properties, 0), "read catalog device");
     const auto arch = std::string_view(properties.gcnArchName);
-    if (arch.substr(0, arch.find(':')) != "gfx90a")
-        throw std::runtime_error("grouped DepthU64 verification requires gfx90a");
+    const std::string_view target = selection->architecture == tensilelite::kernel::target::gfx942 ? "gfx942" : "gfx90a";
+    if (arch.substr(0, arch.find(':')) != target)
+        throw std::runtime_error("catalog verification requires " + std::string(target));
+    const auto workgroup_word = selection->workgroup_word(static_cast<unsigned>(properties.multiProcessorCount));
     int driver{}, runtime{};
     check(hipDriverGetVersion(&driver), "read HIP driver version");
     check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
     std::cout << "device\t" << properties.name << '\t' << arch << '\t'
               << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
-    std::cout << "free64_profile\t" << argv[3] << '\t' << argv[4] << '\n';
+    if (gfx942)
+        std::cout << "compact_profile\t" << argv[3] << '\t' << cd << '\t' << workgroup_word << '\n';
+    else if (compact)
+        std::cout << "compact_profile\t2\t" << cd << '\n';
+    else
+        std::cout << "free64_profile\t" << argv[3] << '\t' << argv[4] << '\n';
 
     launch_context hip;
-    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create grouped DepthU64 stream");
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create catalog stream");
     const auto verify = [&](const char* image, const char* symbol, bool writer) {
         auto& module = hip.modules.emplace_back();
-        check(hipModuleLoad(&module, image), "load grouped DepthU64 code object");
+        check(hipModuleLoad(&module, image), "load catalog code object");
         hipFunction_t function{};
-        check(hipModuleGetFunction(&function, module, symbol), "look up grouped DepthU64 symbol");
-        verify_free64_cases(hip.stream, function, *selection, writer);
+        check(hipModuleGetFunction(&function, module, symbol), "look up catalog symbol");
+        verify_catalog_cases(hip.stream, function, *selection, workgroup_word, writer);
     };
-    verify(argv[5], argv[6], true);
-    verify(argv[7], argv[8], false);
+    verify(argv[first_image], argv[first_image + 1], true);
+    verify(argv[first_image + 2], argv[first_image + 3], false);
     return 0;
 }
 
 int run(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-free64")
-        return run_free64(argc, argv);
+        return run_catalog(argc, argv, catalog_mode::gfx90a_full);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-compact")
+        return run_catalog(argc, argv, catalog_mode::gfx90a_compact);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-compact")
+        return run_catalog(argc, argv, catalog_mode::gfx942_compact);
     std::string_view target = "gfx90a";
     if (argc >= 3 && std::string_view(argv[1]) == "--target") {
         target = argv[2];

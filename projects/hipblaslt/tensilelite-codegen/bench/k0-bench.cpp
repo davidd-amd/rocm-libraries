@@ -1,6 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "epilogue-inputs.hpp"
 #include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 
@@ -632,25 +633,49 @@ int run_stream_k_catalog(int argc, char** argv) {
     return 0;
 }
 
-void verify_gfx942_row119_case(launch_context& hip, const std::array<kernel, 2>& arms,
-                               hipModule_t converter, const k0_bench::split_k::row119_case& test) {
+void verify_gfx942_split_case(launch_context& hip, const std::array<kernel, 2>& arms, hipModule_t converter,
+                              const k0_bench::split_k::narrow_split_profile& profile,
+                              const k0_bench::split_k::narrow_case& test, std::string_view row,
+                              std::optional<bool> half_bias = std::nullopt) {
     namespace split_k = k0_bench::split_k;
     namespace codegen = tensilelite::codegen;
-    constexpr auto geometry = split_k::gfx942_hhs_geometry;
+    const auto geometry = profile.geometry;
+    const auto splits = static_cast<unsigned>(profile.workspace.planes);
+    const auto width = static_cast<unsigned>(test.width);
+    const bool round_robin = profile.workspace.order == split_k::split_workgroup_order::round_robin;
+    const bool compact = profile.packet == split_k::epilogue_packet::compact;
     k0_bench::problem data(test.dimensions);
-    k0_bench::pack_operands(data, test.dimensions, split_k::gfx942_hhs_operands);
+    k0_bench::pack_operands(data, test.dimensions, profile.operands);
+    if (profile.format == codegen::k0_output_format::bf16)
+        k0_bench::encode_bf16_inputs(data);
     auto& args = data.args;
     args.groups = ((args.m + geometry.rows - 1) / geometry.rows)
         * ((args.n + geometry.columns - 1) / geometry.columns) * args.batches;
-    args.wgm = split_k::gfx942_hhs_workgroup_word;
-    const auto fp16 = [](float value) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value)); };
+    args.wgm = profile.workgroup_word;
+    const auto narrow = [&](float value) { return k0_bench::encode_narrow(value, profile.format); };
     std::vector<std::uint16_t> narrow_c(data.c.size()), expected_d(data.expected.size());
-    std::ranges::transform(data.c, narrow_c.begin(), fp16);
-    std::ranges::transform(data.expected, expected_d.begin(), fp16);
+    std::ranges::transform(data.c, narrow_c.begin(), narrow);
 
-    const k0_bench::split_workspace_reference reference(args, false, split_k::gfx942_hhs_depth);
+    std::optional<k0_bench::epilogue_fixture> epilogue;
+    std::optional<buffer> scale, bias;
+    if (half_bias) {
+        epilogue.emplace(data, codegen::Activation::Relu, *half_bias, 0, 0);
+        const auto scale_bytes = std::as_bytes(std::span(epilogue->scale));
+        const auto bias_bytes = *half_bias ? std::as_bytes(std::span(epilogue->half_bias))
+                                           : std::as_bytes(std::span(epilogue->bias));
+        scale.emplace(scale_bytes.size());
+        bias.emplace(bias_bytes.size());
+        check(hipMemcpy(scale->address, scale_bytes.data(), scale_bytes.size(), hipMemcpyHostToDevice),
+              "upload gfx942 split-K scale");
+        check(hipMemcpy(bias->address, bias_bytes.data(), bias_bytes.size(), hipMemcpyHostToDevice),
+              "upload gfx942 split-K bias");
+        epilogue->args.scale = reinterpret_cast<std::uint64_t>(scale->address);
+        epilogue->args.bias = reinterpret_cast<std::uint64_t>(bias->address);
+    }
+    std::ranges::transform(epilogue ? epilogue->expected : data.expected, expected_d.begin(), narrow);
+    const k0_bench::split_workspace_reference reference(args, false, profile.depth, splits);
     const std::vector<float> pristine_workspace(reference.values.size(), k0_bench::unwritten);
-    const std::vector<std::uint16_t> pristine_d(expected_d.size(), fp16(k0_bench::unwritten));
+    const std::vector<std::uint16_t> pristine_d(expected_d.size(), narrow(k0_bench::unwritten));
     std::vector<float> observed_workspace(reference.values.size());
     std::vector<std::uint16_t> observed_d(expected_d.size());
     buffer a(data.a.size() * sizeof(data.a[0])), b(data.b.size() * sizeof(data.b[0]));
@@ -662,29 +687,35 @@ void verify_gfx942_row119_case(launch_context& hip, const std::array<kernel, 2>&
     args.c = reinterpret_cast<std::uint64_t>(c.address);
     args.d = d.addresses[0] + d.offset;
     const auto workspace_base = workspace.addresses[0] + workspace.offset;
-    check(hipMemcpy(a.address, data.a.data(), data.a.size() * sizeof(data.a[0]), hipMemcpyHostToDevice), "upload row119 A");
-    check(hipMemcpy(b.address, data.b.data(), data.b.size() * sizeof(data.b[0]), hipMemcpyHostToDevice), "upload row119 B");
-    check(hipMemcpy(c.address, narrow_c.data(), narrow_c.size() * sizeof(narrow_c[0]), hipMemcpyHostToDevice), "upload row119 C");
+    check(hipMemcpy(a.address, data.a.data(), data.a.size() * sizeof(data.a[0]), hipMemcpyHostToDevice), "upload gfx942 split-K A");
+    check(hipMemcpy(b.address, data.b.data(), data.b.size() * sizeof(data.b[0]), hipMemcpyHostToDevice), "upload gfx942 split-K B");
+    check(hipMemcpy(c.address, narrow_c.data(), narrow_c.size() * sizeof(narrow_c[0]), hipMemcpyHostToDevice), "upload gfx942 split-K C");
 
-    auto gemm = k0_bench::split_workspace_packet(args, workspace_base, false);
-    gemm.gsu |= split_k::gfx942_hhs_stagger_word << 16;
-    auto gemm_packet = split_k::compact_packet(gemm);
-    auto conversion = codegen::describe_k0_compact_output_conversion(
-        k0_bench::split_workspace_output_request(args, workspace_base, codegen::k0_output_format::f16));
-    const auto elements_per_group = conversion.work_group_size * test.conversion_width;
-    if (conversion.symbol.back() != static_cast<char>('0' + test.conversion_width)
-        || conversion.work_groups != (reference.plane + elements_per_group - 1) / elements_per_group)
-        throw std::runtime_error("row119 conversion width or grid disagrees with the pinned host policy");
-    hipFunction_t convert{};
-    check(hipModuleGetFunction(&convert, converter, conversion.symbol.data()), "look up row119 PostGSU2 symbol");
-
+    auto gemm = k0_bench::split_workspace_packet(args, workspace_base, false, splits, round_robin, profile.format);
+    gemm.gsu |= profile.stagger_word << 16;
+    auto compact_gemm = split_k::compact_packet(gemm);
+    const std::span<std::byte> compact_bytes = std::as_writable_bytes(std::span(compact_gemm));
+    const auto gemm_bytes = compact ? compact_bytes : std::as_writable_bytes(std::span(&gemm, 1));
+    const auto output_request = k0_bench::split_workspace_output_request(args, workspace_base, profile.format,
+                                                                         splits);
     const auto launch = [&](hipFunction_t function, void* packet, std::size_t bytes, unsigned groups,
                             unsigned threads, const char* operation) {
         void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packet, HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes,
                       HIP_LAUNCH_PARAM_END};
         check(hipModuleLaunchKernel(function, groups, 1, 1, threads, 1, 1, 0, hip.stream, nullptr, extra),
               operation);
-        check(hipStreamSynchronize(hip.stream), "synchronize gfx942 row119");
+        check(hipStreamSynchronize(hip.stream), "synchronize gfx942 split-K");
+    };
+    const auto convert = [&](auto& conversion) {
+        const auto elements_per_group = conversion.work_group_size * width;
+        if (conversion.symbol.back() != static_cast<char>('0' + width)
+            || conversion.work_groups != (reference.plane + elements_per_group - 1) / elements_per_group)
+            throw std::runtime_error("gfx942 split-K conversion width or grid disagrees with the pinned host");
+        hipFunction_t function{};
+        check(hipModuleGetFunction(&function, converter, conversion.symbol.data()), "look up gfx942 converter");
+        launch(function, &conversion.arguments, sizeof(conversion.arguments), conversion.work_groups,
+               conversion.work_group_size, "launch gfx942 split-K converter");
+        return conversion.symbol;
     };
     const auto require_match = [&](const auto& observed, const auto& expected,
                                    std::string_view arm, std::string_view check_name) {
@@ -696,36 +727,68 @@ void verify_gfx942_row119_case(launch_context& hip, const std::array<kernel, 2>&
     for (const auto& arm : arms) {
         workspace.upload(pristine_workspace.data());
         d.upload(pristine_d.data());
-        launch(arm.function, gemm_packet.data(), gemm_packet.size(), gemm.groups, geometry.threads,
-               "launch gfx942 row119 GEMM");
-        workspace.download(observed_workspace.data(), "row119 workspace");
+        launch(arm.function, gemm_bytes.data(), gemm_bytes.size(), gemm.groups, geometry.threads,
+               "launch gfx942 split-K GEMM");
+        workspace.download(observed_workspace.data(), "gfx942 split-K workspace");
         require_match(observed_workspace, reference.values, arm.label, "FP32 workspace differs from CPU");
-        d.download(observed_d.data(), "row119 D");
+        d.download(observed_d.data(), "gfx942 split-K D");
         require_match(observed_d, pristine_d, arm.label, "GEMM modified final D");
 
-        launch(convert, &conversion.arguments, sizeof(conversion.arguments), conversion.work_groups,
-               conversion.work_group_size, "launch gfx942 row119 PostGSU2");
-        d.download(observed_d.data(), "row119 D");
-        require_match(observed_d, expected_d, arm.label, "FP16 output or padding differs from CPU");
-        workspace.download(observed_workspace.data(), "row119 workspace");
+        std::string_view converter_symbol;
+        if (compact) {
+            auto conversion = codegen::describe_k0_compact_output_conversion(output_request);
+            converter_symbol = convert(conversion);
+        } else {
+            auto conversion = codegen::describe_k0_output_dispatch(output_request).after_gemm.value();
+            if (epilogue) {
+                const auto& fields = epilogue->args;
+                conversion.arguments.bias = fields.bias;
+                conversion.arguments.scale_alpha_vector = fields.scale;
+                conversion.arguments.stride_bias = fields.bias_stride;
+                conversion.arguments.activation_alpha = fields.activation_alpha;
+                conversion.arguments.activation_beta = fields.activation_beta;
+                conversion.arguments.activation_type = fields.activation_type;
+                if (*half_bias)
+                    conversion.symbol = split_k::half_bias_converter(splits, width);
+            }
+            converter_symbol = convert(conversion);
+        }
+        d.download(observed_d.data(), "gfx942 split-K D");
+        require_match(observed_d, expected_d, arm.label, "narrow output or padding differs from CPU");
+        workspace.download(observed_workspace.data(), "gfx942 split-K workspace");
         require_match(observed_workspace, reference.values, arm.label, "conversion modified the workspace");
-        std::cout << "row119_verified\t" << test.dimensions.name << '\t' << arm.label << '\t'
-                  << conversion.symbol << '\t' << reference.values.size() << '\t' << observed_d.size() << '\n';
+        std::cout << (row == "119" ? "row119_verified" : "four_split_verified") << '\t'
+                  << test.dimensions.name << '\t' << arm.label << '\t'
+                  << converter_symbol << '\t' << reference.values.size() << '\t' << observed_d.size();
+        if (half_bias)
+            std::cout << '\t' << (*half_bias ? "FP16 bias, scale and ReLU" : "FP32 bias, scale and ReLU");
+        std::cout << '\n';
     }
 }
 
-int run_gfx942_row119(int argc, char** argv) {
-    if (argc != 8 || std::string_view(argv[2]) != "verify")
+int run_gfx942_split(int argc, char** argv, bool four_planes) {
+    namespace split_k = k0_bench::split_k;
+    const auto pair_start = four_planes ? 4 : 3;
+    if (argc != pair_start + 5 || std::string_view(argv[2]) != "verify") {
+        if (four_planes)
+            throw std::invalid_argument(
+                "expected --gfx942-four-split verify 32|95|303 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL CONVERTER");
         throw std::invalid_argument("expected --gfx942-row119 verify ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL CONVERTER");
-    if (std::string_view(argv[4]).empty() || std::string_view(argv[6]).empty())
-        throw std::invalid_argument("gfx942 row119 verification requires both GEMM symbols");
+    }
+    const std::string_view row = four_planes ? argv[3] : "119";
+    const auto* profile = four_planes ? split_k::four_split_catalog(row) : &split_k::row119;
+    if (!profile)
+        throw std::invalid_argument("four-plane gfx942 verification supports rows 32, 95 and 303");
+    if (std::string_view(argv[pair_start + 1]).empty() || std::string_view(argv[pair_start + 3]).empty())
+        throw std::invalid_argument(four_planes ? "gfx942 four-plane verification requires both GEMM symbols"
+                                                : "gfx942 row119 verification requires both GEMM symbols");
 
-    check(hipSetDevice(0), "select gfx942 row119 device");
+    check(hipSetDevice(0), "select gfx942 split-K device");
     hipDeviceProp_t properties{};
-    check(hipGetDeviceProperties(&properties, 0), "read gfx942 row119 device properties");
+    check(hipGetDeviceProperties(&properties, 0), "read gfx942 split-K device properties");
     const std::string_view arch(properties.gcnArchName);
     if (arch.substr(0, arch.find(':')) != "gfx942")
-        throw std::runtime_error("row119 verification requires gfx942");
+        throw std::runtime_error("split-K verification requires gfx942");
     int driver{}, runtime{};
     check(hipDriverGetVersion(&driver), "read HIP driver version");
     check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
@@ -733,26 +796,35 @@ int run_gfx942_row119(int argc, char** argv) {
               << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
 
     launch_context hip;
-    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row119 stream");
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create gfx942 split-K stream");
     const auto load = [&](const char* image) {
         hipModule_t module{};
-        check(hipModuleLoad(&module, image), "load row119 code object");
+        check(hipModuleLoad(&module, image), "load gfx942 split-K code object");
         hip.modules.push_back(module);
         return module;
     };
     std::array<kernel, 2> arms{kernel{"original"}, kernel{"llvm"}};
-    check(hipModuleGetFunction(&arms[0].function, load(argv[3]), argv[4]), "look up original row119 symbol");
-    check(hipModuleGetFunction(&arms[1].function, load(argv[5]), argv[6]), "look up LLVM row119 symbol");
-    const auto converter = load(argv[7]);
-    for (const auto& test : k0_bench::split_k::row119_cases)
-        verify_gfx942_row119_case(hip, arms, converter, test);
+    check(hipModuleGetFunction(&arms[0].function, load(argv[pair_start]), argv[pair_start + 1]),
+          "look up original gfx942 split-K symbol");
+    check(hipModuleGetFunction(&arms[1].function, load(argv[pair_start + 2]), argv[pair_start + 3]),
+          "look up LLVM gfx942 split-K symbol");
+    const auto converter = load(argv[pair_start + 4]);
+    for (std::size_t i = 0; i < profile->cases.size(); ++i) {
+        const auto& test = profile->cases[i];
+        verify_gfx942_split_case(hip, arms, converter, *profile, test, row);
+        if (profile->packet == split_k::epilogue_packet::full && i < 3)
+            for (bool half_bias : {false, true})
+                verify_gfx942_split_case(hip, arms, converter, *profile, test, row, half_bias);
+    }
     return 0;
 }
 
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row119")
-        return run_gfx942_row119(argc, argv);
+        return run_gfx942_split(argc, argv, false);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-four-split")
+        return run_gfx942_split(argc, argv, true);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-catalog")
         return run_stream_k_catalog(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162")

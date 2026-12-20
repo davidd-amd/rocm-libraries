@@ -260,7 +260,10 @@ void replay(const char* profile, const char* image, const char* symbol,
     }, target, collect_metrics);
 }
 
-enum class matrix_storage { f32, f16, bf16 };
+using matrix_storage = tensilelite::codegen::k0_output_format;
+using k0_bench::encode_narrow;
+using k0_bench::decode_narrow;
+using k0_bench::encode_bf16_inputs;
 
 struct replay_precision {
     bool bf16_inputs = false;
@@ -280,21 +283,6 @@ replay_precision parse_precision(std::string_view ab, std::string_view cd)
 std::size_t storage_bytes(matrix_storage format)
 {
     return format == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
-}
-
-std::uint16_t encode_narrow(float value, matrix_storage format)
-{
-    if (format == matrix_storage::f16)
-        return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value));
-    const auto bits = std::bit_cast<std::uint32_t>(value);
-    return static_cast<std::uint16_t>((bits + 0x7fff + ((bits >> 16) & 1)) >> 16);
-}
-
-float decode_narrow(std::uint16_t bits, matrix_storage format)
-{
-    if (format == matrix_storage::f16)
-        return static_cast<float>(std::bit_cast<_Float16>(bits));
-    return std::bit_cast<float>(static_cast<std::uint32_t>(bits) << 16);
 }
 
 float rounded_output(float value, matrix_storage format)
@@ -322,13 +310,6 @@ float read_output(const auto& read, std::uint64_t address, matrix_storage format
         return read(address);
     const auto word = std::bit_cast<std::uint32_t>(read(address & ~std::uint64_t{3}));
     return decode_narrow(static_cast<std::uint16_t>(word >> (8 * (address & 3))), format);
-}
-
-void encode_bf16_inputs(k0_bench::problem& data)
-{
-    for (auto* values : {&data.a, &data.b})
-        for (auto& bits : *values)
-            bits = encode_narrow(decode_narrow(bits, matrix_storage::f16), matrix_storage::bf16);
 }
 
 float decode_fp8_fnuz(std::uint8_t value) {
@@ -1996,18 +1977,8 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
                 output.arguments.activation_beta = options.activation_beta;
                 output.arguments.activation_type = options.activation_type;
                 if (*conversion.half_bias) {
-                    constexpr std::array split2{
-                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW1",
-                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW2",
-                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW4",
-                    };
-                    constexpr std::array split4{
-                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU4_VW1",
-                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU4_VW2",
-                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU4_VW4",
-                    };
-                    const auto index = conversion.width == 4 ? 2 : conversion.width == 2 ? 1 : 0;
-                    output.symbol = (input.split_count == 2 ? split2 : split4)[index];
+                    output.symbol = k0_bench::split_k::half_bias_converter(input.split_count,
+                                                                           conversion.width);
                 }
             }
             launch_conversion(output, conversion_packet{
@@ -2136,7 +2107,7 @@ void check_gfx942_row119_split(const char* profile, const char* image, const cha
     constexpr auto& cases = k0_bench::split_k::row119_cases;
     for (const auto& test : cases)
         check_split_workspace(profile, image, symbol, test.dimensions, false, converter, geometry, target,
-                              input, {.width = test.conversion_width});
+                              input, {.width = static_cast<unsigned>(test.width)});
     const auto& edge = cases.front().dimensions;
     if (!check_split_workspace(profile, image, symbol, edge, true, nullptr, geometry, target, input))
         throw std::runtime_error("gfx942 row 119 shifted GEMM workspace escaped the split-plane oracle");
@@ -2147,24 +2118,21 @@ void check_gfx942_row119_split(const char* profile, const char* image, const cha
     std::cout << "gfx942 row 119 shifted converter workspace detected\n";
 }
 
-enum class gfx942_four_split { hhs_full, hhs_compact, bbs_compact };
-
 void check_gfx942_four_split(const char* profile, const char* image, const char* symbol,
-                             const char* converter, gfx942_four_split selected, bool rejections = false)
+                             const char* converter, const k0_bench::split_k::narrow_split_profile& selected,
+                             bool rejections = false)
 {
-    constexpr k0_bench::launch_geometry geometry{128, 128, 256};
+    namespace split_k = k0_bench::split_k;
+    const auto geometry = selected.geometry;
     constexpr auto target = ROCJITSU_CODE_TARGET_GFX942;
-    constexpr auto k = tensilelite::kernel::contiguous_axis::reduction;
-    // Catalog WGM 8, one XCC, all 304 MI300X CUs, Y stagger 64 with shift 2.
-    constexpr std::uint32_t workgroup_word = 8 | (1u << 16) | (304u << 22);
-    constexpr std::uint32_t stagger_word = 64 | (2u << 8) | (1u << 13);
-    const bool compact = selected != gfx942_four_split::hhs_full;
-    const bool bbs = selected == gfx942_four_split::bbs_compact;
-    constexpr auto m = tensilelite::kernel::contiguous_axis::free;
-    constexpr std::uint32_t bbs_workgroup_word = 6 | (8u << 16) | (304u << 22);
-    const split_input_format input = bbs
-        ? split_input_format{{m, k}, true, 64, matrix_storage::bf16, bbs_workgroup_word, 16, true, 4, false}
-        : split_input_format{{k, k}, false, 64, matrix_storage::f16, workgroup_word, stagger_word, compact, 4, true};
+    const bool compact = selected.packet == split_k::epilogue_packet::compact;
+    const bool bbs = selected.format == matrix_storage::bf16;
+    const split_input_format input{
+        selected.operands, bbs, selected.depth, selected.format,
+        selected.workgroup_word, selected.stagger_word, compact,
+        static_cast<unsigned>(selected.workspace.planes),
+        selected.workspace.order == split_k::split_workgroup_order::round_robin,
+    };
     if (rejections) {
         constexpr std::array invalid{
             std::pair{split_replay::wrong_count, "gfx942-four-wrong-count"},
@@ -2176,28 +2144,18 @@ void check_gfx942_four_split(const char* profile, const char* image, const char*
                                   geometry, target, input, {.launch = launch});
         return;
     }
-    constexpr k0_bench::workload workloads[]{
-        {"gfx942-four-vw1-batched-edge-tail", 129, 129, 289, 2, 4, 4, 0, 0, -0.5f, 0.25f},
-        {"gfx942-four-vw2-even-not-multiple-of-four", 130, 129, 225, 2, 4, 4, 0, 0, -0.5f, 0.25f},
-        {"gfx942-four-vw4-aligned-beta-zero", 128, 128, 256, 1, 0, 0, 0, 0, 0, 0.25f},
-        {"gfx942-four-empty-splits", 127, 129, 17, 2, 4, 4, 0, 0, 2, 0.5f},
-        {"gfx942-four-multiblock-stagger", 128, 256, 1089, 1, 4, 4, 0, 0, 2, 0.5f},
-        {"gfx942-four-wgm8-remainder", 129, 1025, 65, 1, 4, 4, 0, 0, 2, 0.5f},
-    };
-    constexpr std::array widths{1u, 2u, 4u, 1u, 4u, 1u};
-    for (unsigned i = 0; i < std::size(workloads); ++i) {
-        auto workload = workloads[i];
-        if (bbs && i == std::size(workloads) - 1)
-            workload.name = "gfx942-four-wgm6-remainder";
-        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target,
-                              input, {.width = widths[i]});
+    for (std::size_t i = 0; i < selected.cases.size(); ++i) {
+        const auto& test = selected.cases[i];
+        check_split_workspace(profile, image, symbol, test.dimensions, false, converter, geometry, target,
+                              input, {.width = static_cast<unsigned>(test.width)});
         if (!compact && i < 3)
             for (bool half_bias : {false, true})
-                check_split_workspace(profile, image, symbol, workloads[i], false, converter, geometry,
-                                      target, input, {.width = widths[i], .half_bias = half_bias});
+                check_split_workspace(profile, image, symbol, test.dimensions, false, converter, geometry, target,
+                                      input, {.width = static_cast<unsigned>(test.width), .half_bias = half_bias});
     }
-    if (!check_split_workspace(profile, image, symbol, workloads[0], true, nullptr, geometry, target, input) ||
-        !check_split_workspace(profile, image, symbol, workloads[0], false, converter, geometry, target,
+    const auto& edge = selected.cases.front().dimensions;
+    if (!check_split_workspace(profile, image, symbol, edge, true, nullptr, geometry, target, input) ||
+        !check_split_workspace(profile, image, symbol, edge, false, converter, geometry, target,
                                input, {.width = 1, .shifted_workspace = true}))
         throw std::runtime_error("gfx942 four-plane workspace shift escaped the oracle");
     std::cout << "gfx942 four-plane shifted GEMM and converter workspace detected\n";
@@ -2474,9 +2432,11 @@ struct grouped_replay_options {
     operand_layout operands{};
     matrix_storage output = matrix_storage::f32;
     bool bf16_inputs = false;
+    std::uint32_t workgroup_word = 0;
     bool verify_record_workspace = false;
-    bool pad_writer_operands = false;
+    k1_bench::operand_slack operand_padding{};
     bool verify_output_bytes = false;
+    bool poison_compact_optional = true;
     k1_bench::argument_packet packet = k1_bench::argument_packet::full;
 };
 
@@ -2528,7 +2488,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 options.bias = 0;
             k0_bench::store_epilogue(packet, options);
         }
-        if (options.packet == k1_bench::argument_packet::compact && route == k1_bench::route::external) {
+        if (options.poison_compact_optional && options.packet == k1_bench::argument_packet::compact &&
+            route == k1_bench::route::external) {
             // A compact kernel must ignore optional pointers in the unchanged external record.
             auto unused_output = k0_bench::read_epilogue(packet);
             unused_output.scale = address(i, 4);
@@ -2551,6 +2512,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         std::ranges::copy(grouped.records, payload.begin());
     }
     auto packet = grouped.arguments(record_base);
+    packet.mapping = options.workgroup_word;
     auto physical_groups = grouped.groups;
     std::vector<std::vector<bool>> active_tiles;
     if (options.mapping) {
@@ -2598,11 +2560,12 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 if (bytes.size() > allocation_size)
                     throw std::runtime_error("grouped fixture exceeds matrix allocation");
                 const auto base = address(i, matrix);
-                if (options.pad_writer_operands) {
-                    // The original writer may access the immediately preceding vector on an edge.
-                    std::vector<std::byte> padded(k1_bench::writer_operand_prefix_bytes + bytes.size());
-                    std::ranges::copy(bytes, padded.begin() + k1_bench::writer_operand_prefix_bytes);
-                    upload(std::span(padded), base - k1_bench::writer_operand_prefix_bytes);
+                const auto [prefix, suffix] = options.operand_padding;
+                if (prefix || suffix) {
+                    // Keep the writer's edge reads within the same allocation.
+                    std::vector<std::byte> padded(prefix + bytes.size() + suffix);
+                    std::ranges::copy(bytes, padded.begin() + prefix);
+                    upload(std::span(padded), base - prefix);
                 } else {
                     upload(bytes, base);
                 }
@@ -2618,7 +2581,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             const std::vector<float> pristine(data[i].expected.size(), k0_bench::unwritten);
             put_output(pristine, 3);
             if (options.verify_output_bytes) {
-                const auto guard = std::as_bytes(std::span(k1_bench::free64_d_guard));
+                const auto guard = std::as_bytes(std::span(k1_bench::catalog_d_guard));
                 const auto end = address(i, 3) + pristine.size() * storage_bytes(options.output);
                 upload(guard, address(i, 3) - guard.size());
                 upload(guard, end);
@@ -2632,8 +2595,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 throw std::runtime_error("grouped argument workspace changed at word " + std::to_string(i));
         for (std::size_t i = 0; i < workloads.size(); ++i) {
             if (options.verify_output_bytes) {
-                const auto& guard = k1_bench::free64_d_guard;
-                const auto begin = address(i, 3) - k1_bench::free64_d_guard_bytes;
+                const auto& guard = k1_bench::catalog_d_guard;
+                const auto begin = address(i, 3) - k1_bench::catalog_d_guard_bytes;
                 const auto end = address(i, 3) + data[i].expected.size() * storage_bytes(options.output);
                 for (std::size_t word = 0; word < guard.size(); ++word)
                     if (std::bit_cast<std::uint32_t>(read(begin + word * sizeof(guard[0]))) != guard[word]
@@ -2730,18 +2693,10 @@ void check_compact_k1(const char* profile, const char* image, const char* symbol
     grouped_replay_options options{.high_addresses = true, .tile = tile, .target = target,
         .operands = layout, .output = cd, .verify_record_workspace = true,
         .packet = k1_bench::argument_packet::compact};
-    std::array<k0_bench::workload, 129> sparse;
-    sparse.fill({"empty", 0, 16, 32});
-    sparse[31] = {"aligned-long", 16, 16, 512};
-    sparse[63] = {"odd-batched-tail", 17, 19, 513, 2, 1, 1, 0, 0, -0.5f};
-    sparse[127] = {"zero-alpha", 16, 17, 33, 1, 0, 0, 0, 0, 1, 0};
-    sparse[128] = {"shifted-operand", 17, 16, 513, 1, 0, 0, 1, 0, 1};
+    constexpr auto& sparse = k1_bench::sparse_workloads;
     const std::array control{sparse[31], sparse[63]};
     for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
-        for (auto fixture : {std::span<const k0_bench::workload>(k1_bench::workloads),
-                             std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
-                             std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
-                             std::span<const k0_bench::workload>(sparse)})
+        for (auto fixture : k1_bench::compact_device_cases)
             check_grouped(profile, image, symbol, fixture, route, options);
         auto mapped = options;
         mapped.mapping = target == ROCJITSU_CODE_TARGET_GFX942
@@ -2766,15 +2721,37 @@ void check_compact_k1(const char* profile, const char* image, const char* symbol
     throw std::runtime_error("124-byte records unexpectedly passed the 88-byte packed launch check");
 }
 
+void check_compact_device(const char* profile, const char* image, const char* symbol,
+                                const k1_bench::catalog_profile& selection, bool writer = false)
+{
+    const bool gfx942 = selection.architecture == tensilelite::kernel::target::gfx942;
+    const grouped_replay_options options{
+        .high_addresses = true, .tile = selection.tile,
+        .target = gfx942 ? ROCJITSU_CODE_TARGET_GFX942 : ROCJITSU_CODE_TARGET_GFX90A,
+        .operands = selection.operands,
+        .output = selection.half_cd ? matrix_storage::f16 : matrix_storage::f32,
+        .workgroup_word = selection.workgroup_word(gfx942 ? k1_bench::gfx942_mi300x_compute_units : 0),
+        .verify_record_workspace = true,
+        .operand_padding = writer ? selection.writer_slack : k1_bench::operand_slack{},
+        .verify_output_bytes = true, .poison_compact_optional = false,
+        .packet = selection.packet,
+    };
+    for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
+        for (const auto workloads : selection.cases)
+            check_grouped(profile, image, symbol, workloads, route, options);
+}
+
 void check_gfx90a_free64(const char* profile, const char* image, const char* symbol,
-                         k1_bench::free64_profile selection, bool writer)
+                         k1_bench::catalog_profile selection, bool writer)
 {
     const grouped_replay_options options{
         .mode = grouped_case::mixed_epilogues, .high_addresses = true,
-        .tile = k1_bench::free64_tile, .target = ROCJITSU_CODE_TARGET_GFX90A,
+        .tile = k1_bench::catalog_tile, .target = ROCJITSU_CODE_TARGET_GFX90A,
         .operands = selection.operands,
         .output = selection.half_cd ? matrix_storage::f16 : matrix_storage::f32,
-        .verify_record_workspace = true, .pad_writer_operands = writer, .verify_output_bytes = true,
+        .verify_record_workspace = true,
+        .operand_padding = writer ? selection.writer_slack : k1_bench::operand_slack{},
+        .verify_output_bytes = true,
     };
     constexpr std::array controls{k1_bench::skewed_workloads[0], k1_bench::skewed_workloads[1]};
     for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
@@ -3293,6 +3270,21 @@ int main(int argc, char** argv)
                                     parse_operand_layout(argv[9]), precision);
             return 0;
         }
+        if (argc == 6 && mode == "--gfx90a-compact-device") {
+            const auto selection = k1_bench::find_compact_profile(argv[5]);
+            if (!selection)
+                throw std::invalid_argument("expected --gfx90a-compact-device f16|f32");
+            check_compact_device(argv[1], argv[2], argv[3], *selection);
+            return 0;
+        }
+        if (argc == 8 && mode == "--gfx942-compact-device") {
+            const auto selection = k1_bench::find_gfx942_compact_profile(argv[5], argv[6]);
+            const std::string_view arm = argv[7];
+            if (!selection || (arm != "original" && arm != "llvm"))
+                throw std::invalid_argument("expected --gfx942-compact-device 4 f16|f32 original|llvm");
+            check_compact_device(argv[1], argv[2], argv[3], *selection, arm == "original");
+            return 0;
+        }
         if (argc == 8 && mode == "--gfx90a-free64") {
             const auto selection = k1_bench::find_free64_profile(argv[5], argv[6]);
             const std::string_view arm = argv[7];
@@ -3367,16 +3359,17 @@ int main(int argc, char** argv)
         if (argc == 5 && (mode == "--gfx942-narrow-split-row303-rejections" ||
                           mode == "--gfx942-narrow-split-row95-rejections" ||
                           mode == "--gfx942-narrow-split-row32-rejections")) {
-            const auto selected = mode == "--gfx942-narrow-split-row32-rejections" ? gfx942_four_split::bbs_compact
-                : mode == "--gfx942-narrow-split-row95-rejections" ? gfx942_four_split::hhs_compact
-                : gfx942_four_split::hhs_full;
+            namespace split_k = k0_bench::split_k;
+            const auto& selected = mode == "--gfx942-narrow-split-row32-rejections" ? split_k::row32
+                : mode == "--gfx942-narrow-split-row95-rejections" ? split_k::row95 : split_k::row303;
             check_gfx942_four_split(argv[1], argv[2], argv[3], nullptr, selected, true);
             return 0;
         }
         if (argc == 6 && (mode == "--gfx942-narrow-split-row303" || mode == "--gfx942-narrow-split-row95" ||
                           mode == "--gfx942-narrow-split-row32")) {
-            const auto selected = mode == "--gfx942-narrow-split-row32" ? gfx942_four_split::bbs_compact
-                : mode == "--gfx942-narrow-split-row95" ? gfx942_four_split::hhs_compact : gfx942_four_split::hhs_full;
+            namespace split_k = k0_bench::split_k;
+            const auto& selected = mode == "--gfx942-narrow-split-row32" ? split_k::row32
+                : mode == "--gfx942-narrow-split-row95" ? split_k::row95 : split_k::row303;
             check_gfx942_four_split(argv[1], argv[2], argv[3], argv[5], selected);
             return 0;
         }
@@ -3690,7 +3683,7 @@ int main(int argc, char** argv)
                 "--gfx950-k0-long-pointer-array THREADS TILE_ROWS TILE_COLUMNS | --gfx1250-k0-long-pointer-array SHAPE | "
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
-                "--gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
+                "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "

@@ -19,6 +19,13 @@ covers HSS and HHS rows 86 and 90 using packed and external arguments.
 The exact writer and both LLVM LTO modes passed CPU replay. Hardware
 results for these four rows are pending.
 
+The compact grouped device checks cover [gfx90a row 2](../llvm-coverage-20261219/gfx90a-k1-compact.md#verify-on-a-gfx90a-device)
+and [gfx942 row 4](../llvm-coverage-20261219/gfx942-k1-compact.md#verify-row-4-on-a-gfx942-device)
+with external and packed arguments. The [gfx942 four-plane HHS checks](../llvm-coverage-20261219/gfx942-hhs-rows303-95.md#verify-on-gfx942-hardware)
+and [BBS check](../llvm-coverage-20261219/gfx942-bbs-row32.md#verify-on-a-gfx942-device)
+compare split-K workspace and final D with the original writer and converter.
+Both LTO builds passed CPU replay. Device results are pending.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

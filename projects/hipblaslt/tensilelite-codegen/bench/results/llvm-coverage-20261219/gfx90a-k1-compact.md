@@ -64,3 +64,97 @@ original linked image and its symbol. Use `ctest --test-dir "$build"
 selection, the descriptor and rejected launch ABI options. Pass a
 rocJitsu runner built with `--gfx90a-k1-compact` to enable linked replay
 from that test. [Catalog, writer, and generated artifact hashes](gfx90a-k1-compact.tsv)
+
+## Verify on a gfx90a device
+
+The HIP runner compares the two K/K DepthU32 row-2 kernels with their
+pinned originals. Each arm runs standard, aligned, skewed and sparse
+129-record groups through both packed and external launches. Each image
+must match 51,564 D values and 44,516 padding slots bit for bit, preserve
+the 16-byte D guards, and leave the record buffer intact. The original
+and LLVM use the same pitches and allocation policy. HHS stores C and D
+in FP16 and HSS stores them in FP32.
+
+The HIP launch submits 104 bytes. It packs each device record using the
+88-byte packed layout or the 196-byte external layout. The optional
+external fields are zero in this device check. The separate CPU replay
+controls still use unmapped optional pointers, deliberately shift A,
+and try the 124-byte stride to test the compact ABI boundary.
+
+Set `COMPACT_ORIGINALS` to the directory containing the HSS and HHS
+writer captures. The path for each image is
+`$COMPACT_ORIGINALS/<catalog-stem>/original.hsaco`. Run the block from the
+repository root with the pinned ROCm 7.2.4 SDK and Clang 20.
+
+```bash
+set -euo pipefail
+: "${COMPACT_ORIGINALS:?Set COMPACT_ORIGINALS to the row-2 writer captures}"
+repo=$(git rev-parse --show-toplevel)
+component="$repo/projects/hipblaslt/tensilelite-codegen"
+sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
+runtime=${ROCM_PATH:-/opt/rocm}
+llvm="$sdk/lib/llvm/bin"
+llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
+host_cxx=${CXX:-/usr/bin/clang++-20}
+out=$(mktemp -d /tmp/gfx90a-k1-compact.XXXXXX)
+export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
+pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
+catalogs=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aldebaran/110CU/GridBased
+manifest="$component/bench/results/llvm-coverage-20261219/gfx90a-k1-compact.tsv"
+"$host_cxx" --version | tee "$out/host-cxx.txt"
+"$llvm/amdclang++" --version | tee "$out/device-clang.txt"
+grep -F 'f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$out/device-clang.txt"
+git -C "$repo" rev-parse HEAD > "$out/revision.txt"
+
+link=()
+for name in amdhip64 hipblaslt; do
+  libdir="$runtime/lib"
+  [[ -f "$libdir/lib$name.so" ]] || libdir="$runtime/lib64"
+  test -f "$libdir/lib$name.so"
+  link+=("-L$libdir" "-Wl,-rpath,$libdir")
+done
+"$host_cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$runtime/include" "$component/bench/k1-bench.cpp" "${link[@]}" \
+  -lhipblaslt -lamdhip64 -o "$out/k1-bench"
+
+for lto in off on; do
+  cmake -S "$component" -B "$out/build-$lto" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CXX_COMPILER="$host_cxx" -DTL_LLVM_CONFIG="$llvm_config" \
+    -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
+    -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
+    -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_ENABLE_LLVM_LTO="${lto^^}"
+  cmake --build "$out/build-$lto" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-2}"
+done
+
+while IFS=$'\t' read -r lto precision cd catalog_sha writer_sha asm_sha obj_sha image_sha rest; do
+  stem="aldebaran_Cijk_Alik_Bljk_${precision}_BH_GG"
+  folder="$out/$lto/$precision"
+  mkdir -p "$folder"
+  catalog="$folder/catalog.yaml"
+  original="$COMPACT_ORIGINALS/$stem/original.hsaco"
+  git -C "$repo" show "$pin:$catalogs/$stem.yaml" > "$catalog"
+  printf '%s  %s\n' "$catalog_sha" "$catalog" "$writer_sha" "$original" | sha256sum --check
+  for run in first repeat; do
+    base="$folder/$run"
+    "$out/build-$lto/generator-llvm-ordinary" --emit-k1-yaml "$catalog" \
+      --output "$base.s" --launch-abi standalone-v3-104 --solution-index 2
+    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx90a -filetype=obj "$base.s" -o "$base.o"
+    "$llvm/ld.lld" -shared --no-undefined "$base.o" -o "$base.hsaco"
+  done
+  for ext in s o hsaco; do cmp "$folder/first.$ext" "$folder/repeat.$ext"; done
+  candidate="$folder/first.hsaco"
+  printf '%s  %s\n' "$asm_sha" "$folder/first.s" "$obj_sha" "$folder/first.o" \
+    "$image_sha" "$candidate" | sha256sum --check
+  original_symbol=$("$llvm/llvm-readobj" --notes "$original" | awk '/^    \.name:/ && !n++ {print $2}')
+  llvm_symbol=$("$llvm/llvm-readobj" --notes "$candidate" | awk '/^    \.name:/ && !n++ {print $2}')
+  test -n "$original_symbol" && test -n "$llvm_symbol"
+  "$out/k1-bench" --gfx90a-compact verify "$cd" "$original" "$original_symbol" \
+    "$candidate" "$llvm_symbol" | tee "$folder/verify.tsv"
+  test "$(grep -c '^compact_verified' "$folder/verify.tsv")" -eq 16
+done < <(tail -n +2 "$manifest")
+```
+
+Clang 20 and ROCm 7.2.4 compile and link the HIP runner. Both pinned
+originals and both LLVM LTO builds per precision pass the exact eight
+device fixtures in bounds-checked CPU replay. The replay command is
+`--gfx90a-compact-device f16|f32`. Hardware verification is pending.

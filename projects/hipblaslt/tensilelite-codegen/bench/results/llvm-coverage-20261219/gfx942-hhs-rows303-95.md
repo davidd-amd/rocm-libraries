@@ -108,3 +108,123 @@ done
 ctest --test-dir "$build" -R '^(llvm-k0-gfx90a-kernel|gsu-workspace-test)$' \
   --no-tests=error --output-on-failure
 ```
+
+## Verify on gfx942 hardware
+
+The same HIP runner used for row 119 now compares four-plane rows 95,
+303 and [BF16 row 32](gfx942-bbs-row32.md). The row selects its physical
+storage, workgroup order and launch format. Each original/LLVM pair
+receives the same packet for the GEMM and the same pinned converter.
+The runner checks that GEMM writes the four FP32 partial planes and
+leaves D alone. Conversion must then produce the reference FP16 or
+BF16 D bits and preserve all the partials. Both launches preserve the
+16-byte outer guards and D padding.
+
+Each image runs six alpha/beta-only cases, including converter widths
+1, 2 and 4, odd batched tiles, short K with empty splits, stagger and WGM
+remainder. Row 303 runs six additional conversions with row scale,
+ReLU and FP16 or FP32 bias to exercise each width. The CPU replay also
+checks the partial-grid workgroup order and deliberately shifted pointers.
+
+Use the ROCm 7.2.4 SDK and Clang 20. Run the block from your checkout
+with `FOUR_SPLIT_ROW` set to 95, 303 or 32. Set
+`FOUR_SPLIT_ORIGINAL` and `FOUR_SPLIT_CONVERTER` to that row's linked
+writer artifacts. Each invocation compares the original against both
+LLVM device LTO builds.
+
+```bash
+set -euo pipefail
+row=${FOUR_SPLIT_ROW:?Set the catalog row to 95, 303 or 32}
+original=${FOUR_SPLIT_ORIGINAL:?Set the row's linked original GEMM}
+converter=${FOUR_SPLIT_CONVERTER:?Set the row's linked original converter}
+case "$row" in
+  95)
+    catalog_name=Alik_Bljk_HHS_BH_UserArgs
+    original_sha=5a3d91b08f0eb5778c8bf8509da4543708f172dc61704308393a7a1798dee1d9
+    converter_sha=52a76dde1d0caa7198cf99a81cfdb088f9e9c370342d321818e30e8d2e87618e
+    catalog_sha=bda7bba76b55415ccd84aa59d13b5bdd6b0d83c75ed2b43850d69e87f106fe9a
+    abi=136
+    records=12
+    ;;
+  303)
+    catalog_name=Alik_Bljk_HHS_BH_Bias_HAS_SAV_UserArgs
+    original_sha=329a660967b60807e1ac90141eb4b78ba5135def58418b4260eb75f098f4699f
+    converter_sha=a632442504450c40086527ab765835bc895a7b67477082561ad0635abde66adb
+    catalog_sha=292c6449ee71d123100da75c4bf6523a47f1d1fa39c1c758e3e43036a296ac96
+    abi=176
+    records=24
+    ;;
+  32)
+    catalog_name=Ailk_Bljk_BBS_BH_UserArgs
+    original_sha=e931a0eb9cfde5f8aaeb85c2fde0d4c44d2ea2735179763f737b4130ad22225e
+    converter_sha=a3363069de206a717f1229b6e46ba7c926fcff3a9c6804ec4199d17c5745f5f0
+    catalog_sha=0812da4d9ac3372afcebbdc0359c7891f4d43d4f6466f98798593b42bf6b325d
+    abi=136
+    records=12
+    ;;
+  *) exit 2 ;;
+esac
+repo=$(git rev-parse --show-toplevel)
+component="$repo/projects/hipblaslt/tensilelite-codegen"
+sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
+runtime=${ROCM_PATH:-/opt/rocm}
+llvm="$sdk/lib/llvm/bin"
+llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
+host_cxx=${CXX:-/usr/bin/clang++-20}
+out=$(mktemp -d "/tmp/gfx942-four-split-$row.XXXXXX")
+export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
+pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
+logic=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aquavanjaram/gfx942/Equality
+catalog="$out/catalog.yaml"
+git -C "$repo" show "$pin:$logic/aquavanjaram_Cijk_$catalog_name.yaml" > "$catalog"
+printf '%s  %s\n' "$catalog_sha" "$catalog" "$original_sha" "$original" \
+  "$converter_sha" "$converter" | sha256sum --check
+"$host_cxx" --version | tee "$out/host-cxx.txt"
+"$llvm/amdclang++" --version | tee "$out/device-clang.txt"
+grep -F 'f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$out/device-clang.txt"
+git -C "$repo" rev-parse HEAD > "$out/revision.txt"
+
+link=()
+for name in amdhip64 hipblaslt; do
+  libdir="$runtime/lib"
+  [[ -f "$libdir/lib$name.so" ]] || libdir="$runtime/lib64"
+  test -f "$libdir/lib$name.so"
+  link+=("-L$libdir" "-Wl,-rpath,$libdir")
+done
+"$host_cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$runtime/include" "$component/bench/k0-bench.cpp" "${link[@]}" \
+  -lhipblaslt -lamdhip64 -o "$out/k0-bench"
+
+original_symbol=$("$llvm/llvm-readobj" --notes "$original" | awk '/^    \.name:/ && !n++ {print $2}')
+test -n "$original_symbol"
+for lto in OFF ON; do
+  build="$out/build-$lto"
+  folder="$out/$lto"
+  mkdir -p "$folder"
+  cmake -S "$component" -B "$build" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CXX_COMPILER="$host_cxx" -DTL_LLVM_CONFIG="$llvm_config" \
+    -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
+    -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
+    -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_ENABLE_LLVM_LTO="$lto"
+  cmake --build "$build" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-2}"
+  for run in first repeat; do
+    base="$folder/$run"
+    "$build/generator-llvm-ordinary" --emit-k0-yaml "$catalog" --output "$base.s" \
+      --solution-index "$row" --narrow-split-workspace 4 --launch-abi "standalone-v3-$abi"
+    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx942 -filetype=obj "$base.s" -o "$base.o"
+    "$llvm/ld.lld" -shared --no-undefined "$base.o" -o "$base.hsaco"
+  done
+  for ext in s o hsaco; do cmp "$folder/first.$ext" "$folder/repeat.$ext"; done
+  candidate="$folder/first.hsaco"
+  llvm_symbol=$("$llvm/llvm-readobj" --notes "$candidate" | awk '/^    \.name:/ && !n++ {print $2}')
+  test -n "$llvm_symbol"
+  "$out/k0-bench" --gfx942-four-split verify "$row" "$original" "$original_symbol" \
+    "$candidate" "$llvm_symbol" "$converter" | tee "$folder/verify.tsv"
+  test "$(grep -c '^four_split_verified' "$folder/verify.tsv")" -eq "$records"
+done
+```
+
+The host runner compiles and links with Clang 20 and ROCm 7.2.4. The
+exact fixtures passed bounds-checked CPU replay with the three originals
+and both LLVM LTO builds, including the 16-byte D guards and narrow
+output bits. Physical GPU verification is pending.
