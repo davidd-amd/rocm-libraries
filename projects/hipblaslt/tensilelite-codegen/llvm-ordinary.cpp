@@ -1267,14 +1267,16 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         constexpr auto reduction = kernel::contiguous_axis::reduction;
         const bool b_contiguous_k = config.operands == kernel::operand_layout{reduction, reduction};
         const bool overlap = tensor_dma == grouped_tensor_dma::ab_depth_overlap;
-        const bool depth_loop = overlap || tensor_dma == grouped_tensor_dma::ab_depth_loop;
+        const bool clip_k = tensor_dma == grouped_tensor_dma::ab_depth_loop_clipped_k;
+        const bool single_bank_depth_loop = tensor_dma == grouped_tensor_dma::ab_depth_loop || clip_k;
+        const bool depth_loop = overlap || single_bank_depth_loop;
         const bool host_alpha = config.epilogue == kernel::epilogue_fields::scale_bias_activation;
         const bool fp32_output = config.cd == kernel::cd_format::f32;
         const bool kn_hss = fp32_output && config.operands == kernel::operand_layout{} && host_alpha;
         const bool kk_hss = fp32_output && depth_loop && b_contiguous_k
             && config.epilogue == kernel::epilogue_fields::device_alpha;
         const bool fp16_output = config.cd == kernel::cd_format::f16;
-        const bool host_alpha_depth_loop = tensor_dma == grouped_tensor_dma::ab_depth_loop && host_alpha;
+        const bool host_alpha_depth_loop = single_bank_depth_loop && host_alpha;
         const bool k_contiguous_hhs = fp16_output && host_alpha_depth_loop
             && (config.operands == kernel::operand_layout{} || b_contiguous_k);
         const bool m_contiguous_a = (fp32_output || fp16_output) && host_alpha_depth_loop
@@ -1283,11 +1285,13 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);
+        const bool clipped_request = gridbased_row1 && fp16_output && host_alpha
+            && config.operands == kernel::operand_layout{};
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split
             || config.max_workgroup_size != 128 || (!gridbased_row1 && !full_depth_row0)
-            || config.ab != kernel::ab_format::f16
+            || config.ab != kernel::ab_format::f16 || (clip_k && !clipped_request)
             || wave32_staging.wide_a || wave32_staging.b.active())
             throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped request");
 
@@ -1301,6 +1305,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         wave32_staging.a_rows = config.macro_tile[0];
         wave32_staging.tensor_b_depth = config.depth_u;
         wave32_staging.tensor_b_panel_k = panel_k;
+        wave32_staging.tensor_clip_k = clip_k;
         if (depth_loop)
             wave32_staging.tensor_schedule = overlap ? tensor_depth_schedule::two_banks : tensor_depth_schedule::one_bank;
         if (pair)

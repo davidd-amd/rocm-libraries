@@ -799,6 +799,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 int run(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row399-paired-read128")
         return run_register128(argc, argv, k1_bench::gfx942_row399_paired, gfx942_row399_paired_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row399-hss-paired-read128")
+        return run_register128(argc, argv, k1_bench::gfx942_row399_hss_paired, gfx942_row399_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row245-paired-read128")
         return run_register128(argc, argv, k1_bench::gfx942_row245_paired, gfx942_row245_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-offsets")
@@ -853,6 +855,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0, gridbased_comparison);
     if (argc >= 2 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-vector-output")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_vector_output, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-k-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_k, gridbased_comparison);
     if (argc > 1) {
         const std::string_view command = argv[1];
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"

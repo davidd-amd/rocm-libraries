@@ -520,7 +520,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
          selection.solution_index == app::k1_gfx942_row281_unroll_request.request.solution_index ||
          selection.solution_index == app::k1_gfx942_row245_paired_request.request.solution_index ||
          selection.solution_index == app::k1_gfx942_row245_bounded_request.request.solution_index ||
-         selection.solution_index == app::k1_gfx942_row399_paired_request.request.solution_index);
+         selection.solution_index == app::k1_gfx942_row399_paired_request.request.solution_index ||
+         selection.solution_index == app::k1_gfx942_row399_hss_paired_request.request.solution_index);
     const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_paired) && lds_store_64(expected->operand_copy);
 #else
     const bool gfx942_k1_register128 = false;
@@ -741,9 +742,15 @@ result<generated> generate(const request& selection) {
                 tensor_dma = grouped_tensor_dma::TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE;
 #endif
 #ifdef TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA
-            if (selection.solution_index == app::k1_gfx1250_gridbased_kn_hhs_solution
-                || selection.solution_index == app::k1_gfx1250_gridbased_kk_hhs_solution)
+            if (selection.solution_index == app::k1_gfx1250_gridbased_kn_hhs_solution) {
+#ifdef TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K
+                tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_k;
+#else
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;
+#endif
+            } else if (selection.solution_index == app::k1_gfx1250_gridbased_kk_hhs_solution) {
+                tensor_dma = grouped_tensor_dma::ab_depth_loop;
+            }
 #endif
 #ifdef TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_mk_hss_solution

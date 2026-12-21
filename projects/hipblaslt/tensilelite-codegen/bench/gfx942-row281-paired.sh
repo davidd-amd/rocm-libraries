@@ -5,8 +5,8 @@ set -euo pipefail
 
 mode=${1:-verify}
 cohort=${2:-paired}
-if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets && $cohort != row245 && $cohort != row399) ]]; then
-  printf 'Usage: %s [verify|time] [paired|offsets|row245|row399]\n' "$0" >&2
+if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets && $cohort != row245 && $cohort != row399 && $cohort != row399-hss) ]]; then
+  printf 'Usage: %s [verify|time] [paired|offsets|row245|row399|row399-hss]\n' "$0" >&2
   exit 2
 fi
 arms=(default paired-read128)
@@ -17,6 +17,9 @@ row=281
 uid=0uR2vqwI49FG
 tile=16x128
 depth=64
+precision=hhs
+manifest_suffix=
+catalog_sha=d9a3406a6d48b7424b5cb53d5ee8ef75e9e9d613a48b743651720acd3e1a086c
 native_sha=72a9408836a930b20194bd94e4a68cb3ae75a0e9c4ec9a2a0ba5da2fe8019861
 if [[ $cohort == offsets ]]; then
   arms+=(offset32 offset32-unroll)
@@ -33,7 +36,7 @@ if [[ $cohort == row245 ]]; then
   arms=(paired-read128 offset32)
   timed_arms=("${arms[@]}")
   native_request=${ORIGINAL_ROW245:?Set ORIGINAL_ROW245 to the pinned native gfx942 HHS row-245 code object}
-elif [[ $cohort == row399 ]]; then
+elif [[ $cohort == row399 || $cohort == row399-hss ]]; then
   row=399
   uid=0uR2vqw9Ts68
   tile=64x48
@@ -43,7 +46,17 @@ elif [[ $cohort == row399 ]]; then
   arms=(paired-read128)
   timed_arms=("${arms[@]}")
   rounds=20
-  native_request=${ORIGINAL_ROW399:?Set ORIGINAL_ROW399 to the pinned native gfx942 HHS row-399 code object}
+  if [[ $cohort == row399-hss ]]; then
+    precision=hss
+    manifest_suffix=-hss
+    catalog_sha=f433726a97f9247963b2eb169c9eff2f59b2f70deff9f4623e41f9c50e17aff9
+    uid=0uR2vqy1W9La
+    native_sha=99a3317b3fb96eeeceecb0810275e15e3bea6aee39b8f77bf3e358b5a3068a9e
+    verify_mode=--gfx942-row399-hss-paired-read128
+    native_request=${ORIGINAL_ROW399_HSS:?Set ORIGINAL_ROW399_HSS to the pinned native gfx942 HSS row-399 code object}
+  else
+    native_request=${ORIGINAL_ROW399:?Set ORIGINAL_ROW399 to the pinned native gfx942 HHS row-399 code object}
+  fi
 else
   native_request=${ORIGINAL_ROW281:?Set ORIGINAL_ROW281 to the pinned native gfx942 HHS row-281 code object}
 fi
@@ -57,9 +70,9 @@ cxx=${CXX:-/usr/bin/clang++-20}
 stage=$(mktemp -d "${RUN_ROOT:-${TMPDIR:-/tmp}}/gfx942-row${row}-paired.XXXXXX")
 trap 'rm -f -- "$stage/OFF/pending-time.tsv" "$stage/ON/pending-time.tsv"' EXIT
 native=$(realpath "$native_request")
-manifest="$component/bench/gfx942-row${row}-paired.tsv"
+manifest="$component/bench/gfx942-row${row}-paired${manifest_suffix}.tsv"
 pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
-catalog_path=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml
+catalog_path=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_${precision^^}_BH_Bias_GG_HAS_SAV_UserArgs.yaml
 catalog="$stage/catalog.yaml"
 if [[ -n ${PINNED_CATALOG:-} ]]; then
   cp "$PINNED_CATALOG" "$catalog"
@@ -67,7 +80,7 @@ else
   git -C "$component" show "$pin:$catalog_path" >"$catalog"
 fi
 printf 'output\t%s\n' "$stage"
-printf '%s  %s\n' d9a3406a6d48b7424b5cb53d5ee8ef75e9e9d613a48b743651720acd3e1a086c "$catalog" \
+printf '%s  %s\n' "$catalog_sha" "$catalog" \
   "$native_sha" "$native" >"$stage/inputs.sha256"
 sha256sum --check "$stage/inputs.sha256"
 printf '%s\t%s\t%s\t%s\n' "$pin" "$catalog_path" "$row" "$uid" >"$stage/source.tsv"
@@ -108,7 +121,7 @@ for lto in OFF ON; do
     generator="$folder/build/generator-llvm-ordinary"
   fi
   sha256sum "$generator" >"$folder/generator.sha256"
-  config_base="k1-$tile-mfma16-hhs-k-k-depth$depth"
+  config_base="k1-$tile-mfma16-$precision-k-k-depth$depth"
   yaml_command=("$generator" --emit-k1-yaml "$catalog" --target gfx942 --output "$folder/default.s"
                 --launch-abi standalone-v3 --solution-index "$row")
   if [[ $row == 281 ]]; then

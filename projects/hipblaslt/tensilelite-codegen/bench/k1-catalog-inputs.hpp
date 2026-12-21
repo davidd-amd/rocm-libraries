@@ -263,6 +263,19 @@ constexpr auto gfx1250_gridbased_host_alpha(
     experiment.profile_label = half_cd ? "gfx1250-hhs-profile" : "gfx1250-m-contiguous-a-hss-profile";
     return experiment;
 }
+inline constexpr std::array gfx1250_gridbased_clipped_k_workloads{
+    k0_bench::workload{"aligned-tail-k257", 64, 64, 257, 2, 4, 0, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_clipped_k_cases{
+    gfx1250_gridbased_cases[0],
+    register128_case{"aligned-tail-k257", gfx1250_gridbased_clipped_k_workloads, true},
+    gfx1250_gridbased_cases[2], gfx1250_gridbased_host_alpha_mixed_case,
+};
+inline constexpr auto gfx1250_gridbased_clipped_k = [] {
+    auto experiment = gfx1250_gridbased_host_alpha({}, true, false);
+    experiment.cases = gfx1250_gridbased_clipped_k_cases;
+    return experiment;
+}();
 inline constexpr std::array gfx1250_gridbased_row0_aligned{
     k0_bench::workload{"row0-aligned-depth", 256, 128, 256, 1, 0, 0, 0, 0, 0.5f, 0.25f},
     k0_bench::workload{"row0-two-tiles", 512, 128, 128, 1, 8, 8, 0, 0, 0.25f, 0.5f},
@@ -499,6 +512,13 @@ inline constexpr auto gfx942_row399_paired = [] {
     auto experiment = gfx942_row245_paired;
     experiment.source_row = 399;
     experiment.profile_label = "row399-paired-profile";
+    return experiment;
+}();
+
+inline constexpr auto gfx942_row399_hss_paired = [] {
+    auto experiment = gfx942_row399_paired;
+    experiment.kernel.half_cd = false;
+    experiment.profile_label = "row399-hss-paired-profile";
     return experiment;
 }();
 

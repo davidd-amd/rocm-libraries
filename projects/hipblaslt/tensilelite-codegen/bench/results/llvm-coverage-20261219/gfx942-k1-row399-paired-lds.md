@@ -38,3 +38,5 @@ bash bench/gfx942-row281-paired.sh time row399
 ```
 
 The new cohort uses the same inputs and runner as row 245. It alternates native and paired order, verifies both packed and external routes before timing, and releases samples after both LTOs pass their post-timing checks. The held scalar images are CPU measurement controls.
+
+The companion FP32-output experiment uses the [HSS row 399 recipe](gfx942-k1-row399-hss-paired-lds.md).

@@ -33,11 +33,19 @@ if [[ ${1-} == --hhs ]]; then
     benchmark+=-hhs
     shift
 fi
+clipped_k=0
+if [[ ${1-} == --clipped-k ]]; then
+    [[ $layout == kn && $precision == hhs ]] || fail "The clipped K comparison requires the pinned K/N HHS row"
+    clipped_k=1
+    benchmark+=-clipped-k
+    shift
+fi
 check_mixed_epilogue=$m_contiguous_a
 if [[ $precision == hhs ]]; then check_mixed_epilogue=1; fi
 throughput=0
 if [[ ${1-} == --throughput ]]; then
     (( ! row0 )) || fail "The 256x128 comparison uses the row-0 grouped fixtures"
+    (( ! clipped_k )) || fail "The clipped K comparison uses its grouped fixtures"
     benchmark+=-throughput
     throughput=1
     shift
@@ -59,6 +67,8 @@ declare -Ar hhs_images=(
     [kn-hhs-scalar/on]=ded419d2e780e2ccd29572dfdd077cdb3e8144444259f9c8d64de1cd7442ef00
     [kn-hhs-tensor-ab-depth-loop/off]=ef9495f376d19df2343d2e6770d3ec6562b5da28652a8c9be89a3d4227990067
     [kn-hhs-tensor-ab-depth-loop/on]=5312c4387d20e68164e253d16f802a0d6c6881fd108508bf5bbce0cc25efbcae
+    [kn-hhs-tensor-ab-depth-loop-clipped-k/off]=9b40d256435af2073a95ebe3fcc9a40d56e8cf903436196df3d2f9db31258769
+    [kn-hhs-tensor-ab-depth-loop-clipped-k/on]=07568d18447b6db331401a63fd5c5d1aabd7682e878477a62ccdf88990eeac04
     [kk-hhs-scalar/off]=466aa98b96470ea3e7c95d963fb85dcc368d8ad615d11537e26f6671f2eea1cf
     [kk-hhs-scalar/on]=491efd45d46a1cfe472c2446f110acb21fd609b9e2119a922aeda6032c1e8d07
     [kk-hhs-tensor-ab-depth-loop/off]=99c56f64eeab5d2e69b1034c0976c28cb7204e7ef55ee3fca383de87eb86fdb7
@@ -124,6 +134,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             mk/hhs/mk-hhs-scalar|mk/hhs/mk-hhs-tensor-ab-depth-loop|\
             mn/hhs/mn-hhs-scalar|mn/hhs/mn-hhs-tensor-ab-depth-loop|\
             mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
+            kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-k)
+                (( clipped_k )) || fail "Select --clipped-k for the clipped K profile" ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
             *) fail "Unknown staging profile: $arm for $layout" ;;
@@ -144,6 +156,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         profile_prefix=$layout
         if [[ $precision == hhs ]]; then profile_prefix+=-hhs; fi
         arms=("$profile_prefix-scalar" "$profile_prefix-tensor-ab-depth-loop")
+        if (( clipped_k )); then arms+=(kn-hhs-tensor-ab-depth-loop-clipped-k); fi
         optional_arms=()
         if (( m_contiguous_a )); then
             tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
@@ -193,6 +206,12 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             fi
             [[ $(cache_value "$cache" "$tensor_option" "$default_tensor") == "$tensor" ]] ||
                 fail "$key has the wrong $tensor_option"
+            if [[ $layout == kn && $precision == hhs ]]; then
+                clip=OFF
+                if [[ $arm == kn-hhs-tensor-ab-depth-loop-clipped-k ]]; then clip=ON; fi
+                [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K OFF) == "$clip" ]] ||
+                    fail "$key has the wrong TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K"
+            fi
             if (( row0 )); then
                 vector=OFF
                 if [[ $arm == kn-row0-tensor-vector-output ]]; then vector=ON; fi
@@ -217,7 +236,7 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output] [--hhs] [--clipped-k|--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
@@ -330,7 +349,7 @@ for key in "${runs[@]}"; do
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
             kn-row0-tensor-ab-depth-loop|kn-row0-tensor-vector-output) fixed_lds=98304 ;;
-            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|kn-hhs-tensor-ab-depth-loop-clipped-k) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
@@ -357,7 +376,7 @@ done
 
 verify_rows() {
     awk -F '\t' -v phase="$2" -v throughput="$throughput" -v layout="$layout" -v precision="$precision" \
-        -v mixed_epilogue="$check_mixed_epilogue" -v row0_vector_output="$row0_vector_output" '
+        -v mixed_epilogue="$check_mixed_epilogue" -v row0_vector_output="$row0_vector_output" -v clipped_k="$clipped_k" '
         $1 == phase {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
@@ -379,7 +398,10 @@ verify_rows() {
             } else if ($2 == "device-alpha-k256") {
                 if (layout != "kk" || precision != "hss" || $5 != 2 || $6 != 2 || $7 != 2048)
                     bad=1
-            } else if ($2 !~ /^(exact-k256|aligned-k1024|strided-edge-k513)$/)
+            } else if ($2 == "aligned-tail-k257") {
+                if (!clipped_k || $5 != 1 || $6 != 8 || $7 != 8192)
+                    bad=1
+            } else if ($2 !~ /^(exact-k256|aligned-k1024|strided-edge-k513)$/ || (clipped_k && $2 == "aligned-k1024"))
                 bad=1
             ++n
         }
@@ -392,9 +414,11 @@ verify_rows() {
 }
 
 verify_throughput_samples() {
-    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" -v row0_vector_output="$row0_vector_output" '
+    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" -v row0_vector_output="$row0_vector_output" -v clipped_k="$clipped_k" '
         $1 == "sample" {
-            if (row0_vector_output)
+            if (clipped_k)
+                valid_fixture = $2 ~ /^(aligned-tail-k257|strided-edge-k513)$/
+            else if (row0_vector_output)
                 valid_fixture = $2 ~ /^(row0-aligned-cd|row0-aligned|row0-edge)$/
             else
                 valid_fixture = row0 ? $2 ~ /^(row0-aligned|row0-edge)$/ : $2 == "throughput-k1024-192-wg"
@@ -405,7 +429,7 @@ verify_throughput_samples() {
                 bad=1
             ++n
         }
-        END { if (bad || rounds < 2 || rounds % 2 || n != (row0_vector_output ? 12 : row0 ? 8 : 4) * rounds) exit 1 }
+        END { if (bad || rounds < 2 || rounds % 2 || n != (row0_vector_output ? 12 : (row0 || clipped_k) ? 8 : 4) * rounds) exit 1 }
     ' "$1"
 }
 
@@ -437,7 +461,7 @@ compare() {
     if [[ $phase == time ]]; then
         grep -Fqx postverification_complete "$summary.partial" && verify_rows "$summary.partial" postverified ||
             fail "$key has an incomplete postverification receipt"
-        if (( throughput || row0 )); then
+        if (( throughput || row0 || clipped_k )); then
             verify_throughput_samples "$summary.partial" "$((10#$2))" ||
                 fail "$key has an incomplete or unbalanced throughput timing receipt"
         else

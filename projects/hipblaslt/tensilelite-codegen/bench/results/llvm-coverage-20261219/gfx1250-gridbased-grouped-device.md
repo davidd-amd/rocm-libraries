@@ -257,6 +257,37 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-
 
 All six builds must pass before any timing. The same paired runner verifies exact FP32 D, grouped records, D guards and padding on packed and external arguments. It verifies full aligned C/D with active beta, full odd C/D pitches, edges, mixed FP16/FP32 bias and activation, and beta zero with null C. It times the full aligned, odd-pitch and edge cases, then verifies every case again before publishing the group's samples.
 
+## Compare K-tail Tensor DMA on the K/N HHS row
+
+Use the existing pinned K/N HHS row 1 writer image. The three LLVM variants use the same scalar staging and backend optimization settings. Build each with device LTO off and on.
+
+| Manifest profile | `TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA` | `TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K` |
+| --- | --- | --- |
+| `kn-hhs-scalar` | `OFF` | `OFF` |
+| `kn-hhs-tensor-ab-depth-loop` | `ON` | `OFF` |
+| `kn-hhs-tensor-ab-depth-loop-clipped-k` | `ON` | `ON` |
+
+The clipped descriptor bounds the source using the remaining K elements from each panel origin. The fixed 256×32 A and 32×256 B LDS shapes, FP16 layout and consumer mapping stay the same. Tensor DMA zero-fills the remaining K slots. The guard still requires complete M/N tiles, aligned pitches and addresses, and a nonempty K panel. [AMD CDNA5 ISA, §§10.11.2 and 10.11.4](https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/instruction-set-architectures/amd-instinct-cdna5-instruction-set-architecture.pdf#page=150)
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/kn-hhs/original.hsaco
+comparison="$component/bench/run-gfx1250-gridbased-grouped.sh"
+printf '%s\t%s\t%s\n' \
+  kn-hhs-scalar off /absolute/build/scalar-off \
+  kn-hhs-scalar on /absolute/build/scalar-on \
+  kn-hhs-tensor-ab-depth-loop off /absolute/build/stock-off \
+  kn-hhs-tensor-ab-depth-loop on /absolute/build/stock-on \
+  kn-hhs-tensor-ab-depth-loop-clipped-k off /absolute/build/clipped-off \
+  kn-hhs-tensor-ab-depth-loop-clipped-k on /absolute/build/clipped-on > clipped-k-builds.tsv
+RUN_TIMING=0 bash "$comparison" --hhs --clipped-k --staging-matrix clipped-k-builds.tsv
+RUN_TIMING=1 bash "$comparison" --hhs --clipped-k --staging-matrix clipped-k-builds.tsv
+```
+
+Each run verifies exact FP16 D bytes, guards, and packed and external records for all six builds before timing. The timed cases are M64×N64×K257 with two batches and the existing strided spatial edge. The K257 fixture pins an A pitch of 264 FP16 elements, B pitch of 64, and the original batch pitches. Batch zero uses clipped DMA. Batch one's B origin is misaligned and uses the scalar fallback. Every pair is checked again before the wrapper publishes any of the campaign's timing files.
+
+The CPU replay verifies all 8,192 D elements and 944 untouched padding slots on the K257 fixture. The clipped path issues 16 transfers and eight waits and has 65,792 exact FP16 global element requests. The 65,280 remaining LDS slots are zero-filled. Stock LLVM uses the scalar fallback for the same input. The mixed seven-record check also covers K31, K289, odd or shifted source addresses, spatial edges, active epilogue fields and null inputs. Physical GPU timing remains pending.
+
 ## Compare the M/K and M/N HHS rows
 
 Use the same four builds for both layouts. Set `TL_LLVM_GFX1250_K1_STAGING=scalar`, `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_BACKEND_OPT_LEVEL=2` in each build. Set `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=OFF` for the scalar pair and `ON` for the Tensor DMA pair. Build each pair with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.

@@ -424,6 +424,8 @@ struct tensor_panel_copy {
     llvm::Value* lds;
     unsigned width;
     unsigned height;
+    llvm::Value* clipped_width = nullptr;
+    llvm::Value* clipped_height = nullptr;
 };
 
 enum class tensor_publication { synchronous, begin, finish };
@@ -463,6 +465,11 @@ void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm:
         control = ir.CreateInsertElement(control, high, ir.getInt32(3));
         const auto [width, height] = std::pair{panel.width, panel.height};
         llvm::Value* geometry = constant_words({1u << 16, width << 16, height << 16, width << 16, height, 0, 0, 0});
+        // The clipped extents are capped at DepthU256, so their upper 16 bits stay zero.
+        if (panel.clipped_width)
+            geometry = ir.CreateInsertElement(geometry, ir.CreateShl(panel.clipped_width, 16), ir.getInt32(1));
+        if (panel.clipped_height)
+            geometry = ir.CreateInsertElement(geometry, ir.CreateShl(panel.clipped_height, 16), ir.getInt32(2));
         geometry = ir.CreateInsertElement(geometry, low(panel.stride), ir.getInt32(5));
         ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_tensor_load_to_lds_d2, {}, {control, geometry, ir.getInt32(0)});
     }
@@ -859,7 +866,10 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     auto* full_depth = ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(depth)), ir.getInt32(0));
     auto* full_tile = ir.CreateAnd(full(tile_row, staging.a_rows, size.m),
                                    full(tile_column, staging.b.panel.columns, size.n));
-    auto* complete = ir.CreateAnd(full_tile, ir.CreateAnd(full_depth, full(panel_k, depth, size.k)));
+    const bool clipped_k = staging.tensor_clip_k;
+    auto* complete_k = clipped_k ? ir.CreateICmpULT(panel_k, ir.CreateZExt(size.k, word))
+                                 : ir.CreateAnd(full_depth, full(panel_k, depth, size.k));
+    auto* complete = ir.CreateAnd(full_tile, complete_k);
     ir.CreateCondBr(ir.CreateAnd(complete, ir.CreateAnd(eligible(a_panel, a_min_stride), eligible(b_panel, b_min_stride))),
                     dma, scalar);
 
@@ -867,8 +877,14 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     ir.CreateCondBr(ir.CreateICmpEQ(local_k, ir.getInt64(0)), refill, consume);
     ir.SetInsertPoint(refill);
     emit_workgroup_barrier(ir, workgroup_memory::lds);
-    const std::array panels{tensor_copy_to(ir, a_panel, staging.tensor_a_storage),
-                            tensor_copy_to(ir, b_panel, staging.b.panel.storage)};
+    std::array panels{tensor_copy_to(ir, a_panel, staging.tensor_a_storage),
+                      tensor_copy_to(ir, b_panel, staging.b.panel.storage)};
+    if (clipped_k) {
+        auto* remaining = ir.CreateSub(size.k, ir.CreateTrunc(panel_k, ir.getInt32Ty()));
+        auto* valid_depth = ir.CreateIntrinsic(llvm::Intrinsic::umin, {ir.getInt32Ty()}, {remaining, ir.getInt32(depth)});
+        panels[0].clipped_width = valid_depth;
+        panels[1].clipped_height = valid_depth;
+    }
     publish_tensor_wmma(ir, panels, staging);
     ir.CreateBr(consume);
 

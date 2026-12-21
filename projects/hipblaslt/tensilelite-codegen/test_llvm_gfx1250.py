@@ -693,6 +693,8 @@ def check_gridbased_grouped(args, work):
                         subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair', 'b-k'],
                                        check=True)
                     if precision == 'hhs' and tensor_mode == 'ab-depth-loop':
+                        if axes == 'kn' and args.hhs_clipped_k:
+                            subprocess.run([*command[:4], '--gfx1250-tdm-clipped-k', route, 'real'], check=True)
                         for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-mixed', 'hhs-device-mixed'):
                             subprocess.run([*command, route, fixture], check=True)
                     if precision == 'hss' and axes in ('mk', 'mn') and tensor_mode == 'ab-depth-loop':
@@ -712,6 +714,7 @@ def main():
                         default='off')
     parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
     parser.add_argument('--hhs-tensor-dma', action='store_true')
+    parser.add_argument('--hhs-clipped-k', action='store_true')
     parser.add_argument('--m-contiguous-a-tensor-dma', action='store_true')
     parser.add_argument('--row0-tensor-dma', action='store_true')
     parser.add_argument('--row0-vector-output', action='store_true')
@@ -730,6 +733,8 @@ def main():
         parser.error('gfx1100 requires scalar staging and the standalone ABI check')
     if args.gridbased_grouped and (args.target != 'gfx1250' or args.kernel != 'k1'):
         parser.error('GridBased grouped check requires gfx1250 K1')
+    if args.hhs_clipped_k and not (args.gridbased_grouped and args.hhs_tensor_dma and args.staging == 'scalar'):
+        parser.error('clipped K Tensor DMA checking requires the grouped HHS Tensor DMA profile')
     if (args.tensor_dma != 'off' or args.kk_tensor_dma != 'off') and (not args.gridbased_grouped or args.staging != 'scalar'):
         parser.error('Tensor DMA checking requires the grouped K1 profile with scalar staging')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:

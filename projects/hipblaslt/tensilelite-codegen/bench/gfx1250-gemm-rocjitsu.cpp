@@ -75,14 +75,14 @@ struct dispatch_request
 struct tensor_panels {
     static constexpr unsigned panel_bytes = 2 * 32 * 256;
     static constexpr unsigned bank_bytes = 2 * panel_bytes;
-    struct panel { unsigned stride; unsigned remaining; unsigned width; unsigned height; };
+    struct panel { unsigned stride, remaining, width, height, valid_width, valid_height; };
     struct bank_schedule {
         unsigned issued = 0, waited = 0, wmma = 0;
         std::array<unsigned, 4> wave_publications{};
     };
     std::map<std::uint64_t, panel> expected;
     std::map<std::uint32_t, bank_schedule> schedule;
-    std::size_t issues = 0, reads = 0;
+    std::size_t issues = 0, reads = 0, global_elements = 0, clipped = 0;
     std::array<std::size_t, 8> slice_reads{};
     std::array<std::array<std::size_t, 2>, 8> a_slice_reads{};
     std::array<std::array<std::size_t, 2>, 8> b_k_slice_reads{};
@@ -156,7 +156,11 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
     void onAmdgpuTensorDmaMemoryAccess(const rocjitsu::amdgpu::TensorDmaMemoryAccessObservation& access) override {
         ++capture.reads;
         std::array<std::uint64_t, 32 * 256> storage;
-        auto addresses = std::span(storage).first(32 * capture.rows);
+        if (access.addresses.empty() || access.addresses.size() > 32 * capture.rows) {
+            capture.valid = false;
+            return;
+        }
+        auto addresses = std::span(storage).first(access.addresses.size());
         if (access.mnemonic != "tensor_load_to_lds" || !access.is_load || access.element_size_bytes != 2
             || !access.addresses.copy_to(addresses)) {
             capture.valid = false;
@@ -170,7 +174,14 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             return;
         }
         const auto stride = match->second.stride;
-        const auto width = match->second.width;
+        const auto width = match->second.valid_width;
+        if (addresses.size() != width * match->second.valid_height) {
+            capture.valid = false;
+            return;
+        }
+        capture.global_elements += addresses.size();
+        if (width < match->second.width || match->second.valid_height < match->second.height)
+            ++capture.clipped;
         --match->second.remaining;
         for (unsigned i = 0; i < addresses.size(); ++i)
             capture.valid &= addresses[i] == origin + 2 * (i / width * stride + i % width);
@@ -2978,6 +2989,7 @@ struct grouped_replay_options {
     unsigned tensor_panel_rows = 32;
     bool tensor_pair = false;
     bool tensor_double_bank = false;
+    bool clipped_k_panel = false;
     tensilelite::kernel::fragment_grid wave_fragments{};
     std::size_t matrix_allocation_bytes = 0;
     bool expect_no_memory = false;
@@ -3130,16 +3142,22 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     tensor.b_contiguous_k = options.operands.b == contiguous_axis::reduction;
     std::size_t expected_panels = 0;
     std::size_t expected_overlap = 0;
+    std::array<std::size_t, 8> expected_slices{};
     if (options.expect_tensor_b.value_or(false)) {
-        const auto add_panel = [&](std::uint64_t address, unsigned stride, unsigned width, unsigned height) {
-            auto [entry, created] = tensor.expected.try_emplace(address, tensor_panels::panel{stride, 0, width, height});
+        const auto add_panel = [&](std::uint64_t address, unsigned stride, unsigned width, unsigned height,
+                                   unsigned valid_width = 0, unsigned valid_height = 0) {
+            valid_width = valid_width ? valid_width : width;
+            valid_height = valid_height ? valid_height : height;
+            auto [entry, created] = tensor.expected.try_emplace(address,
+                tensor_panels::panel{stride, 0, width, height, valid_width, valid_height});
             if (!created && (entry->second.stride != stride || entry->second.width != width ||
-                             entry->second.height != height))
+                entry->second.height != height || entry->second.valid_width != valid_width ||
+                entry->second.valid_height != valid_height))
                 throw std::runtime_error("test matrix views alias at the same tensor origin");
             ++entry->second.remaining;
         };
         for (const auto& input : inputs) {
-            if (!input.b || input.stride_b % 8 || input.k % 256)
+            if (!input.b || input.stride_b % 8 || (!options.clipped_k_panel && input.k % 256))
                 continue;
             for (unsigned batch = 0; batch < input.batches; ++batch) {
                 const auto a = input.a + 2ull * batch * input.batch_a;
@@ -3149,12 +3167,15 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 for (unsigned m = 0; m + 32 <= input.m; m += 32)
                     for (unsigned n = 0; n + 32 <= input.n; n += 32)
                         for (unsigned k = 0; k < input.k; k += tensor.rows) {
+                            const auto valid_k = std::min(input.k - k, tensor.rows);
+                            for (unsigned slice = 0; slice * 32 < valid_k; ++slice)
+                                ++expected_slices[slice];
                             if (tensor.b_contiguous_k) {
                                 const auto origin_b = b + 2ull * (std::uint64_t{n} * input.stride_b + k);
                                 add_panel(origin_b, input.stride_b, tensor.rows, 32);
                             } else {
                                 const auto origin_b = b + 2ull * (std::uint64_t{k} * input.stride_b + n);
-                                add_panel(origin_b, input.stride_b, 32, tensor.rows);
+                                add_panel(origin_b, input.stride_b, 32, tensor.rows, 32, valid_k);
                             }
                             if (tensor.pair) {
                                 if (tensor.a_contiguous_m) {
@@ -3162,7 +3183,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                     add_panel(origin_a, input.stride_a, 32, tensor.rows);
                                 } else {
                                     const auto origin_a = a + 2ull * (std::uint64_t{m} * input.stride_a + k);
-                                    add_panel(origin_a, input.stride_a, tensor.rows, 32);
+                                    add_panel(origin_a, input.stride_a, tensor.rows, 32, valid_k, 32);
                                 }
                             }
                             ++expected_panels;
@@ -3273,18 +3294,23 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     }, options.target, options.collect_metrics, options.expect_tensor_b ? &tensor : nullptr,
        options.expect_no_memory);
     if (options.expect_tensor_b) {
-        if (tensor.rows == 256 && !tensor.a_contiguous_m && !tensor.b_contiguous_k &&
-            !std::ranges::all_of(tensor.slice_reads, [&](auto count) { return count == 8 * expected_panels; }))
-            throw std::runtime_error("the eight LDS slices did not each supply two transposed reads per wave");
+        if (tensor.rows == 256 && !tensor.a_contiguous_m && !tensor.b_contiguous_k) {
+            for (unsigned slice = 0; slice < expected_slices.size(); ++slice)
+                if (tensor.slice_reads[slice] != 8 * expected_slices[slice])
+                    throw std::runtime_error("each active B slice must supply two transposed reads per wave");
+        }
         const auto expected_a_panels = tensor.pair ? expected_panels : 0;
         if (tensor.b_contiguous_k && !std::ranges::all_of(tensor.b_k_slice_reads, [&](const auto& counts) {
             return counts == std::array{4 * expected_panels, 4 * expected_panels};
         }))
             throw std::runtime_error("the eight K-contiguous B slices did not supply both K fragments to every wave");
-        if (tensor.pair && !std::ranges::all_of(tensor.a_slice_reads, [&](const auto& counts) {
-            return counts == std::array{4 * expected_panels, 4 * expected_panels};
-        }))
-            throw std::runtime_error("the eight A slices did not each supply both K fragments to every wave");
+        if (tensor.pair) {
+            for (unsigned slice = 0; slice < expected_slices.size(); ++slice) {
+                const auto expected = 4 * expected_slices[slice];
+                if (tensor.a_slice_reads[slice] != std::array{expected, expected})
+                    throw std::runtime_error("each active A slice must supply both K fragments to every wave");
+            }
+        }
         if (tensor.pair && tensor.a_contiguous_m && !tensor.b_contiguous_k
             && !std::ranges::all_of(tensor.b_transposed_slice_reads, [&](const auto& counts) {
                 return counts == std::array{4 * expected_panels, 4 * expected_panels};
@@ -3301,6 +3327,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         if (tensor.pair)
             std::cout << " and " << expected_a_panels << " exact A footprints";
         std::cout << " and compact LDS publications\n";
+        if (options.clipped_k_panel)
+            std::cout << tensor.clipped << " clipped panels across A/B issued " << tensor.global_elements
+                      << " total in-range FP16 element reads and " << tensor.issues * 32 * tensor.rows - tensor.global_elements
+                      << " zero-filled slots without global reads\n";
         if (tensor.double_bank) {
             std::size_t overlapping = 0;
             for (const auto& [_, schedule] : tensor.schedule) {
@@ -4642,6 +4672,38 @@ int main(int argc, char** argv)
             });
             return 0;
         }
+        if (command == "--gfx1250-tdm-clipped-k" && (argc == 7 || argc == 8)) {
+            const std::string_view route_name(argv[5]), kind(argv[6]);
+            const bool timed_only = argc == 8 && std::string_view(argv[7]) == "--timed-only";
+            if ((argc == 8 && !timed_only) || (route_name != "packed" && route_name != "external") ||
+                (kind != "real" && kind != "native" && kind != "scalar"))
+                throw std::invalid_argument("expected packed or external and real, native or scalar");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            constexpr std::array fixtures{
+                k1_bench::gfx1250_gridbased_clipped_k_workloads[0],
+                k0_bench::workload{"two-active-tail-slices", 32, 32, 289, 1, 4, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"short-without-head", 32, 32, 31, 1, 0, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"odd-A-pitch", 32, 32, 257, 1, 0, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"shifted-B-pointer", 32, 32, 257, 1, 4, 0, 0, 1, 0.25f, 0.5f},
+                k0_bench::workload{"spatial-edge", 31, 29, 257, 1, 4, 0, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"null-operands", 32, 32, 257, 1, 4, 0, 0, 0, 0.0f, 0.0f},
+            };
+            constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
+            const auto workloads = timed_only ? std::span<const k0_bench::workload>(k1_bench::gfx1250_gridbased_clipped_k_workloads)
+                : std::span<const k0_bench::workload>(fixtures);
+            check_grouped(argv[1], argv[2], argv[3], workloads, route, {
+                .mode = timed_only ? grouped_case::gemm : grouped_case::mixed_epilogues,
+                .high_addresses = true, .collect_metrics = true,
+                .tile = profile.tile, .output = matrix_storage::f16,
+                .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
+                .verify_record_workspace = true,
+                .operand_padding = kind == "native" ? profile.writer_slack : k1_bench::operand_slack{},
+                .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
+                .expect_tensor_b = kind == "real" ? std::optional<bool>{true} : std::nullopt,
+                .tensor_panel_rows = 256, .tensor_pair = true, .clipped_k_panel = kind == "real",
+            });
+            return 0;
+        }
         const bool half_throughput = command == "--gfx1250-gridbased-hhs-throughput";
         if ((command == "--gfx1250-gridbased-throughput" || half_throughput) && (argc == 6 || argc == 7 || argc == 8)) {
             const std::string_view route_name(argv[5]);
@@ -5363,9 +5425,11 @@ int main(int argc, char** argv)
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, depth_u, storage);
             return 0;
         }
-        if ((mode == "--gfx942-row399-paired-read128" || mode == "--gfx942-row245-paired-read128" ||
-             mode == "--gfx942-row281-paired-read128" || mode == "--gfx942-row281-paired-offsets") && argc == 5) {
-            const auto& experiment = mode == "--gfx942-row399-paired-read128" ? k1_bench::gfx942_row399_paired
+        if ((mode == "--gfx942-row399-paired-read128" || mode == "--gfx942-row399-hss-paired-read128" ||
+             mode == "--gfx942-row245-paired-read128" || mode == "--gfx942-row281-paired-read128" ||
+             mode == "--gfx942-row281-paired-offsets") && argc == 5) {
+            const auto& experiment = mode == "--gfx942-row399-hss-paired-read128" ? k1_bench::gfx942_row399_hss_paired
+                : mode == "--gfx942-row399-paired-read128" ? k1_bench::gfx942_row399_paired
                 : mode == "--gfx942-row245-paired-read128" ? k1_bench::gfx942_row245_paired
                 : mode == "--gfx942-row281-paired-offsets" ? k1_bench::gfx942_row281_offsets : k1_bench::gfx942_row281_paired;
             const auto& kernel = experiment.kernel;
@@ -5373,7 +5437,8 @@ int main(int argc, char** argv)
             const grouped_replay_options options{
                 .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,
                 .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("b-k"),
-                .output = matrix_storage::f16, .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
+                .output = kernel.half_cd ? matrix_storage::f16 : matrix_storage::f32,
+                .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
                 .verify_record_workspace = true, .verify_output_bytes = true, .packet = kernel.packet,
                 .preserve_workgroup_word = true, .threads = 256, .wave_fragments = {1, three_fragments ? 3u : 2u},
                 .matrix_allocation_bytes = three_fragments ? 0x200000u : 0x100000u,
@@ -5458,10 +5523,11 @@ int main(int argc, char** argv)
                 shape_option{"16x192", {16, 192}, {1, 3}, 32},
                 shape_option{"192x16", {192, 16}, {3, 1}, 32},
                 shape_option{"96x96", {96, 96}, {3, 3}, 32},
-                shape_option{"96x32", {96, 32}, {3, 1}, 64}};
+                shape_option{"96x32", {96, 32}, {3, 1}, 64},
+                shape_option{"64x48", {64, 48}, {1, 3}, 128}};
             const auto geometry = std::ranges::find(shapes, shape, &shape_option::name);
-            if ((axes != "kn" && axes != "kk") || geometry == shapes.end())
-                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk [16x192|192x16|96x96|96x32]");
+            if ((axes != "kn" && axes != "kk") || geometry == shapes.end() || (shape == "64x48" && axes != "kk"))
+                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk [16x192|192x16|96x96|96x32] or kk 64x48");
             const auto tile = geometry->tile;
             constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
             const grouped_replay_options options{.mode = grouped_case::unsupported_ordinary,
