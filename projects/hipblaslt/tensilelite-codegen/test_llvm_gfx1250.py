@@ -4,6 +4,7 @@
 """Assemble full wave32 kernels and check their launch ABI against the original captures."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -554,8 +555,9 @@ def check_tensor_overlap(args, work, asm, image, symbol, operand_layout):
             replay(replay_image, route, name, throughput, failure=failure)
 
 
-def check_gridbased_row0(args, work, expected, layout='kn'):
-    name = f'k1-gfx1250-gridbased-{layout}-256x128-hss'
+def check_gridbased_row0(args, work, expected, layout='kn', half_cd=False, native_image=None):
+    precision = 'hhs' if half_cd else 'hss'
+    name = f'k1-gfx1250-gridbased-{layout}-256x128-{precision}'
     products = [work / f'{name}{suffix}.s' for suffix in ('', '-repeat')]
     for product in products:
         subprocess.run([args.program, '--emit-config', name, '--target', 'gfx1250', '--output', product],
@@ -574,14 +576,16 @@ def check_gridbased_row0(args, work, expected, layout='kn'):
         raise ValueError(f'{name} emitted Tensor DMA without selecting it')
     wide_load = bool(re.search(r'^\s*global_load_b128\s', asm, re.M))
     wide_store = bool(re.search(r'^\s*global_store_b128\s', asm, re.M))
-    if wide_load != args.row0_vector_output or wide_store != args.row0_vector_output:
+    if not half_cd and (wide_load != args.row0_vector_output or wide_store != args.row0_vector_output):
         raise ValueError(f'{name} has unexpected 128-bit C/D generation')
 
     first_obj, second_obj = (product.with_suffix('.o') for product in products)
     abi = metadata_contract(assemble(args, first, first_obj, target='gfx1250'))
     assemble(args, second, second_obj, target='gfx1250')
     require_equal_bytes(first_obj.read_bytes(), second_obj.read_bytes(), f'{name} object repeatability')
-    if abi['args'] != expected['args'] or abi['version'] != expected['version']:
+    expected_args = [dict(field, value_type='f16') if half_cd and field['name'] in ('D', 'C') else field
+                     for field in expected['args']]
+    if abi['args'] != expected_args or abi['version'] != expected['version']:
         raise ValueError(f'{name} did not preserve the 29-field grouped v3 packet')
     for field, value in (('kernarg_segment_size', '144'), ('kernarg_segment_align', '8'),
                          ('max_flat_workgroup_size', '128'), ('wavefront_size', '32'),
@@ -597,6 +601,15 @@ def check_gridbased_row0(args, work, expected, layout='kn'):
         if args.row0_vector_output:
             fixtures += ['aligned-cd', 'shifted-cd', 'mixed-cd', 'no-c']
         for route in ('packed', 'external'):
+            if half_cd:
+                images = [('llvm', first_img, abi['kernel']['name'])]
+                if native_image:
+                    images.append(('native', native_image, expected['kernel']['name']))
+                for role, image, symbol in images:
+                    for fixture in ('full', 'edge', 'odd-a', 'mixed'):
+                        subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, image, symbol,
+                                        f'--gfx1250-gridbased-{layout}-hhs-row0', route, role, fixture], check=True)
+                continue
             if layout == 'kk':
                 fixtures_kk = ('inline-full', 'inline-m-edge', 'inline-n-edge', 'inline-zero',
                                'device-full', 'device-m-edge', 'device-n-edge', 'device-odd-a',
@@ -621,6 +634,27 @@ def check_gridbased_row0(args, work, expected, layout='kn'):
                 for fixture in ('full-cd', 'aligned-n-edge-cd', 'odd-cd', 'edge'):
                     subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
                                     '--gfx1250-gridbased-row0', route, fixture, arm], check=True)
+
+
+def hhs_row0_enabled(args, layout):
+    axis_dma = {'kn': args.hhs_tensor_dma, 'mk': args.m_contiguous_a_tensor_dma}
+    return axis_dma[layout] and args.row0_tensor_dma and args.row0_clipped_spatial
+
+
+def check_hhs_row0(args, work):
+    layout = args.hhs_row0
+    native = args.hhs_row0_native
+    if native:
+        digests = {
+            'kn': '6b5c43eefc7ec2c099302c29fe178ab0c94eedf66f314a3a5a9d744554d68f5e',
+            'mk': '4518760d6c79d6e2a47d5ab7f6fef737a6ed4f32595aa2109c8472427e4686e7',
+        }
+        if sha256(native.read_bytes()).hexdigest() != digests[layout]:
+            raise ValueError(f'{layout.upper()} HHS row 0 requires its pinned native image')
+        notes = subprocess.run([args.llvm_readobj, '--notes', native], check=True, text=True, capture_output=True).stdout
+    else:
+        notes = assemble(args, args.reference, work / 'original.o')
+    check_gridbased_row0(args, work, metadata_contract(notes), layout=layout, half_cd=True, native_image=native)
 
 
 def check_gridbased_grouped(args, work):
@@ -746,6 +780,14 @@ def check_gridbased_grouped(args, work):
 
 
     check_gridbased_row0(args, work, expected)
+    for layout, diagnostic in (('kn', 'K/N'), ('mk', 'M/K')):
+        if hhs_row0_enabled(args, layout):
+            continue
+        unexpected = work / f'unconfigured-{layout}-hhs-row0.s'
+        result = subprocess.run([args.program, '--emit-config', f'k1-gfx1250-gridbased-{layout}-256x128-hhs',
+                                 '--target', 'gfx1250', '--output', unexpected], capture_output=True, text=True)
+        if not result.returncode or unexpected.exists() or f'256x128 {diagnostic} HHS requires' not in result.stderr:
+            raise ValueError(f'{diagnostic} HHS row 0 should require its DMA, paired 256x128 DMA and clipping')
     for layout, diagnostic in (('mn', 'M/N'), ('mk', 'M/K'), ('kk', 'K/K')):
         if (args.row0_tensor_dma and args.row0_clipped_spatial and args.row0_vector_output
                 and (layout != 'kk' or args.row0_kk_device_alpha)):
@@ -763,6 +805,10 @@ def main():
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
+    hhs_row0 = parser.add_mutually_exclusive_group()
+    hhs_row0.add_argument('--hhs-row0', choices=('kn', 'mk'))
+    hhs_row0.add_argument('--kn-hhs-row0', action='store_const', const='kn', dest='hhs_row0')
+    parser.add_argument('--hhs-row0-native', '--kn-hhs-row0-native', type=Path)
     parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop', 'ab-depth-overlap'),
                         default='off')
     parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
@@ -809,8 +855,12 @@ def main():
         parser.error('HSS clipping requires a grouped single-bank paired Tensor DMA profile')
     if (args.tensor_dma != 'off' or args.kk_tensor_dma != 'off') and (not args.gridbased_grouped or args.staging != 'scalar'):
         parser.error('Tensor DMA checking requires the grouped K1 profile with scalar staging')
+    if args.hhs_row0 and not (args.gridbased_grouped and hhs_row0_enabled(args, args.hhs_row0)):
+        parser.error('HHS row 0 requires its layout DMA, paired 256x128 DMA and clipping')
+    if args.hhs_row0_native and not args.hhs_row0:
+        parser.error('HHS native image requires the focused row-0 check')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
-        check_profile = check_gridbased_grouped if args.gridbased_grouped else check
+        check_profile = check_hhs_row0 if args.hhs_row0 else check_gridbased_grouped if args.gridbased_grouped else check
         check_profile(args, Path(scratch))
 
 

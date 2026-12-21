@@ -979,20 +979,38 @@ inline constexpr std::array k1_gfx942_typed_requests{
                             kernel::cd_format::f16, k1_k_k_operands),
 };
 
-inline constexpr auto k1_gfx942_scaled_fp8_b_request = [] {
-    auto profile = k1_gfx942_typed_request("k1-32x16-mfma16-fp8-b-scaled", 218, {32, 16},
-        kernel::cd_format::f16, {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction},
+constexpr auto k1_gfx942_scaled_fp8_request(std::string_view name, unsigned index, matrix_launch_field operand,
+                                            std::array<unsigned, 2> tile = {32, 16}) {
+    auto profile = k1_gfx942_typed_request(name, index, tile, kernel::cd_format::f16,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction},
         64, {}, kernel::launch_restriction::grouped_single_split);
     auto& config = *profile.request.options;
-    config.operands.encodings[1] = kernel::operand_encoding::fp8_fnuz;
+    const bool fp8_a = operand == matrix_launch_field::a;
+    config.operands.encodings[fp8_a ? 0 : 1] = kernel::operand_encoding::fp8_fnuz;
     config.epilogue = kernel::epilogue_fields::scalar_ab;
-    config.launch_layout = codegen::k1::scaled_fp8_b_layout;
+    config.launch_layout = fp8_a ? codegen::k1::scaled_fp8_a_layout : codegen::k1::scaled_fp8_b_layout;
     return profile;
-}();
+}
+
+inline constexpr auto k1_gfx942_scaled_fp8_b_request =
+    k1_gfx942_scaled_fp8_request("k1-32x16-mfma16-fp8-b-scaled", 218, matrix_launch_field::b);
+inline constexpr auto k1_gfx942_scaled_fp8_a_request =
+    k1_gfx942_scaled_fp8_request("k1-32x16-mfma16-fp8-a-scaled", 219, matrix_launch_field::a);
+
+inline constexpr auto k1_gfx942_scaled_fp8_64x16_a_request =
+    k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-a-scaled", 220, matrix_launch_field::a, {64, 16});
+inline constexpr auto k1_gfx942_scaled_fp8_64x16_b_request =
+    k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-b-scaled", 221, matrix_launch_field::b, {64, 16});
+
+inline constexpr std::array k1_gfx942_scaled_fp8_requests{
+    &k1_gfx942_scaled_fp8_b_request, &k1_gfx942_scaled_fp8_a_request,
+    &k1_gfx942_scaled_fp8_64x16_a_request, &k1_gfx942_scaled_fp8_64x16_b_request,
+};
 
 constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {
-    if (index == k1_gfx942_scaled_fp8_b_request.request.solution_index)
-        return &*k1_gfx942_scaled_fp8_b_request.request.options;
+    for (const auto* profile : k1_gfx942_scaled_fp8_requests)
+        if (index == profile->request.solution_index)
+            return &*profile->request.options;
     for (const auto& profile : k1_gfx942_typed_requests)
         if (profile.request.solution_index == index) return &*profile.request.options;
     return nullptr;
@@ -1071,25 +1089,30 @@ inline constexpr unsigned k1_gfx1250_gridbased_mk_hss_solution = 69;
 inline constexpr unsigned k1_gfx1250_gridbased_mk_hhs_solution = 70;
 inline constexpr unsigned k1_gfx1250_gridbased_mn_hss_solution = 71;
 inline constexpr unsigned k1_gfx1250_gridbased_mn_hhs_solution = 72;
-constexpr auto gfx1250_256x128_hss_request(std::string_view name, unsigned index, kernel::operand_layout operands,
-                                           bool device_alpha = false) {
-    auto result = k1_gfx1250_grid_request(name, index, operands, kernel::cd_format::f32, device_alpha);
+constexpr auto gfx1250_256x128_request(std::string_view name, unsigned index, kernel::operand_layout operands,
+                                       kernel::cd_format cd = kernel::cd_format::f32, bool device_alpha = false) {
+    auto result = k1_gfx1250_grid_request(name, index, operands, cd, device_alpha);
     auto& config = *result.request.options;
     config.macro_tile = {256, 128};
     config.depth_u = 128;
     config.wave_fragments = {8, 4};
     return result;
 }
-inline constexpr auto k1_gfx1250_gridbased_kn_row0_hss = gfx1250_256x128_hss_request(
+inline constexpr auto k1_gfx1250_gridbased_kn_row0_hss = gfx1250_256x128_request(
     "k1-gfx1250-gridbased-kn-256x128-hss", 73, {});
-inline constexpr auto k1_gfx1250_gridbased_mn_row0_hss = gfx1250_256x128_hss_request(
+inline constexpr auto k1_gfx1250_gridbased_mn_row0_hss = gfx1250_256x128_request(
     "k1-gfx1250-gridbased-mn-256x128-hss", 74, {kernel::contiguous_axis::free, kernel::contiguous_axis::free});
 
-inline constexpr auto k1_gfx1250_gridbased_mk_row0_hss = gfx1250_256x128_hss_request(
+inline constexpr auto k1_gfx1250_gridbased_mk_row0_hss = gfx1250_256x128_request(
     "k1-gfx1250-gridbased-mk-256x128-hss", 75, {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction});
-inline constexpr auto k1_gfx1250_gridbased_kk_row0_hss = gfx1250_256x128_hss_request(
+inline constexpr auto k1_gfx1250_gridbased_kk_row0_hss = gfx1250_256x128_request(
     "k1-gfx1250-gridbased-kk-256x128-hss", 76,
-    {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, true);
+    {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, kernel::cd_format::f32, true);
+inline constexpr auto k1_gfx1250_gridbased_kn_row0_hhs = gfx1250_256x128_request(
+    "k1-gfx1250-gridbased-kn-256x128-hhs", 77, {}, kernel::cd_format::f16);
+inline constexpr auto k1_gfx1250_gridbased_mk_row0_hhs = gfx1250_256x128_request(
+    "k1-gfx1250-gridbased-mk-256x128-hhs", 78,
+    {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}, kernel::cd_format::f16);
 inline constexpr std::array k1_gfx1250_grid_requests{
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hss", k1_gfx1250_gridbased_kn_hss_solution, {}, kernel::cd_format::f32),
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hhs", k1_gfx1250_gridbased_kn_hhs_solution, {}, kernel::cd_format::f16),
@@ -1109,6 +1132,8 @@ inline constexpr std::array k1_gfx1250_grid_requests{
     k1_gfx1250_gridbased_mn_row0_hss,
     k1_gfx1250_gridbased_mk_row0_hss,
     k1_gfx1250_gridbased_kk_row0_hss,
+    k1_gfx1250_gridbased_kn_row0_hhs,
+    k1_gfx1250_gridbased_mk_row0_hhs,
 };
 
 static_assert(k1_launch_argument_layout.slots.size()==29);

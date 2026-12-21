@@ -92,20 +92,24 @@ constexpr auto compact_stride = compact_slots.back().offset + bytes(compact_slot
 static_assert(compact_stride == 88);
 constexpr layout_view compact_packed_record{compact_slots, compact_stride, compact_stride, grouped_alignment};
 
-constexpr auto scaled_fp8_packed_slots = packed_record_slots(k1::scaled_fp8_b_layout);
-constexpr auto scaled_fp8_packed_stride =
-    scaled_fp8_packed_slots.back().offset + bytes(scaled_fp8_packed_slots.back().argument.type);
-static_assert(scaled_fp8_packed_slots[18].offset == 88 && scaled_fp8_packed_slots[19].offset == 96);
-static_assert(scaled_fp8_packed_stride == 140);
-constexpr layout_view scaled_fp8_packed_record{
-    scaled_fp8_packed_slots, scaled_fp8_packed_stride, scaled_fp8_packed_stride, grouped_alignment
-};
+constexpr auto scaled_fp8_a_packed_slots = packed_record_slots(k1::scaled_fp8_a_layout);
+constexpr auto scaled_fp8_b_packed_slots = packed_record_slots(k1::scaled_fp8_b_layout);
 
-layout_view packed_layout(const launch_routes& routes, bool scalar_ab) {
+constexpr layout_view scaled_fp8_packed_record(std::span<const Slot> slots) {
+    const auto stride = slots.back().offset + bytes(slots.back().argument.type);
+    return {slots, stride, stride, grouped_alignment};
+}
+
+static_assert(scaled_fp8_a_packed_slots[18].offset == 88 && scaled_fp8_a_packed_slots[19].offset == 96);
+static_assert(scaled_fp8_packed_record(scaled_fp8_a_packed_slots).segment_bytes == 140);
+static_assert(scaled_fp8_packed_record(scaled_fp8_b_packed_slots).segment_bytes == 140);
+
+layout_view packed_layout(const launch_routes& routes, bool scalar_ab, kernel::operand_encoding a_encoding) {
     if (routes.abi == kernarg_abi::release_v2)
         return packed_release_v2_record;
     if (scalar_ab)
-        return scaled_fp8_packed_record;
+        return scaled_fp8_packed_record(a_encoding == kernel::operand_encoding::fp8_fnuz
+            ? scaled_fp8_a_packed_slots : scaled_fp8_b_packed_slots);
     return routes.compact_grouped ? compact_packed_record : packed_record;
 }
 
@@ -277,7 +281,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     auto* record_ptr = read_field(ir, kernarg, ir.getPtrTy(1), launch_header_bytes, 8, "route.records");
     auto* gemms = ir.CreateAnd(header, group_count_mask, "route.count");
     auto* split = ir.CreateAnd(packed_gsu, k0_gsu_encoding.count_mask);
-    const auto packed_record_layout = packed_layout(routes, grouped_scalar_ab);
+    const auto packed_record_layout = packed_layout(routes, grouped_scalar_ab, config.operands.encodings[0]);
     const auto selection = select_grouped_record(ir, config, record_ptr, gemms, split,
                                                  flat_workgroup, is_external, routes, packed_record_layout, done);
     ir.CreateCondBr(is_external, external, packed);

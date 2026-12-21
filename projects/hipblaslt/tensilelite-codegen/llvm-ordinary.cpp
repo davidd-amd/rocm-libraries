@@ -1320,11 +1320,12 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && config.epilogue == kernel::epilogue_fields::device_alpha;
         const bool fp16_output = config.cd == kernel::cd_format::f16;
         const bool host_alpha_depth_loop = single_bank_depth_loop && host_alpha;
-        const bool k_contiguous_hhs = fp16_output && host_alpha_depth_loop
-            && (config.operands == kernel::operand_layout{} || b_contiguous_k);
+        const bool kn_hhs = fp16_output && host_alpha_depth_loop && config.operands == kernel::operand_layout{};
+        const bool k_contiguous_hhs = kn_hhs || (fp16_output && host_alpha_depth_loop && b_contiguous_k);
         const bool m_contiguous_a = (fp32_output || fp16_output) && host_alpha_depth_loop
             && config.operands.a == kernel::contiguous_axis::free;
-        const bool full_depth_row0 = (kn_hss || kk_hss || (fp32_output && m_contiguous_a)) && single_bank_depth_loop
+        const bool row0_m_contiguous = m_contiguous_a && (fp32_output || config.operands.b == reduction);
+        const bool full_depth_row0 = (kn_hss || kk_hss || kn_hhs || row0_m_contiguous) && single_bank_depth_loop
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);

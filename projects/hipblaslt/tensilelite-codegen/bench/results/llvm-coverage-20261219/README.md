@@ -423,16 +423,35 @@ The K/N FP32-output case also has a device correctness command that checks
 the shipped and LLVM images with identical packed and external records.
 [Run the pinned v2 comparison](gfx950-grouped-release-v2.md). [Run the FP16-output v2 comparison](gfx950-grouped-release-v2-hhs.md). [Run the K/K, M/N and M/K v2 comparisons](gfx950-grouped-release-v2-layouts.md).
 
+The named gfx1250 K/N and M/K HHS 256×128 profiles combine the existing
+Tensor DMA loop with FP16 C/D and host alpha. Both LTO builds match each
+pinned original on packed and external CPU replay, including the
+256×256×128 catalog case, odd-pitch fallback and clipped K129.
+[K/N HHS row 0](gfx1250-k1-kn-hhs-row0.md) · [M/K HHS row 0](gfx1250-k1-mk-hhs-row0.md)
+
 The original writer and standalone generator both emit version 3 for
 gfx942 HSS solution 6. All 29 launch argument records match. Both linked
 kernels passed the same 12 positive and four deliberately invalid
 grouped launches, including the packed and external argument routes.
 [gfx942 writer comparison](gfx942-k1-writer-v3.tsv)
 
-The named gfx942 HHS row 35 uses FP16 A and scaled FP8 B. Its 160-byte
-grouped launch feeds the shared operand widening and output builders.
-Both LTO modes match the original image in CPU replay on packed and external
-launches, including a batched K tail. [Row 35 comparison](gfx942-k1-fp8-row35-named.md)
+Two named gfx942 HHS row 35 profiles store either A or B as scaled FP8
+and the other matrix as FP16. Both share the 160-byte grouped launch,
+140-byte packed records, 196-byte external records and the same operand
+widening and output builders. In both LTO modes, each profile matches
+its original image in CPU replay on packed and external launches,
+including a batched K tail.
+[FP8 on A](gfx942-k1-fp8-a-row35.md) · [FP8 on B](gfx942-k1-fp8-row35-named.md)
+
+Both 32×16 profiles also match the same-side native row 258 through
+the two grouped routes. The native row changes SourceSwap and the store
+schedule. The generated profiles retain their row 35 assembly and
+launch fields. [Row 258 native and LLVM receipts](gfx942-k1-fp8-row258-native.tsv)
+
+The same grouped FP8 launch and output code also builds 64×16 DepthU64
+profiles for FP8 on either side. Each compares against both native
+SourceSwap settings through packed and external records in both LTO modes.
+[64×16 FP8 comparison](gfx942-k1-fp8-64x16.md)
 
 ## Ordinary gfx950 tiles drawn from Origami geometry
 

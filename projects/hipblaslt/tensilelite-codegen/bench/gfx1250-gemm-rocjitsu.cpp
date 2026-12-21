@@ -886,7 +886,7 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     if (grouped_route) {
         const std::size_t cells = m*n*batches;
         const auto route = *grouped_route == k1_bench::route::packed ? "packed" : "external";
-        std::cout << route << " FNUZ B " << m << "x" << n << "x" << k << ", " << batches
+        std::cout << route << " FNUZ " << (fp8_a ? 'A' : 'B') << " " << m << "x" << n << "x" << k << ", " << batches
                   << " batches per record: " << 2*cells << " exact FP16 D, "
                   << 2*(d.size()-cells-2*padding) << " untouched padding slots, "
                   << 4*padding << " D guard slots, and both records with guards match\n";
@@ -4990,6 +4990,47 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if ((command == "--gfx1250-gridbased-kn-hhs-row0" ||
+             command == "--gfx1250-gridbased-mk-hhs-row0") && argc == 8) {
+            const bool mk = command == "--gfx1250-gridbased-mk-hhs-row0";
+            const std::string_view route_name(argv[5]), role(argv[6]), shape(argv[7]);
+            if ((route_name != "packed" && route_name != "external") ||
+                (role != "native" && role != "llvm") ||
+                (shape != "full" && shape != "edge" && shape != "odd-a" && shape != "mixed"))
+                throw std::invalid_argument("expected one HHS row-0 route, image role and fixture");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            const auto& kernel = mk ? k1_bench::gfx1250_gridbased_row0_mk.kernel : k1_bench::gfx1250_gridbased_row0.kernel;
+            constexpr auto mapping = k1_bench::gfx1250_gridbased_row0.kernel.workgroup_word(k1_bench::gfx1250_gridbased_compute_units);
+            static_assert(mapping == 0x18010008 &&
+                          k1_bench::gfx1250_gridbased_row0_mk.kernel.workgroup_word(k1_bench::gfx1250_gridbased_compute_units) == mapping);
+            constexpr std::array full{
+                k0_bench::workload{"pinned-256x256-k128", 256, 256, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f, 8, 16},
+            };
+            const std::array edge{
+                mk ? k0_bench::workload{"m257-k129", 257, 128, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 7, 15}
+                   : k0_bench::workload{"n129-k129", 256, 129, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 8, 16},
+            };
+            constexpr std::array odd_a{
+                k0_bench::workload{"odd-a-pitch", 256, 256, 128, 1, 1, 0, 0, 0, 0.25f, 0.5f, 8, 16},
+            };
+            std::span<const k0_bench::workload> fixtures = full;
+            if (shape == "edge") fixtures = edge;
+            if (shape == "odd-a") fixtures = odd_a;
+            if (shape == "mixed") fixtures = k1_bench::gfx1250_gridbased_host_alpha_mixed;
+            const bool native = role == "native";
+            check_grouped(argv[1], argv[2], argv[3], fixtures, route, {
+                .mode = shape == "mixed" ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,
+                .operands = kernel.operands, .output = matrix_storage::f16, .workgroup_word = mapping,
+                .verify_record_workspace = true,
+                .operand_padding = native ? kernel.writer_slack : k1_bench::operand_slack{},
+                .verify_output_bytes = true, .stagger_word = kernel.stagger_word, .threads = kernel.threads,
+                .expect_tensor_b = !native ? std::optional<bool>{true} : std::nullopt,
+                .tensor_panel_rows = 128, .tensor_pair = true, .clipped_k_panel = true, .clipped_spatial_panel = true,
+                .wave_fragments = {8, 4}, .matrix_allocation_bytes = 0x80000,
+            });
+            return 0;
+        }
         if (command == "--gfx1250-gridbased-row0" && (argc >= 6 && argc <= 8)) {
             const std::string_view route_name(argv[5]);
             const std::string_view shape(argc >= 7 ? argv[6] : "aligned");
@@ -5785,16 +5826,22 @@ int main(int argc, char** argv)
             check_preshuffled_a(argv[1], argv[2], argv[3]);
             return 0;
         }
-        if (argc == 7 && mode == "--gfx942-k1-fp8-row35-native") {
-            const std::string_view sample = argv[5], route = argv[6];
-            if ((sample != "aligned" && sample != "tail") || (route != "packed" && route != "external"))
-                throw std::invalid_argument("expected --gfx942-k1-fp8-row35-native aligned|tail packed|external");
+        const bool grouped_fp8_wide = mode == "--gfx942-k1-fp8-64x16-native";
+        if ((argc == 7 || argc == 8) && (mode == "--gfx942-k1-fp8-row35-native" || grouped_fp8_wide)) {
+            const std::string_view sample = argv[5], route = argv[6], side = argc == 8 ? argv[7] : "b";
+            if ((sample != "aligned" && sample != "tail") || (route != "packed" && route != "external") ||
+                (side != "a" && side != "b"))
+                throw std::invalid_argument("expected " + std::string(mode) + " aligned|tail packed|external [a|b]");
             const auto grouped_route = route == "packed" ? k1_bench::route::packed : k1_bench::route::external;
-            const auto dimensions = sample == "aligned" ? std::array{32u, 16u, 64u, 1u}
-                                                         : std::array{40u, 19u, 129u, 2u};
+            constexpr mixed_fp8_geometry fp8_64x16_depth64{fp8_64x16.launch, 64};
+            const auto geometry = grouped_fp8_wide ? fp8_64x16_depth64 : fp8_32x16;
+            const auto [rows, columns, threads] = geometry.launch;
+            const auto depth = geometry.depth;
+            const auto dimensions = sample == "aligned" ? std::array{rows, columns, depth, 1u}
+                                                         : std::array{rows+8, columns+3, depth*2+1, 2u};
             const auto [m, n, k, batches] = dimensions;
-            check_shared_mixed_fp8(argv[1], argv[2], argv[3], false, m, n, k, batches,
-                fp8_control::correct, {.scalar_scales=true, .a=0.75f, .b=-0.5f}, fp8_32x16, grouped_route);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], side == "a", m, n, k, batches,
+                fp8_control::correct, {.scalar_scales=true, .a=0.75f, .b=-0.5f}, geometry, grouped_route);
             return 0;
         }
         if (argc == 6 && mode == "--gfx942-scaled-fp8") {

@@ -56,6 +56,8 @@ if(TL_GFX1250_EQUALITY_CATALOG AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHE
 endif()
 set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay executable")
 set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
+set(TL_GFX1250_K1_KN_HHS_ROW0_NATIVE "" CACHE FILEPATH "Pinned gfx1250 K/N HHS row-0 native image")
+set(TL_GFX1250_K1_MK_HHS_ROW0_NATIVE "" CACHE FILEPATH "Pinned gfx1250 M/K HHS row-0 native image")
 set(TL_ROCJITSU_GFX1250_CONVERTER "" CACHE FILEPATH "Optional original gfx1250 split-K converter")
 set(TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER "" CACHE FILEPATH "Optional pinned gfx1250 row 246 converter")
 set(TL_ROCJITSU_GFX1250_ROW30_MAIN "" CACHE FILEPATH "Optional pinned gfx1250 row 30 main code object")
@@ -237,6 +239,17 @@ if(NOT TL_LLVM_GFX1250_K1_TENSOR_DMA STREQUAL "off" OR NOT TL_LLVM_GFX1250_K1_KK
         OR TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA)
     set(tl_gfx1250_k1_tensor_dma ON)
 endif()
+set(tl_gfx1250_hhs_row0_kn ${TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA})
+set(tl_gfx1250_hhs_row0_mk ${TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA})
+foreach(layout kn mk)
+    string(TOUPPER "${layout}" upper)
+    set(native "${TL_GFX1250_K1_${upper}_HHS_ROW0_NATIVE}")
+    if(native AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND tl_gfx1250_hhs_row0_${layout}
+            AND TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA AND TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL
+            AND EXISTS "${native}"))
+        message(FATAL_ERROR "${upper} HHS row-0 native verification requires its DMA and clipping options, assembly checks and existing image")
+    endif()
+endforeach()
 if(tl_gfx1250_k1_tensor_dma AND
         NOT (TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
              AND TL_LLVM_GFX1250_K1_STAGING STREQUAL "scalar"))
@@ -867,14 +880,20 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py" --grouped-mfma32
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-                add_test(NAME llvm-k1-gfx942-grouped-fp8 COMMAND "${Python3_EXECUTABLE}" -B
-                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py" --grouped-fp8
+                set(grouped_fp8_test "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py"
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                add_test(NAME llvm-k1-gfx942-grouped-fp8 COMMAND ${grouped_fp8_test} --grouped-fp8)
+                add_test(NAME llvm-k1-gfx942-grouped-fp8-a COMMAND ${grouped_fp8_test} --grouped-fp8-a)
+                foreach(side a b)
+                    add_test(NAME llvm-k1-gfx942-grouped-fp8-64x16-${side}
+                        COMMAND ${grouped_fp8_test} --grouped-fp8-64x16 ${side})
+                endforeach()
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
                     llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel
                     llvm-k1-gfx90a-catalog llvm-k1-gfx942-catalog llvm-k1-grouped-mfma32
-                    llvm-k1-gfx942-grouped-fp8
+                    llvm-k1-gfx942-grouped-fp8 llvm-k1-gfx942-grouped-fp8-a
+                    llvm-k1-gfx942-grouped-fp8-64x16-a llvm-k1-gfx942-grouped-fp8-64x16-b
                     PROPERTIES LABELS "integration;cpu-assembly")
                 if(TL_ROCJITSU_GFX90A_RUNNER)
                     set_property(TEST llvm-k0-gfx90a-kernel llvm-k1-gfx90a-catalog APPEND
@@ -1102,6 +1121,27 @@ if(BUILD_TESTING)
                             if(TL_LLVM_GFX1250_K1_256X128_KK_DEVICE_ALPHA)
                                 list(APPEND gfx1250_grouped_args --row0-kk-device-alpha)
                             endif()
+                            foreach(layout kn mk)
+                                if(NOT (tl_gfx1250_hhs_row0_${layout} AND TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
+                                        AND TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL))
+                                    continue()
+                                endif()
+                                string(TOUPPER "${layout}" upper)
+                                set(native "${TL_GFX1250_K1_${upper}_HHS_ROW0_NATIVE}")
+                                set(hhs_row0_command ${gfx1250_command} ${gfx1250_grouped_args} --hhs-row0 ${layout})
+                                if(native)
+                                    list(APPEND hhs_row0_command --hhs-row0-native "${native}")
+                                endif()
+                                set(test_name llvm-k1-gfx1250-${layout}-hhs-row0)
+                                add_test(NAME ${test_name} COMMAND ${hhs_row0_command})
+                                set_tests_properties(${test_name} PROPERTIES LABELS "integration;cpu-assembly")
+                                if(TL_ROCJITSU_GFX1250_RUNNER)
+                                    add_test(NAME ${test_name}-rocjitsu COMMAND ${hhs_row0_command}
+                                        --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
+                                        --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" --ld-lld "${TL_LLVM_GFX1250_LLD}")
+                                    set_tests_properties(${test_name}-rocjitsu PROPERTIES LABELS "integration;cpu;rocjitsu")
+                                endif()
+                            endforeach()
                             add_test(NAME llvm-k1-gfx1250-gridbased COMMAND ${gfx1250_command} ${gfx1250_grouped_args})
                             set_tests_properties(llvm-k1-gfx1250-gridbased PROPERTIES LABELS "integration;cpu-assembly")
                             if(TL_ROCJITSU_GFX1250_RUNNER)

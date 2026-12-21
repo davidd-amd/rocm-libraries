@@ -385,8 +385,8 @@ int main(int argc,char** argv) {
                     if (config == profile.name) return profile.request;
                 if (config == app::k1_gfx942_register128_rotate_request.name)
                     return app::k1_gfx942_register128_rotate_request.request;
-                if (config == app::k1_gfx942_scaled_fp8_b_request.name)
-                    return app::k1_gfx942_scaled_fp8_b_request.request;
+                for (const auto* profile : app::k1_gfx942_scaled_fp8_requests)
+                    if (config == profile->name) return profile->request;
                 for (const auto& profile : app::k1_gfx942_typed_requests)
                     if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_full_rectangular_requests)
