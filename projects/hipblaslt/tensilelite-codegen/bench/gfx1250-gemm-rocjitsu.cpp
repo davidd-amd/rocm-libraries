@@ -1563,7 +1563,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
 }
 
 void check_gfx950_stream_k_device_catalog(const char* profile, const char* image,
-                                         const char* symbol, std::string_view row)
+                                         const char* symbol, std::string_view row, bool test_b_alignment = false)
 {
     namespace fixtures = k0_bench::stream_k;
     namespace stream_k = tensilelite::stream_k;
@@ -1588,13 +1588,22 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
     };
 
-    for (const auto& test : catalog->cases) {
+    constexpr fixtures::verification_case b_alignment_cases[]{
+        {{"row180-odd-B-pitch", 65, 67, 513, 2, 4, 1, 0, 0, 2, 0.5f},
+         11, fixtures::fixture_data::periodic, fixtures::block_depth::k128, fixtures::fixture_epilogue::relu_fp32_bias},
+        {{"row180-halfword-B-base", 65, 67, 513, 2, 4, 4, 0, 1, 2, 0.5f},
+         11, fixtures::fixture_data::periodic, fixtures::block_depth::k128, fixtures::fixture_epilogue::relu_fp32_bias},
+    };
+    const auto cases = test_b_alignment ? std::span<const fixtures::verification_case>(b_alignment_cases)
+                                        : std::span<const fixtures::verification_case>(catalog->cases);
+    for (const auto& test : cases) {
         const auto workspace_front = fixtures::workspace_front_guard(test);
         const auto workspace_address = workspace_base + workspace_front * sizeof(float);
         auto data = fixtures::make_problem(test, catalog->formats, catalog->operands);
         auto& args = data.args;
+        const auto shift_b = test_b_alignment ? test.dimensions.shift_b : 0;
         args.a = a_base;
-        args.b = b_base;
+        args.b = b_base + shift_b * sizeof(std::uint16_t);
         args.c = c_base;
         args.d = d_base + guard * output_bytes;
         const auto rows = (args.m + tile.rows - 1) / tile.rows;
@@ -1610,6 +1619,17 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
             k0_bench::store_epilogue(args, epilogue->args);
         }
         const auto packet = fixtures::pack_case(args, test, catalog->parts, tiles, flags_address, workspace_address);
+        constexpr unsigned b_guard_words = 16;
+        constexpr std::uint16_t b_guard = 0x6b3c;
+        constexpr auto b_allocation = b_base - b_guard_words * sizeof(std::uint16_t);
+        std::vector<std::uint16_t> guarded_b;
+        if (test_b_alignment) {
+            const auto front = b_guard_words + shift_b;
+            guarded_b.resize((front + data.b.size() + b_guard_words + 1) / 2 * 2, b_guard);
+            std::copy(data.b.begin(), data.b.end(), guarded_b.begin() + front);
+            std::cout << test.dimensions.name << " B pitch " << args.stride_b << " batch pitch " << args.batch_b
+                      << " base offset " << args.b - b_base << std::endl;
+        }
         const std::vector<float> d(data.expected.size() + 2 * guard, k0_bench::unwritten);
         const std::vector<float> workspace(split_tiles * catalog->parts * values + workspace_front + guard,
                                            k0_bench::unwritten);
@@ -1620,7 +1640,10 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         unsigned checked_partials = 0;
         replay(profile, image, symbol, packet, test.grid, tile.threads, [&](const auto& upload) {
             upload(std::as_bytes(std::span(data.a)), args.a);
-            upload(std::as_bytes(std::span(data.b)), args.b);
+            if (test_b_alignment)
+                upload(std::as_bytes(std::span(guarded_b)), b_allocation);
+            else
+                upload(std::as_bytes(std::span(data.b)), args.b);
             upload_output(upload, data.c, args.c, output);
             upload_output(upload, d, d_base, output);
             upload(std::as_bytes(std::span(workspace)), workspace_base);
@@ -1628,6 +1651,16 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
             if (epilogue)
                 epilogue->upload_to(upload);
         }, [&](const auto& read) {
+            if (test_b_alignment) {
+                constexpr auto expected_guard = std::uint32_t{b_guard} | (std::uint32_t{b_guard} << 16);
+                const auto tail = b_allocation + (guarded_b.size() - b_guard_words) * sizeof(std::uint16_t);
+                for (unsigned i = 0; i < b_guard_words; i += 2) {
+                    const auto offset = i * sizeof(std::uint16_t);
+                    if (std::bit_cast<std::uint32_t>(read(b_allocation + offset)) != expected_guard ||
+                        std::bit_cast<std::uint32_t>(read(tail + offset)) != expected_guard)
+                        throw std::runtime_error("Stream-K changed a B allocation guard");
+                }
+            }
             for (std::size_t i = 0; i < d.size(); ++i) {
                 const auto expected = i < guard || i >= d.size() - guard ? k0_bench::unwritten
                     : fixtures::expected_output(data, split, epilogue ? &*epilogue : nullptr,
@@ -5147,6 +5180,10 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 5 && mode == "--gfx950-stream-k-b-alignment") {
+            check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], "180-32x64-hss-kn", true);
+            return 0;
+        }
         if (argc == 6 && mode == "--gfx950-stream-k-device-catalog") {
             check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], argv[5]);
             return 0;

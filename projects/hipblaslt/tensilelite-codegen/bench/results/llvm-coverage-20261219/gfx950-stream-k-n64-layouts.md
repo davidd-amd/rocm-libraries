@@ -11,7 +11,9 @@ Seven additional named LLVM requests generate the verified four-part DepthU128 H
 
 Both LTO modes retain all 41 records in the 216-byte argument packet and wave64 with 256 threads. Each image reproduces the earlier CPU-verified assembly and code object. Replays compare 75,177 D values per image with the pinned writer and check all four FP32 planes, markers, tails, active epilogues and malformed launches. [Image hashes and CPU evidence](gfx950-stream-k-n64-native.tsv)
 
-The generated profiles use 6,788 bytes of LDS, 140 VGPRs and zero private memory. LTO off reports zero scalar spills and LTO on reports two. All 116 earlier named assemblies stay byte-identical. These profiles use explicit named selection. GPU timing is pending.
+The generated profiles use 6,788 bytes of LDS, 140 VGPRs and zero private memory. LTO off reports zero scalar spills and LTO on reports two. All 116 earlier named assemblies stay byte-identical. The K/N HSS source row 180 now also selects the same named image through the four-part catalog command. The other layouts use explicit named selection. GPU timing is pending.
+
+The K/N HSS writer uses `VectorWidthB: 2` as a local layout and scheduling parameter. The LLVM request uses scalar staging and one FP32 value per workspace component. The selector validates the writer's declared width for this exact source row. Separate CPU fixtures use B leading dimension 69 and, separately, a two-byte B base shift. Each matches the native writer for all 8,710 output cells and 34,840 partials across two batches, with even batch pitch and untouched B, D and workspace guards. The other 206 catalog records retain their selection results. [Exact catalog and alignment receipt](gfx950-stream-k-hss180-yaml.tsv)
 
 ```bash
 out=$(mktemp -d)

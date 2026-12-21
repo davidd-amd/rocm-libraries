@@ -1185,6 +1185,7 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         catalog_mode mode;
         const char* name;
         const kernel::request* request;
+        int source_vector_width_b = 1;
     };
     static constexpr std::array profiles{
         profile{31, "0uR2gHqhhqja", catalog_mode::stream_k_two, "k0-160x32-sk5-split2",
@@ -1213,6 +1214,8 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_64x32_hhs_request},
         profile{180, "0uR2gHqaPdee", catalog_mode::stream_k_four, "k0-32x32-sk5-split4-depth128-hhs-kn",
                 &k0_stream_k_split4_32x32_hhs_request},
+        profile{180, "0uR2gHqlaUIP", catalog_mode::stream_k_four, "k0-32x64-sk5-split4-depth128-hss-kn",
+                &k0_stream_k_split4_32x64_hss_request, 2},
         profile{169, "0uR2gHv9yHsG", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-b-k",
                 &k0_stream_k_split4_b_k_request},
         profile{158, "0uR2gHnfFCIg", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-a-free-b-k",
@@ -1307,13 +1310,14 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         throw std::runtime_error("Stream-K row has an unverified v3 queue, workspace, or traversal contract");
 
     const auto packing = static_cast<int>(config.workspace_packing);
+    const auto source_vector_width_b = match == profiles.end() ? 1 : match->source_vector_width_b;
     if (!field(&geometry::source_swap, "SourceSwap") ||
         !field(&geometry::activation_fused, "ActivationFused") ||
         supplied(&geometry::activation_func_call).value_or(false) ||
         field(&geometry::global_write_width, "GlobalWriteVectorWidth") != packing ||
         field(&geometry::store_width, "StoreVectorWidth") != packing ||
         supplied(&geometry::vector_width_a).value_or(1) != packing ||
-        supplied(&geometry::vector_width_b).value_or(1) != 1 ||
+        supplied(&geometry::vector_width_b).value_or(1) != source_vector_width_b ||
         field(&geometry::m_multiple, "AssertFree0ElementMultiple") != 1 ||
         field(&geometry::n_multiple, "AssertFree1ElementMultiple") != 1 ||
         field(&geometry::k_multiple, "AssertSummationElementMultiple") != 1 ||

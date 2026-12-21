@@ -235,6 +235,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         if tile_columns == 64 and output_encoding == "f32":
             if precision == "hss" and axes == "kn":
                 subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
+                subprocess.run([*runner, "--gfx950-stream-k-b-alignment"], check=True, env=env)
             else:
                 replay = [*runner, "--gfx950-stream-k-32x64-layout", precision, axes]
                 for check in ("parts", "markers", "epilogue", "rejections"):
@@ -628,7 +629,8 @@ def verify_stream_k_catalog(args, work):
         2: {31: "k0-160x32-sk5-split2"},
         3: {31: "k0-160x32-sk5-split3", 111: "k0-160x32-sk5-split3-depth64"},
         4: {166: "k0-128x32-sk5-split4-depth128", 170: "k0-96x32-sk5-split4-depth128",
-            175: "k0-64x32-sk5-split4-depth128", 181: "k0-32x32-sk5-split4-depth128"},
+            175: "k0-64x32-sk5-split4-depth128", 181: "k0-32x32-sk5-split4-depth128",
+            180: "k0-32x64-sk5-split4-depth128-hss-kn"},
     }
     for parts, expected in profiles.items():
         schedule = ["--stream-k-parts", str(parts)]
@@ -659,13 +661,29 @@ def verify_stream_k_catalog(args, work):
     wrong_vector = work / "origami-wrong-vector-layout.yaml"
     wrong_vector.write_text(catalog.read_text().replace("VectorWidthA: 4", "VectorWidthA: 1")
                             .replace("VectorWidthA: 2", "VectorWidthA: 1"))
+    source = catalog.read_text()
+    row180_faults = {
+        "b-width": ("VectorWidthB: 2", "VectorWidthB: 1"),
+        "mapping": ("WorkGroupMapping: 0", "WorkGroupMapping: 1"),
+        "prefetch": ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
+        "packet": ("UseUniversalArgs: true", "UseUniversalArgs: true\n    KernArgsVersion: 2"),
+    }
     rejected = work / "rejected.s"
+    for label, (old, new) in row180_faults.items():
+        fixture = work / f"origami-row180-wrong-{label}.yaml"
+        fixture.write_text(source.replace(old, new))
+        result = subprocess.run([args.program, "--emit-k0-yaml", fixture, "--output", rejected,
+                                 "--solution-index", "180", "--stream-k-parts", "4"],
+                                capture_output=True, text=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError(f"Stream-K HSS row 180 accepted the wrong {label}")
     for fixture, options in (
         (catalog, ["--solution-index", "31"]),
         (catalog, ["--stream-k-parts", "3"]),
         (catalog, ["--solution-index", "111", "--stream-k-parts", "2"]),
         (catalog, ["--solution-index", "31", "--stream-k-parts", "4"]),
         (catalog, ["--solution-index", "170", "--stream-k-parts", "3"]),
+        (catalog, ["--solution-index", "180", "--stream-k-parts", "3"]),
         (altered, ["--solution-index", "31", "--stream-k-parts", "2"]),
         (altered, ["--solution-index", "170", "--stream-k-parts", "4"]),
         (altered, ["--solution-index", "181", "--stream-k-parts", "4"]),

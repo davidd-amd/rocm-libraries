@@ -86,6 +86,14 @@ Solutions:
   MIWaveTile: [1, 1]
   DepthU: 128
   StaggerUStride: 256
+- SolutionIndex: 180
+  SolutionUID: 0uR2gHqlaUIP
+  MacroTile0: 32
+  MacroTile1: 64
+  MIWaveTile: [1, 2]
+  DepthU: 128
+  StaggerUStride: 256
+  VectorWidthB: 2
 - SolutionIndex: 166
   SolutionUID: 0uR2gHqlOZJ0
   MacroTile0: 128
