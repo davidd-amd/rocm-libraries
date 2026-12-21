@@ -37,6 +37,11 @@ if(TL_ROCJITSU_GFX950_RUNNER OR TL_ROCJITSU_GFX950_CONFIG)
         message(FATAL_ERROR "gfx950 rocJitsu tests require assembly checks, the LLVM SDK and LDS pilot, a runner, and a simulator configuration")
     endif()
 endif()
+set(TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE "" CACHE FILEPATH "Optional pinned ROCm 7.2.4 gfx950 K1 HHS solution 475760 image")
+if(TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE AND
+        (NOT TL_ROCJITSU_GFX950_RUNNER OR NOT EXISTS "${TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE}"))
+    message(FATAL_ERROR "The gfx950 K1 HHS v2 reference requires its code object and the gfx950 rocJitsu runner")
+endif()
 set(TL_GFX1250_EQUALITY_CATALOG "" CACHE FILEPATH "Optional pinned gfx1250 96-CU HHS Equality YAML for StaticGrid tests")
 if(TL_GFX1250_EQUALITY_CATALOG AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS
         AND TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
@@ -852,9 +857,13 @@ if(BUILD_TESTING)
                         --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
                         --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 endforeach()
+                add_test(NAME llvm-k1-grouped-mfma32 COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py" --grouped-mfma32
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
                     llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel
-                    llvm-k1-gfx90a-catalog llvm-k1-gfx942-catalog
+                    llvm-k1-gfx90a-catalog llvm-k1-gfx942-catalog llvm-k1-grouped-mfma32
                     PROPERTIES LABELS "integration;cpu-assembly")
                 if(TL_ROCJITSU_GFX90A_RUNNER)
                     set_property(TEST llvm-k0-gfx90a-kernel llvm-k1-gfx90a-catalog APPEND
@@ -881,7 +890,9 @@ if(BUILD_TESTING)
                     --program "$<TARGET_FILE:generator-llvm-ordinary>"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 add_test(NAME llvm-k1-gfx950-release-v2 COMMAND ${gfx950_k1_release_v2_test})
-                set_tests_properties(llvm-k1-gfx950-release-v2 PROPERTIES LABELS "integration;cpu-assembly")
+                add_test(NAME llvm-k1-gfx950-release-v2-hhs COMMAND ${gfx950_k1_release_v2_test} --hhs)
+                set_tests_properties(llvm-k1-gfx950-release-v2 llvm-k1-gfx950-release-v2-hhs
+                    PROPERTIES LABELS "integration;cpu-assembly")
                 if(TL_ROCJITSU_GFX950_RUNNER)
                     find_program(TL_LLVM_GFX950_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
                         NO_DEFAULT_PATH REQUIRED)
@@ -889,11 +900,18 @@ if(BUILD_TESTING)
                     if(TL_ROCJITSU_GFX950_K1_RELEASE_V2_IMAGE)
                         list(APPEND gfx950_k1_release_v2_native --native "${TL_ROCJITSU_GFX950_K1_RELEASE_V2_IMAGE}")
                     endif()
+                    set(gfx950_k1_release_v2_hhs_native)
+                    if(TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE)
+                        list(APPEND gfx950_k1_release_v2_hhs_native --native "${TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE}")
+                    endif()
+                    set(gfx950_k1_release_v2_replay_args --rocjitsu-runner "${TL_ROCJITSU_GFX950_RUNNER}"
+                        --rocjitsu-config "${TL_ROCJITSU_GFX950_CONFIG}" --ld-lld "${TL_LLVM_GFX950_LLD}")
                     add_test(NAME llvm-k1-gfx950-release-v2-rocjitsu COMMAND ${gfx950_k1_release_v2_test}
-                        --rocjitsu-runner "${TL_ROCJITSU_GFX950_RUNNER}"
-                        --rocjitsu-config "${TL_ROCJITSU_GFX950_CONFIG}" --ld-lld "${TL_LLVM_GFX950_LLD}"
-                        ${gfx950_k1_release_v2_native})
-                    set_tests_properties(llvm-k1-gfx950-release-v2-rocjitsu PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        ${gfx950_k1_release_v2_replay_args} ${gfx950_k1_release_v2_native})
+                    add_test(NAME llvm-k1-gfx950-release-v2-hhs-rocjitsu COMMAND ${gfx950_k1_release_v2_test}
+                        --hhs ${gfx950_k1_release_v2_replay_args} ${gfx950_k1_release_v2_hhs_native})
+                    set_tests_properties(llvm-k1-gfx950-release-v2-rocjitsu llvm-k1-gfx950-release-v2-hhs-rocjitsu
+                        PROPERTIES LABELS "integration;cpu;rocjitsu")
                     add_test(NAME llvm-k0-gfx950-stream-k-rocjitsu COMMAND ${stream_k_test}
                         --rocjitsu-runner "${TL_ROCJITSU_GFX950_RUNNER}"
                         --rocjitsu-config "${TL_ROCJITSU_GFX950_CONFIG}" --ld-lld "${TL_LLVM_GFX950_LLD}")

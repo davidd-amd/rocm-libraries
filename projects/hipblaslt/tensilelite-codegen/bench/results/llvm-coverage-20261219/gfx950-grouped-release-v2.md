@@ -20,6 +20,8 @@ The pinned solution uses FP16 A/B, FP32 accumulation and C/D, K-contiguous A, N-
 
 The replay compares default, aligned, skewed nine-record, and sparse 129-record inputs. It also checks both D allocation guards and the complete packed or external argument allocation. The prior installed hipBLASLt public selector found no gfx950 grouped solution for the skewed nine-record case within a 128 MiB workspace allowance. Direct dispatch of the identified kernel reaches and checks that case. The evidence covers raw CPU replay. Physical loader acceptance of the descriptor difference, public API integration, and timing remain open. This named profile has no automatic catalog admission. See the [earlier public selector results](../k0-k1-cpu-campaign-20261218/README.md) and [pinned release catalog evidence](grouped-k1-production-abi.tsv).
 
+See the [FP16-output v2 comparison](gfx950-grouped-release-v2-hhs.md) for the separate HHS profile.
+
 ## Extract the original
 
 The `.co` comes from ROCm 7.2.4 hipBLASLt 1.2.2, revision `dabb6df2b9`. Set `rocm` to that installation or unpacked package root. The extraction command works with its `clang-offload-bundler`.

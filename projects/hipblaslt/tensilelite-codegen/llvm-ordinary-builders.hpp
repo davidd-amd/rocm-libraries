@@ -46,6 +46,7 @@ enum class matrix_instruction { mfma, mfma_32, mfma_32x32x8, wmma_16, wmma_16_gf
 constexpr matrix_instruction matrix_instruction_for(kernel::target processor, unsigned matrix_k = 16) {
     switch (processor) {
     case kernel::target::gfx90a:
+    case kernel::target::gfx942:
         return matrix_k == 8 ? matrix_instruction::mfma_32x32x8 : matrix_instruction::mfma;
     case kernel::target::gfx950:
         return matrix_k == 32 ? matrix_instruction::mfma_32 : matrix_instruction::mfma;

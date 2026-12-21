@@ -324,6 +324,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
     const bool fixed_depth = expected->depth_u != app::k1_configuration.depth_u ||
         expected->wave_fragments.size() > 1;
+    const bool gfx942_mfma32_64x64 = gfx942_typed && expected->mfma == std::array{32u, 32u, 8u}
+        && expected->macro_tile == std::array{64u, 64u};
+    if (gfx942_mfma32_64x64 && config.depth_u != 32 && config.depth_u != 64)
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx942 K1 64x64 MFMA32x32x8 requires DepthU 32 or 64"};
     if (gfx942_typed && fixed_depth && config.depth_u != expected->depth_u)
         return diagnostic{error_code::invalid_configuration,
                           "Fixed gfx942 K1 profile requires DepthU " + std::to_string(expected->depth_u)};

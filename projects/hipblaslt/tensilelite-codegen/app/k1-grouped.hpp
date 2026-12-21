@@ -9,13 +9,13 @@
 namespace tensilelite::codegen::k1 {
 
 // The installed ROCm 7.2 universal v2 record groups all matrices before strides.
-inline constexpr auto release_v2_layout = [] {
-    constexpr std::array<Argument, 22> base{{
+constexpr auto make_release_v2_layout(Value cd_pointer) {
+    const std::array<Argument, 22> base{{
         {"Gemm info", Value::U32}, {"kernel info0", Value::U32},
         {"kernel info1", Value::U32}, {"numWG", Value::U32},
         {"SizesFree0", Value::U32}, {"SizesFree1", Value::U32},
         {"SizesFree2", Value::U32}, {"SizesSum0", Value::U32},
-        {"D", Value::F32Pointer}, {"C", Value::F32Pointer},
+        {"D", cd_pointer}, {"C", cd_pointer},
         {"A", Value::F16Pointer}, {"B", Value::F16Pointer},
         {"strideD0", Value::U32}, {"strideD1", Value::U32},
         {"strideC0", Value::U32}, {"strideC1", Value::U32},
@@ -27,7 +27,10 @@ inline constexpr auto release_v2_layout = [] {
     const auto next = std::copy(base.begin(), base.end(), fields.begin());
     std::copy(app::gemm_optional_output_launch_fields.begin(), app::gemm_optional_output_launch_fields.end(), next);
     return make_packed_launch_argument_layout(fields);
-}();
+}
+inline constexpr auto release_v2_layout = make_release_v2_layout(Value::F32Pointer);
+inline constexpr auto release_v2_hhs_layout = make_release_v2_layout(Value::F16Pointer);
+static_assert(app::same_gemm_packet_shape(release_v2_layout, release_v2_hhs_layout));
 static_assert(release_v2_layout.payload_bytes == 140);
 static_assert(release_v2_layout.segment_bytes == 144);
 

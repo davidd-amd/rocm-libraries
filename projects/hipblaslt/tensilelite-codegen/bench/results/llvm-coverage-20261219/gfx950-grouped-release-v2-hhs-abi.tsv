@@ -1,0 +1,4 @@
+image	args	arg_version	metadata_bytes	descriptor_bytes	preload	preload_offset	lds	vgprs	sgprs	scratch	vgpr_spills	sgpr_spills	sha256
+native	29	2	144	0	11	0	6528	60	70	0	0	0	440d739795be0c7197e28ff60e13413517fff75fad9c0b0e71f7a235015b74de
+OFF	29	2	144	144	11	0	6528	108	74	0	0	0	795c3d1bc18b5fa8bd104272ee5eb61fac2431ccd5f5dd28607eef9d72511568
+ON	29	2	144	144	11	0	6528	100	76	0	0	0	7c64238c99158d657bb8183ffc5b57eef366ed5f09962c5cacedb020a362e0f3

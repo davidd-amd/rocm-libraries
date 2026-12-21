@@ -2257,16 +2257,47 @@ def verify_gfx942_register_rotation(args, work):
             raise ValueError("gfx942 grouped rotation accepted an unverified configuration")
 
 
+def verify_grouped_mfma32(args, work):
+    reference = metadata_contract(assemble(args, args.reference, work / "mfma32-reference.o"))
+    for precision, suffix in (("f16", "-hhs"), ("f32", "")):
+        profile = "k1-64x64-mfma-32x32x8" + suffix
+        expected = {
+            **reference,
+            "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"},
+            "args": [{**field, "value_type": precision} if field["name"] in ("C", "D") else field
+                     for field in reference["args"]],
+        }
+        command = [args.program, "--emit-config", profile, "--target"]
+        for target, depth, lds in (("gfx90a", 32, 25856), ("gfx942", 32, 25856), ("gfx942", 64, 51712)):
+            qualifiers = ("--depth-u", "64") if depth == 64 else ()
+            first, repeat = (work / f"{target}-{precision}-{depth}-{attempt}.s" for attempt in ("first", "repeat"))
+            for output in (first, repeat):
+                subprocess.run([*command, target, "--output", output, *qualifiers], check=True)
+            verify_cdna_pair(args, first, repeat, expected, 144, lds, target=target,
+                             matrix_opcode=rb"v_mfma_f32_32x32x8_?f16 ", require_spill_free=True)
+        incompatible = (("--prefetch", "1"), ("--operand-layout", "b-k"),
+                        ("--cd-format", "bf16"), ("--ab-format", "bf16"))
+        for qualifiers in (("--depth-u", "128"), *incompatible,
+                           *(("--depth-u", "64", *option) for option in incompatible)):
+            rejected = work / f"gfx942-{precision}-rejected.s"
+            result = subprocess.run([*command, "gfx942", "--output", rejected, *qualifiers], capture_output=True)
+            if result.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 grouped MFMA32 accepted {qualifiers}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--target", choices=("gfx942", "gfx90a"), default="gfx942")
+    parser.add_argument("--grouped-mfma32", action="store_true")
     add_gfx90a_replay_arguments(parser)
     args = parser.parse_args()
     validate_gfx90a_replay_arguments(parser, args)
     with TemporaryDirectory(prefix="tl-k1-yaml-") as work:
-        if args.target == "gfx90a":
+        if args.grouped_mfma32:
+            verify_grouped_mfma32(args, Path(work))
+        elif args.target == "gfx90a":
             verify_gfx90a_catalog(args, Path(work))
             verify_gfx90a_hhs_catalog(args, Path(work))
             verify_gfx90a_fixed_grouped_catalog(args, Path(work))

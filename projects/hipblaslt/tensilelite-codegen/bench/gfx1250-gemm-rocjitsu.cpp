@@ -5834,6 +5834,15 @@ int main(int argc, char** argv)
             }
             return 0;
         }
+        if (mode == "--gfx942-k1-mfma32-anchor" && (argc == 6 || argc == 7)) {
+            const std::string_view format = argv[5];
+            const std::string_view depth = argc == 7 ? argv[6] : "32";
+            if ((format != "hhs" && format != "hss") || (depth != "32" && depth != "64"))
+                throw std::invalid_argument("expected --gfx942-k1-mfma32-anchor hhs|hss [32|64]");
+            const auto storage = format == "hhs" ? matrix_storage::f16 : matrix_storage::f32;
+            check_gfx942_k1_fragments(argv[1], argv[2], argv[3], {64, 64}, depth == "64" ? 64 : 32, storage);
+            return 0;
+        }
         if (mode == "--gfx942-k1-fragmented" && argc == 9) {
             const std::string_view shape = argv[5], format = argv[6], axes = argv[7], depth = argv[8];
             const bool narrow = shape == "16x128" && (format == "hhs" || format == "hss") &&
@@ -6263,9 +6272,10 @@ int main(int argc, char** argv)
                                           ROCJITSU_CODE_TARGET_GFX1100);
             return 0;
         }
-        if (argc == 5 && mode == "--gfx950-k1-release-v2") {
+        if (argc == 5 && (mode == "--gfx950-k1-release-v2" || mode == "--gfx950-k1-release-v2-hhs")) {
+            const auto output = mode.ends_with("-hhs") ? matrix_storage::f16 : matrix_storage::f32;
             grouped_replay_options options{.high_addresses = true, .target = ROCJITSU_CODE_TARGET_GFX950,
-                .workgroup_word = 1 | (1 << 16), .verify_record_workspace = true,
+                .output = output, .workgroup_word = 1 | (1 << 16), .verify_record_workspace = true,
                 .operand_padding = {512, 512}, .verify_output_bytes = true,
                 .packet = k1_bench::argument_packet::release_v2};
             for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {

@@ -1646,7 +1646,10 @@ static kernel::generated generate_for_abi(kernel::target processor, kernel::conf
         }
         break;
     case kernel::configuration_id::k1:
-        symbol = abi == kernarg_abi::release_v2 ? "tensilelite_grouped_release_v2" : k1::kernel_symbol;
+        symbol = k1::kernel_symbol;
+        if (abi == kernarg_abi::release_v2)
+            symbol = config.cd == kernel::cd_format::f16 ? "tensilelite_grouped_release_v2_hhs"
+                                                        : "tensilelite_grouped_release_v2";
         break;
     case kernel::configuration_id::k0_16x16:
         symbol = "tensilelite_ordinary_16x16";
@@ -1676,10 +1679,13 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                             kernarg_abi::standalone_v3);
 }
 
-kernel::generated generate_gfx950_grouped_release_v2() {
+kernel::generated generate_gfx950_grouped_release_v2(kernel::cd_format cd) {
+    if (cd != kernel::cd_format::f32 && cd != kernel::cd_format::f16)
+        throw std::invalid_argument("gfx950 grouped release v2 requires FP32 or FP16 C/D");
     auto config = app::k1_configuration;
+    config.cd = cd;
     config.launch = kernel::launch_restriction::grouped_single_split;
-    config.launch_layout = k1::release_v2_layout;
+    config.launch_layout = cd == kernel::cd_format::f16 ? k1::release_v2_hhs_layout : k1::release_v2_layout;
     return generate_for_abi(kernel::target::gfx950, kernel::configuration_id::k1, config, nullptr,
                             kernel::llvm_scheduler::default_strategy, default_pipeline(), grouped_tensor_dma::off,
                             kernarg_abi::release_v2);
