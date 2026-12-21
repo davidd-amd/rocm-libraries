@@ -589,6 +589,46 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
     const auto packing = static_cast<unsigned>(config.workspace_packing);
     const bool vector_access = config.workspace_memory != kernel::stream_k_workspace_memory::scalar;
     const bool quad_exchange = config.workspace_memory == kernel::stream_k_workspace_memory::packed_quad;
+    if (packing == 4 && config.macro_tile == std::array{32u, 64u}) {
+        constexpr unsigned mfma_extent = 16;
+        constexpr unsigned threads = wave_size * waves_per_axis * waves_per_axis;
+        const auto [fragment_rows, fragment_columns] = config.wave_fragments;
+        if (threads != config.max_workgroup_size || vector_access ||
+            (config.wave_fragments != kernel::fragment_grid{1, 2} &&
+             config.wave_fragments != kernel::fragment_grid{2, 1}))
+            throw std::invalid_argument("Packed 32x64 Stream-K requires the verified scalar-memory wave layouts");
+        const unsigned wave_rows = config.macro_tile[0] / (mfma_extent * fragment_rows);
+        const unsigned wave_columns = config.macro_tile[1] / (mfma_extent * fragment_columns);
+        auto* lane = ir.CreateURem(workitem, ir.getInt32(wave_size));
+        auto* wave = ir.CreateUDiv(workitem, ir.getInt32(wave_size));
+        auto* lane_m = ir.CreateURem(lane, ir.getInt32(mfma_extent));
+        auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(mfma_extent));
+        auto* native_lane_base = ir.CreateMul(ir.CreateUDiv(lane_m, ir.getInt32(packing)),
+                                              ir.getInt32(mfma_extent));
+        auto* packed_component = ir.CreateURem(lane_m, ir.getInt32(packing));
+        for (unsigned fragment = 0; fragment < fragments; ++fragment) {
+            auto* block_m = ir.CreateAdd(ir.CreateMul(ir.CreateURem(wave, ir.getInt32(wave_rows)),
+                                                      ir.getInt32(fragment_rows)),
+                                         ir.getInt32(fragment / fragment_columns));
+            auto* block_n = ir.CreateAdd(ir.CreateMul(ir.CreateUDiv(wave, ir.getInt32(wave_rows)),
+                                                      ir.getInt32(fragment_columns)),
+                                         ir.getInt32(fragment % fragment_columns));
+            auto* native_wave = ir.CreateAdd(ir.CreateURem(block_m, ir.getInt32(wave_rows)),
+                ir.CreateMul(ir.CreateURem(block_n, ir.getInt32(wave_columns)), ir.getInt32(wave_rows)));
+            auto* ordinal = ir.CreateAdd(ir.CreateUDiv(block_m, ir.getInt32(wave_rows)),
+                ir.CreateMul(ir.CreateUDiv(block_n, ir.getInt32(wave_columns)), ir.getInt32(fragment_rows)));
+            auto* serial_base = ir.CreateAdd(native_lane_base,
+                ir.CreateAdd(ir.CreateMul(native_wave, ir.getInt32(wave_size)),
+                             ir.CreateMul(ordinal, ir.getInt32(threads))));
+            auto* column = ir.CreateMul(lane_group, ir.getInt32(fragment_elements));
+            for (unsigned element = 0; element < fragment_elements; ++element) {
+                auto* serial = ir.CreateAdd(serial_base, ir.CreateAdd(column, ir.getInt32(element)));
+                auto* offset = ir.CreateAdd(ir.CreateMul(serial, ir.getInt32(packing)), packed_component);
+                access_slot(fragment * fragment_elements + element, offset);
+            }
+        }
+        return accumulator;
+    }
     if (vector_access && packing != 4)
         throw std::invalid_argument("Vector Stream-K memory requires four packed workspace components");
     if (packing != 1 && (config.wave_fragments.columns != 1 || config.wave_fragments.rows != packing ||
@@ -1282,7 +1322,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && (config.operands == kernel::operand_layout{} || b_contiguous_k);
         const bool m_contiguous_a = (fp32_output || fp16_output) && host_alpha_depth_loop
             && config.operands.a == kernel::contiguous_axis::free;
-        const bool full_depth_row0 = (kn_hss || (fp32_output && m_contiguous_a)) && single_bank_depth_loop
+        const bool full_depth_row0 = (kn_hss || kk_hss || (fp32_output && m_contiguous_a)) && single_bank_depth_loop
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);

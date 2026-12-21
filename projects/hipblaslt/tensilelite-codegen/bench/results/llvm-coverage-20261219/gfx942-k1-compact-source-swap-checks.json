@@ -1,0 +1,297 @@
+{
+  "target": "gfx942",
+  "verified_standalone_baseline": "34cbc04ea79c1a00b46d5f9892f4fe768b5b23be",
+  "catalog_revision": "e5f73a02845b4d3458fb4cf7c590de2e0357948c",
+  "writer_revision": "72b46468583fbf282b8b207e756133547aefc3ad",
+  "selected_rows": 42,
+  "existing_programs_per_lto": 30,
+  "kernarg_fields": 22,
+  "kernarg_bytes": 104,
+  "packed_record_bytes": 88,
+  "external_record_bytes": 196,
+  "native_ordinary_allocations": 14,
+  "native_padded_allocations": 28,
+  "native_slack_each_side_bytes": 32,
+  "all_llvm_operand_slack_bytes": 0,
+  "composed_admission_count_before": 573,
+  "composed_source_apply_check_passed": true,
+  "lto": {
+    "off": {
+      "counts": {
+        "catalog_files": 42,
+        "catalog_rows": 25741,
+        "accepted_before": 559,
+        "accepted_after": 601,
+        "prior_affected_assemblies_matched": 42
+      },
+      "programs": {
+        "HHS-16x16-32": {
+          "assembly_sha256": "3d5eb134cc27a386c924f22cca0a8ec9526aefa78ff0ac4f8f8023399ffd4ffd",
+          "hsaco_sha256": "c8885ca5e5efafc2f81057a14c1b2aaca75b2c0764c293cff4217fc2e5ca21e3"
+        },
+        "HHS-32x16-32": {
+          "assembly_sha256": "c84e69ec3a274c9f172ae5b035c1e444a8c82282ee09c7eea4cdf4b389509afb",
+          "hsaco_sha256": "8a82c8d82d36cec12a3cae5c166c69700ea6ac5c66732cc838b991b136ae4fd0"
+        },
+        "HHS-64x16-32": {
+          "assembly_sha256": "2dd08966f95ae22811bae80d8c107dd5f1950e4ad593d627fd75d101dde782f0",
+          "hsaco_sha256": "953c559e805975f587d384c6586c5078fd910aa96d0cc7aa8179d9106e8af9f3"
+        },
+        "HHS-32x32-32": {
+          "assembly_sha256": "f44b5b89c1fadc06679cbe1071dfb331799fec3f09a477f16b2ebaa8de6bc3f0",
+          "hsaco_sha256": "4e152b5dabd4cffdc757825e77918133abf171610dc9caf3ca1309815293471c"
+        },
+        "HHS-16x64-32": {
+          "assembly_sha256": "0d0bb10afd8d238aacac5167b39205de0272cd8c6fbbd4dac41bd0c1a744ed16",
+          "hsaco_sha256": "b20baeff4247c8b502cfd4dc4c03ce8673688a131937240a7042e4cdf0a8acdd"
+        },
+        "HHS-16x16-64": {
+          "assembly_sha256": "41d9e0e75546d078bb9747fff3c0c0f2967d78c26141fb7fc8c3655573c8c121",
+          "hsaco_sha256": "03479279cbf70343a5db894e76c5bfc5eb658a24ffdc9066280ab440eea28cab"
+        },
+        "HHS-32x16-64": {
+          "assembly_sha256": "02a789630040e372bd321d0769f3a6ed7ce9953f612c7b01edd55a7fec06025a",
+          "hsaco_sha256": "672ac46e003fd0542dedd0757285187a3d169b930fdd17cad4632d30b7c01411"
+        },
+        "HHS-64x16-64": {
+          "assembly_sha256": "488a85c9916ac27a9d3d1ebbbe988485ffa80e40993e6ff420126a48e03706d0",
+          "hsaco_sha256": "93d8941811bdb6f39e15d87818b9cd7ad3134122815d30a007ebe38be1e0cd91"
+        },
+        "HHS-32x32-64": {
+          "assembly_sha256": "23b098ad38edc5c281d3353dd56a9ae757a66cba5cc12d888add778b4cf64c28",
+          "hsaco_sha256": "66b8b86a374e7908945c307cb0d298646e2e37e03d359f5720c11adc2d4f9498"
+        },
+        "HHS-16x64-64": {
+          "assembly_sha256": "973062e6ea8f3de1c2dbc6a4224e4beefdfa79b63dad7dc92288fc932bac0366",
+          "hsaco_sha256": "806e9cf0d1a7d4c55b8bb7c711dd2c4778ddb2accfce531abbb117e7dec54e9d"
+        },
+        "HHS-16x16-128": {
+          "assembly_sha256": "43a8fee2c2cba4abf27ed02a586fab26204fcb03225c7716510575e45395ebf1",
+          "hsaco_sha256": "278ad613d906e684c545e15d245715b0f35d385c9d558129b1b04b5b5a1e3150"
+        },
+        "HHS-32x16-128": {
+          "assembly_sha256": "d5ba07ff59b051e56205eb5dfca9661d9fdce36b6b2c98b7ad623be9f5d0ed54",
+          "hsaco_sha256": "7dbdba56a0a62e5c261f3e5fc97dfb80227ede2bf197f5ab39fed5be61187618"
+        },
+        "HHS-64x16-128": {
+          "assembly_sha256": "e8e4c87efa889af536dcf6f57f20207e5895718250238e62a60af6fef5935403",
+          "hsaco_sha256": "77e864c8411d529f3997f1d27a2633a632790dee7293d44b090edfcfda0c158a"
+        },
+        "HHS-32x32-128": {
+          "assembly_sha256": "287445a176f31a351795588a312efd433aede382f280fe55af708ffbbd80ab34",
+          "hsaco_sha256": "dafdd2e96c2925ba0380db232ec7489241a5fcbd979a9e19693223e9a493787a"
+        },
+        "HHS-16x64-128": {
+          "assembly_sha256": "c8cdd17a421ea0f26a264b18180636297b09fd2e64d783844aaba448540717ed",
+          "hsaco_sha256": "637c3d29188576ed04689f98e6bb20b4b72cc649bbf4a81b54c5d197857e08f1"
+        },
+        "HSS-16x16-32": {
+          "assembly_sha256": "ebeaa83c10ef48df296c6261b3a1d3939664d394d3efcc8256378ee6551496ad",
+          "hsaco_sha256": "ffd15f14cc87b649c3a0daa0fe1d6f8e04034c33d1119c36be69e9c4bb216817"
+        },
+        "HSS-32x16-32": {
+          "assembly_sha256": "355c551867995bd6e033354f29d1ee9630b3d477ddcc3a361135f8bc94ec7213",
+          "hsaco_sha256": "b6783c86fd97ee4491dd8ad1bee50b8d1accc70db3d70429b3d77930dc14cc9d"
+        },
+        "HSS-64x16-32": {
+          "assembly_sha256": "17e964c2cdc0496bf23e2d80283366ad44ae3e02b11415eee34874cb61c09f33",
+          "hsaco_sha256": "f49b070bad5b8e261e732917feda828bc3dad76a3f4d7abfe43096b6645671d7"
+        },
+        "HSS-32x32-32": {
+          "assembly_sha256": "e858234b88c247e7268e945112b3c8e6ed03cf39c53a2b83e76c5f158e7b1efb",
+          "hsaco_sha256": "090d0f05362dee644d389f48112760f6f2db0c45981160e99ff3022a0cea55f5"
+        },
+        "HSS-16x64-32": {
+          "assembly_sha256": "9a2fcdf381b0b8d06a7f63713a3b3d5face070254d10483fadb9679f3d2e5490",
+          "hsaco_sha256": "137bf68fcd1b3974761877526a2d654c8e1b7bf22ac180bfc4689ff84f7ed760"
+        },
+        "HSS-16x16-64": {
+          "assembly_sha256": "a20ecfb606849cba0cccd95812016fb72f58430f392e05fc4af4c0979a90d49d",
+          "hsaco_sha256": "723cb1baa56ac37de62b777ae7bb5eb3856a9fdc9344d5135b268645cdb8cee1"
+        },
+        "HSS-32x16-64": {
+          "assembly_sha256": "3a46c3858d1a845e3ae354c5370f57f470af8d83b7648f9ce16a0df4454204cb",
+          "hsaco_sha256": "2a872b8b2f35b9a423757d4a56d6b97eca96676d5db8e5c56495708d95798fe1"
+        },
+        "HSS-64x16-64": {
+          "assembly_sha256": "effc26ffe80a21d64efde9f197fa71be668999bf070fd3bc5881705c5917aa61",
+          "hsaco_sha256": "3e22a4ef539d10794f5d613ec08b67f9a78bb84d6e54eba056a2800e709dede8"
+        },
+        "HSS-32x32-64": {
+          "assembly_sha256": "086a49635d594449fc6220afb431b84c43a15134f30743271a7bef9a398a7e2a",
+          "hsaco_sha256": "c5b52235ed60f9e3d30267a70ecaee5345dc24ecededfc03cf87ce3d5ecfc633"
+        },
+        "HSS-16x64-64": {
+          "assembly_sha256": "77ecf6070982c101fc3f78dd7dac1ed01170be1681772e1ebb89f9bc955da5ca",
+          "hsaco_sha256": "d351d9c9fa92dc4fa3869d3842a483f42571aec1660166a426d8fe5bf8d9bcfa"
+        },
+        "HSS-16x16-128": {
+          "assembly_sha256": "67bd656eb1c8463efe1b0aba0efad8c9b99bf7faeba4b28e6621001ea54ef73b",
+          "hsaco_sha256": "e58994cd99d8c44b0d65c556e6b76418c6df92a8acd16e90d381f268d1574231"
+        },
+        "HSS-32x16-128": {
+          "assembly_sha256": "959f79af00c318211fae60f47c6c44ea3bdbb6d146bbbbddb4a1957ca697a37e",
+          "hsaco_sha256": "491106b28b8e7e12998ffed8624a9a781c32cd6e5986cbf7c2e12e7236400249"
+        },
+        "HSS-64x16-128": {
+          "assembly_sha256": "bdf8dc39d00a9fd6f88f36d16177185675ece8eace07a4ff6dacf5dd9595ea97",
+          "hsaco_sha256": "7ce8f930e8eabe81dcc63a0fae55a86a04182c9dc382c58dc241ce5e31be0c3a"
+        },
+        "HSS-32x32-128": {
+          "assembly_sha256": "d9ef9cec6589495c7d571bfbe1f14eacc23dac2aa1ec61fe8a31db5cb2a0c005",
+          "hsaco_sha256": "f1212495b6816f413c7bb0ade65e2cf0558aa7058f3dd2cd29419773db6ce9d1"
+        },
+        "HSS-16x64-128": {
+          "assembly_sha256": "4f4141fe743281551a74fa20c18db2a0f3d419d13cd8aab908eba4b72622421b",
+          "hsaco_sha256": "40c92ffd2feb4854fb289b1e92fca738b99520c6975b5ca75a052a3ec5ed7798"
+        }
+      },
+      "compact_ctest": {
+        "test": "llvm-k1-gfx942-compact-catalog",
+        "passed": true,
+        "seconds": 27.0
+      }
+    },
+    "on": {
+      "counts": {
+        "catalog_files": 42,
+        "catalog_rows": 25741,
+        "accepted_before": 559,
+        "accepted_after": 601,
+        "prior_affected_assemblies_matched": 42
+      },
+      "programs": {
+        "HHS-16x16-32": {
+          "assembly_sha256": "5b05657f7e57d936060f3ac7b28524e0feb55fdd5d34374332e9d9ddb6009eb1",
+          "hsaco_sha256": "4d9588edaca33cfcaf3453297f199046b68207f99e951ed61ef1e2d7daf14114"
+        },
+        "HHS-32x16-32": {
+          "assembly_sha256": "3af7b9ffc5084503043e4a0662b641ca7937dfe73e66c440ce8984eb1c0977b5",
+          "hsaco_sha256": "7f2a116690054e9432cd36fc34b034572158e9f4ba8401aae7e79bb3920fe8f8"
+        },
+        "HHS-64x16-32": {
+          "assembly_sha256": "9fd3df5fbebb53da927f0de9e7c22008aab8f14ebf8423988b3f267f06982d10",
+          "hsaco_sha256": "97424f2d5c99e969ff0785da72b75c99bd70299ffe14f18461604e6136583564"
+        },
+        "HHS-32x32-32": {
+          "assembly_sha256": "dfe750795f01a15022e6ebb188083016c7cf1e876ca69b2045af68c62da2121d",
+          "hsaco_sha256": "26bb223c3b5bc16cfc5a5d9273939990152f638628e4a495879d3f1170af350c"
+        },
+        "HHS-16x64-32": {
+          "assembly_sha256": "940e7badf14db7b66dfcc4a00a87215069d91dc6b2b4256298d4c1e701b1abb7",
+          "hsaco_sha256": "d2758e6c7243a9ba27fba717dc96340156beeaa7a98974ae80a14c4f1d59bc89"
+        },
+        "HHS-16x16-64": {
+          "assembly_sha256": "92880693db2181a26a47a0d5b96d0c7fec2991dc586bcdc81f079b309b287f70",
+          "hsaco_sha256": "69cb45dc87e66b0412200417c1863d29019281a964ba64937f761cc90bafdc02"
+        },
+        "HHS-32x16-64": {
+          "assembly_sha256": "da7c775161eba5f03d16139d9f2486bcc167398df358a626f4879155a0007bfc",
+          "hsaco_sha256": "b10d56dd18b4ef27ee1a3bcbf4dde4ac6736bcb099806d1f9745d6152b2dcbd6"
+        },
+        "HHS-64x16-64": {
+          "assembly_sha256": "1ea5f2041209b11c051e073fc91188fae618813bf13e28eaa1ddb088deb5cee8",
+          "hsaco_sha256": "6fe4023a3363b438fcd9fbc8c1ef6ae36470c799383945d0a9902c4d04858fa0"
+        },
+        "HHS-32x32-64": {
+          "assembly_sha256": "f3c3149949b47258bf82110925fd028c478884cfba182b40deceecea03ba48d8",
+          "hsaco_sha256": "9c3a9d9813fa6720514a958b2e30d215630f49cc2ace1ce77755dd2b7bb519d1"
+        },
+        "HHS-16x64-64": {
+          "assembly_sha256": "006115a08bcf291a1ea8d738ce41f3d5e22226c0cf12ce0978ea8b75c328295c",
+          "hsaco_sha256": "cbc9b5d7a9f67df4e051bd4fc7b1fcb404894eb2a3cb080bfa1cd4e16e9dc51d"
+        },
+        "HHS-16x16-128": {
+          "assembly_sha256": "4cf1bc7cbe1fba6dc1609dbe321e777de940e15ccdbb36705c453bac228df409",
+          "hsaco_sha256": "4a84b623d322b47fc0a94c02986a2ee14bc1b8b730198971ffc428b9aa3bd423"
+        },
+        "HHS-32x16-128": {
+          "assembly_sha256": "1c6ff65040413f53467f1b973a23b1be638ae7731159db3d5ac84b362bd02553",
+          "hsaco_sha256": "a218ddbb75c28b448adbfc277e8c2c93a85a70c82a57979d25f826ab2a27ba19"
+        },
+        "HHS-64x16-128": {
+          "assembly_sha256": "8171a145b4e665836efa9b95c75d9557d6967ab6528a68b8734fb7582618e2a8",
+          "hsaco_sha256": "9954a00a4957a044da1d3f56d7a4c9afaebed6cf0b67f057e2345ad5d249e1d3"
+        },
+        "HHS-32x32-128": {
+          "assembly_sha256": "6354b0d3315db0372a98c3b0e4f7d844d06ee5aa2439d39009548e07525aa5d4",
+          "hsaco_sha256": "5ac305e9a897d9408922feb7b26fcb6ddead675dce23a62f06d3261a5aca0409"
+        },
+        "HHS-16x64-128": {
+          "assembly_sha256": "786f1248c1aef0259e75d86823551c37975c35a80472ceb3f345cc93b74adc69",
+          "hsaco_sha256": "a01c4e76fa88f7acde77908419ff87f40bbdbf42c8934d41ea62994adfa91884"
+        },
+        "HSS-16x16-32": {
+          "assembly_sha256": "95716c82c601ae59776ec1e03effcf7fa18ec340a95ef237da1c17d119959185",
+          "hsaco_sha256": "3da03362da6d422ffb2c4daf01f12b55ae066d8d451e414b31e037d84441a5e9"
+        },
+        "HSS-32x16-32": {
+          "assembly_sha256": "9d833cb2d23475849833c15a25aea0ddf8bd0bc9c085cc2d2ad5d0c369350675",
+          "hsaco_sha256": "bbe27ca7b5cec07cddaf9b95d08a6019389ede9c17a55348eab8a01383ce1d6f"
+        },
+        "HSS-64x16-32": {
+          "assembly_sha256": "951b86cc12a7c55615d0eb4c8820d56c0601caa60e0300117417df150b4e714a",
+          "hsaco_sha256": "88d7803eaf55a3599d8ab831a505dfbcbbb7b23444da2a7253f08e80528c9f1b"
+        },
+        "HSS-32x32-32": {
+          "assembly_sha256": "0354d7d54bba7bf7c6fef28c66131e9fa9200a98b640969d3b87091744965c01",
+          "hsaco_sha256": "93de3df407fa6c120228cd082826c74b592d1c0843edbc6a03c983e99e9afffa"
+        },
+        "HSS-16x64-32": {
+          "assembly_sha256": "78845b7686da4aff9a0bebaa3bf1f9c1a032b5a931e075e3dbbde11b5f18b438",
+          "hsaco_sha256": "a8f2f695f6cf108bd4b36bea632eaf85f90c3de8cc4ec2459745f812f9bc48ba"
+        },
+        "HSS-16x16-64": {
+          "assembly_sha256": "5d6e790070f934463a7277e285d246320b7634d5d6534b7f4488820f4270ec28",
+          "hsaco_sha256": "333fd3465b25f80f0791d24577eb26aad6934d74c733eedb54a14c39537f912c"
+        },
+        "HSS-32x16-64": {
+          "assembly_sha256": "797d47ca5589b2224a5441f8d9df586bcd7c969c8e5d3867c56acfd2bb32eb77",
+          "hsaco_sha256": "1527d44801122acdae5e1be94065e3f56bce28c9e0c1e2dd146d75e8b84175a5"
+        },
+        "HSS-64x16-64": {
+          "assembly_sha256": "b8e2e8b0091474068cd0a25565e55bc159b499761f407e1ed352113d85568abe",
+          "hsaco_sha256": "10e6cc129d37fbcdf9de73adc8b844acbb83ee09238e04c84729c8b78ddcbef4"
+        },
+        "HSS-32x32-64": {
+          "assembly_sha256": "95a5ae2dcfff8efd6442aab566ce0ea5d88066cdeaa1c83bc355806ea26842de",
+          "hsaco_sha256": "6beca7d756c067f1026d7593781aa90b10202c92c6a36558775a8bfa8894f484"
+        },
+        "HSS-16x64-64": {
+          "assembly_sha256": "3c73d647c3249e3579e2a23d846f21c68f198e2ee9824dacd7755dbc9838c5dd",
+          "hsaco_sha256": "a5c0bc1d717e94abc3005b3f1fc2ce6e183740e23cdfe0bfc2b3654b9b100108"
+        },
+        "HSS-16x16-128": {
+          "assembly_sha256": "b34b86889b33690993193d93c5230f601f801ab3bebb10ad76cb67fd5bebb092",
+          "hsaco_sha256": "d7ab6e822c4857d5e93d275c17f82d264be620e18fb3c7bf192f321481d7f0e0"
+        },
+        "HSS-32x16-128": {
+          "assembly_sha256": "0d58281a1f27bd871e85036e3e77dff68029d0fda3adc56a035cdf6e1ee23270",
+          "hsaco_sha256": "196aab1ebc33d1ee22f4c2a05416a34e8c923f8fc0c9a3827c35b09de4d7402d"
+        },
+        "HSS-64x16-128": {
+          "assembly_sha256": "4af60a34f3cea6b86123603aa38c0b24b7bf60e4f214625bc162a2de0c40ac10",
+          "hsaco_sha256": "210f2333b536cb040f3d6496c75e50985a54eea4834a98ed4f33f9cdf73069a8"
+        },
+        "HSS-32x32-128": {
+          "assembly_sha256": "fe68df0938e9ea296106ea4849c8d8e0834a3089b2db2d8cc381d99ca5be22d5",
+          "hsaco_sha256": "858e72eccb5a8efada22caf8ab1df142bd9daa372db2d1987983901579073cd6"
+        },
+        "HSS-16x64-128": {
+          "assembly_sha256": "efb42452b15762d10320e646704169f0ac5c7a09abc957ae64da970b33650760",
+          "hsaco_sha256": "f2fe3ca9201bf0346892e22801b78b74569f2f2d4671db8bdcd5f6d64477118c"
+        }
+      },
+      "compact_ctest": {
+        "test": "llvm-k1-gfx942-compact-catalog",
+        "passed": true,
+        "seconds": 26.34
+      }
+    }
+  },
+  "composed_admission_count_after": 615,
+  "composed_baseline_revision": "f8e1c52451e16ac07b4efc44d2fa4ef205c20b2e",
+  "composed_changed_rows_per_lto": 42,
+  "composed_linked_images_checked_per_lto": 42,
+  "per_row_native_and_linked_hashes": "gfx942-k1-compact-source-swap-native.tsv"
+}

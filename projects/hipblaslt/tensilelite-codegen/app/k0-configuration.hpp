@@ -478,6 +478,23 @@ constexpr named_stream_k_request stream_k_fp32_n64(std::string_view name, unsign
     return {name, {kernel::target::gfx950, id, config}};
 }
 
+constexpr auto stream_k_hhs_output(kernel::configuration config) {
+    config.cd = kernel::cd_format::f16;
+    config.launch_layout = stream_k_hhs_launch_argument_layout;
+    return config;
+}
+
+constexpr named_stream_k_request stream_k_hhs_packed_n64(std::string_view name, unsigned id,
+                                                          kernel::operand_layout operands,
+                                                          kernel::fragment_grid fragments) {
+    auto config = stream_k_hhs_output(k0_stream_k_split4_32x64_hss_configuration);
+    config.operands = operands;
+    config.wave_fragments = fragments;
+    config.workgroup = {32 / fragments.rows, 8 * fragments.rows, 1};
+    config.workspace_packing = kernel::stream_k_workspace_packing::vector4;
+    return {name, {kernel::target::gfx950, id, config}};
+}
+
 inline constexpr std::array k0_stream_k_n64_requests{
     named_stream_k_request{"k0-32x64-sk5-split4-depth128-hss-kn", k0_stream_k_split4_32x64_hss_request},
     stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-hss-kk", 140, kernel::ab_format::f16,
@@ -494,6 +511,10 @@ inline constexpr std::array k0_stream_k_n64_requests{
                       {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
     stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-bss-mn", 146, kernel::ab_format::bf16,
                       {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    stream_k_hhs_packed_n64("k0-32x64-sk5-split4-depth128-hhs-mn-packed-workspace", 147,
+                            {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, {1, 2}),
+    stream_k_hhs_packed_n64("k0-32x64-sk5-split4-depth128-hhs-mk-packed-workspace", 148,
+                            {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}, {2, 1}),
 };
 
 constexpr const named_stream_k_request* find_stream_k_n64_request(unsigned solution_index) {
@@ -552,11 +573,6 @@ constexpr const stream_k_n32_request* find_stream_k_n32_request(unsigned solutio
     return nullptr;
 }
 
-constexpr auto stream_k_hhs_output(kernel::configuration config) {
-    config.cd = kernel::cd_format::f16;
-    config.launch_layout = stream_k_hhs_launch_argument_layout;
-    return config;
-}
 inline constexpr kernel::request k0_stream_k_split4_32x32_hhs_request{
     kernel::target::gfx950,138,stream_k_hhs_output(k0_stream_k_split4_32x32_configuration)};
 inline constexpr kernel::request k0_stream_k_split4_32x64_hhs_request{

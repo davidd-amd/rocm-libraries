@@ -96,6 +96,26 @@ BBS_LAYOUTS = {
 }
 
 
+HHS_PACKED_LAYOUTS = {
+    "mn": (153, ArtifactPins(
+        assembly="4bdcbd9b8796383e48644d33945bffa8bb006b93ab5703b157556745d9b3b88d",
+        object="34c0dc3d4ad0599f4b58d1fcf7fd63681615026c393de21d335ee8dc0a68b584",
+        hsaco="3a8c616c20b89c5fe14be291dfcefbd52a1faa33427669e1e702abf9e68e1160",
+        symbol="4e9fee8c3df75e01e83fc4842970916031ca2a0ed5b98fc1b26d395f7734fb6a",
+        catalog=CATALOG.with_name("gfx950_Cijk_Ailk_Bjlk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml"),
+        catalog_sha256="c70f14de5f5e340f7a9f614f0a9b7fd4faeec336cb2fc78be91653835173bf47",
+    )),
+    "mk": (180, ArtifactPins(
+        assembly="943785467093355bd0b82e2f0b5ee0a1ab6dbced4efb0fb8b6ed83589011cc86",
+        object="0947a948d6fb73523ac700ef6a757fa0c0fda29fb4dd4e3d88bfcabbbbaf0b78",
+        hsaco="7523f94e8c0cc45f3e0c08c78515962ff893ace247d7a451a2d81a3a71aa3879",
+        symbol="3973fdc893d49e473900e776b9ebfa5d72561adc0da7251552badd352a3c2343",
+        catalog=CATALOG.with_name("gfx950_Cijk_Ailk_Bljk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml"),
+        catalog_sha256="3847e0f2bb2144318ab8f487ee6e3277f6caec58c7037f09d07ca2bd611fb710",
+    )),
+}
+
+
 def emit_row_source(row, check_writer_name):
     name_guard = " or name != sys.argv[3]" if check_writer_name else ""
     return f"""\
@@ -204,6 +224,8 @@ def main():
                            help=f"pinned solution index (default {DEFAULT_ROW})")
     reference.add_argument("--bbs-layout", choices=BBS_LAYOUTS,
                            help="pinned BBS original selected by operand layout")
+    reference.add_argument("--hhs-packed-layout", choices=HHS_PACKED_LAYOUTS,
+                           help="pinned HHS packed-workspace original selected by operand layout")
     parser.add_argument("--writer-root", type=Path, default=Path("."),
                         help="ROCm Libraries checkout at 507324fffa540b53e9e2d4da45ddce57742c5417 (build only)")
     parser.add_argument("--writer-python", default=sys.executable,
@@ -213,7 +235,12 @@ def main():
     parser.add_argument("--catalog", type=Path, help="optional copy of the original, complete catalog")
     parser.add_argument("--output", type=Path, required=True, help="destination for the checked HSACO")
     args = parser.parse_args()
-    row, pins = BBS_LAYOUTS[args.bbs_layout] if args.bbs_layout else (args.row, ROWS[args.row])
+    if args.hhs_packed_layout:
+        row, pins = HHS_PACKED_LAYOUTS[args.hhs_packed_layout]
+    elif args.bbs_layout:
+        row, pins = BBS_LAYOUTS[args.bbs_layout]
+    else:
+        row, pins = args.row, ROWS[args.row]
     try:
         symbol = prepare(args, row, pins)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

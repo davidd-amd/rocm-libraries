@@ -255,14 +255,15 @@ struct catalog_record {
     buffer a, b, c, d, scale, bias;
 
     catalog_record(const k0_bench::workload& workload, const k1_bench::catalog_profile& selection,
-                   bool writer, unsigned index, bool device_alpha = false)
+                   bool writer, unsigned index, bool device_alpha = false,
+                   bool keep_zero_device_operands = false)
         : problem([&] {
             k0_bench::problem data(workload);
             k0_bench::pack_operands(data, workload, selection.operands);
             if (selection.bf16_matrices)
                 k0_bench::encode_bf16_inputs(data);
-            // Null A/B and C make both products absent. The fixture expects +0.
-            if (device_alpha && workload.alpha == 0 && workload.beta == 0)
+            // Both products are absent when alpha and beta are zero.
+            if (workload.alpha == 0 && workload.beta == 0)
                 for (auto& value : data.expected)
                     if (value != k0_bench::unwritten) value = 0.0f;
             return data;
@@ -293,7 +294,8 @@ struct catalog_record {
         upload_operand(b, problem.b, offset_b);
         const auto c_values = catalog_output_values(problem.c, selection.output_format());
         c.upload(c_values.data());
-        const bool reads_operands = args.k && args.alpha != 0;
+        // The host must supply A/B when alpha is a device value it cannot read.
+        const bool reads_operands = args.k && (args.alpha != 0 || (device_alpha && keep_zero_device_operands));
         args.a = reads_operands ? reinterpret_cast<std::uintptr_t>(a.address) + offset_a : 0;
         args.b = reads_operands ? reinterpret_cast<std::uintptr_t>(b.address) + offset_b : 0;
         args.c = args.beta != 0 ? reinterpret_cast<std::uintptr_t>(c.address) : 0;
@@ -513,7 +515,8 @@ struct register128_trial {
         records_profile.use_epilogue |= fixture.mixed_epilogue;
         for (const auto& workload : fixture.workloads)
             inputs.push_back(records.emplace_back(workload, records_profile, true,
-                                                  static_cast<unsigned>(records.size()), fixture.device_alpha).args);
+                                                  static_cast<unsigned>(records.size()), fixture.device_alpha,
+                                                  fixture.keep_zero_device_operands).args);
         const auto prefix_groups = k1_bench::register128_prefix_groups(fixture, inputs, profile);
         for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
             launches.emplace_back(inputs, route, profile, workgroup_word, prefix_groups, fixture.device_alpha);
@@ -872,6 +875,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_mn, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-mk-row0-clipped-spatial-grouped")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_mk, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kk-row0-clipped-spatial-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_kk, gridbased_comparison);
     if (argc >= 2 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-vector-output")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_vector_output, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-k-grouped")

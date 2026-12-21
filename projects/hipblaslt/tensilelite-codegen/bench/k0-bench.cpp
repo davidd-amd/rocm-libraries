@@ -894,7 +894,7 @@ int run_stream_k_catalog(int argc, char** argv) {
         throw std::invalid_argument(
             "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 166-bss, 169, "
             "170, 174, 175, 180-32x64-hss-kn, 181, 181-mixed-bbs-kn, 193-mixed-bbs-kk, "
-            "181-mixed-bbs-mk or 162-mixed-bbs-mn");
+            "181-mixed-bbs-mk, 162-mixed-bbs-mn, 153-32x64-hhs-mn-packed or 180-32x64-hhs-mk-packed");
     const auto* bbs = k0_bench::stream_k::find_bbs_mixed_comparison(argv[3]);
     if (timing && profile != &k0_bench::stream_k::row180_32x64_hss_kn && !bbs)
         throw std::invalid_argument("Stream-K catalog timing requires a named row180 or mixed BBS candidate");
@@ -911,7 +911,7 @@ int run_stream_k_catalog(int argc, char** argv) {
     stream_k_kernels kernels{};
     kernels[0] = load_stream_k_image(hip, argv[4], argv[5], true);
     kernels[profile->parts - 1] = load_stream_k_image(hip, argv[6], argv[7], true);
-    if (bbs) {
+    if (bbs || profile->workspace.native_wave_rows) {
         const auto check_lds = [](hipFunction_t function, unsigned expected, std::string_view arm) {
             int bytes{};
             check(hipFuncGetAttribute(&bytes, HIP_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES, function),
@@ -921,9 +921,9 @@ int run_stream_k_catalog(int argc, char** argv) {
                     + " bytes, expected " + std::to_string(expected));
             return bytes;
         };
-        const auto original_lds = check_lds(kernels[0], bbs->original_lds_bytes, "original");
+        const auto original_lds = check_lds(kernels[0], bbs ? bbs->original_lds_bytes : 101376u, "original");
         const auto llvm_lds = check_lds(kernels[profile->parts - 1],
-            k0_bench::stream_k::bbs_mixed_llvm_lds_bytes, "LLVM");
+            bbs ? k0_bench::stream_k::bbs_mixed_llvm_lds_bytes : 6788u, "LLVM");
         std::cout << "stream_k_catalog_lds\t" << argv[3] << '\t' << original_lds << '\t' << llvm_lds << '\n';
     }
     std::cout << "stream_k_catalog_profile\t" << argv[3] << '\t'

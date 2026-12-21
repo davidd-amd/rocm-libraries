@@ -464,6 +464,29 @@ def verify_gfx942_compact_catalog(args, work):
     idx = ["--solution-index", "4"]
     abi = ["--launch-abi", "standalone-v3-104"]
     expected = metadata_contract(assemble(args, args.reference, work / "gfx942-compact-reference.o"))
+    source_aliases = {
+        0: (87, "0uR2vqQgdik2", "0uR2vqSX61xq"),
+        1: (88, "0uR2vqQgfJh3", "0uR2vqSXMkUv"),
+        2: (89, "0uR2vqQgt2rE", "0uR2vqSWk3to"),
+        3: (90, "0uR2vqQgnOcj", "0uR2vqSWuaW6"),
+        4: (94, "0uR2vqQg38uu", "0uR2vqSXYHtr"),
+        7: (106, "0uR2vqQg9l0n", "0uR2vqSWDvtp"),
+        8: (107, "0uR2vqQgEALd", "0uR2vqSWGsRJ"),
+        33: (256, "0uR2vqQbIL0b", "0uR2vqSR6S3f"),
+        34: (257, "0uR2vqQbU2g4", "0uR2vqSRhoYf"),
+        35: (258, "0uR2vqQatc1F", "0uR2vqSS6Eyz"),
+        36: (259, "0uR2vqQaUmZW", "0uR2vqSRDDzn"),
+        37: (263, "0uR2vqQbHJ8g", "0uR2vqSR2Nrh"),
+        40: (275, "0uR2vqQawAM4", "0uR2vqSQ6eao"),
+        41: (276, "0uR2vqQbBU0H", "0uR2vqSQZZhV"),
+        66: (408, "0uR2vqQXNo0I", "0uR2vqSMpYJ8"),
+        67: (409, "0uR2vqQXWpkK", "0uR2vqSMWA04"),
+        68: (410, "0uR2vqQX4oCY", "0uR2vqSMVSqj"),
+        69: (411, "0uR2vqQWXunB", "0uR2vqSNZXKq"),
+        70: (414, "0uR2vqQWWU5M", "0uR2vqSMZDTJ"),
+        72: (422, "0uR2vqQWFMJb", "0uR2vqSLhqIS"),
+        73: (423, "0uR2vqQWfyAk", "0uR2vqSLUEdH"),
+    }
     for cd in ("f32", "f16"):
         typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4")
         for index, m, n, threads, depth, lds, read_a, read_b in (
@@ -502,6 +525,40 @@ def verify_gfx942_compact_catalog(args, work):
                 row["a_contiguous_axis"], row["b_contiguous_axis"], row["depth_u"], row["workgroup_size"]) != (
                     "accepted", config, "standalone-v3-104", 104, 22, "M", "K", depth, threads):
                 raise ValueError("gfx942 compact selector returned an unexpected launch contract")
+            alias_index, hhs_uid, hss_uid = source_aliases.get(index, (0, "", ""))
+            alias_uid = hhs_uid if cd == "f16" else hss_uid
+            if alias_uid:
+                alias_yaml = (selection.replace(f"SolutionIndex: {index}",
+                                                f"SolutionIndex: {alias_index}\n  SolutionUID: {alias_uid}")
+                              .replace("SourceSwap: false", "SourceSwap: true\n  StoreVectorWidth: 1"
+                                       "\n  StoreRemapVectorWidth: 0\n  1LDSBuffer: 0"))
+                catalog.write_text(alias_yaml)
+                alias_source = work / f"gfx942-compact-source-swap-{alias_index}-{cd}.s"
+                alias = ["--solution-index", str(alias_index)]
+                subprocess.run([*emit, alias_source, *abi, *alias], check=True)
+                require_equal_bytes(source.read_bytes(), alias_source.read_bytes(), alias_source)
+                if index == 0:
+                    denied = work / "gfx942-compact-source-swap-rejected.s"
+                    for old, changed in (
+                        (alias_uid, "unproved"),
+                        ("SourceSwap: true", "SourceSwap: false"),
+                        ("StoreVectorWidth: 1", "StoreVectorWidth: 4"),
+                        ("StoreRemapVectorWidth: 0", "StoreRemapVectorWidth: 4"),
+                        ("1LDSBuffer: 0", "1LDSBuffer: 1"),
+                        ("1LDSBuffer: 0", "1LDSBuffer: 0\n  NonTemporalA: 4"),
+                        ("1LDSBuffer: 0", "1LDSBuffer: 0\n  MIArchVgpr: true"),
+                        ("1LDSBuffer: 0", "1LDSBuffer: 0\n  ActivationFuncCall: true"),
+                        ("WorkGroupMapping: 1", "WorkGroupMapping: 8"),
+                        ("GlobalReadVectorWidthA: 1", "GlobalReadVectorWidthA: 8"),
+                    ):
+                        catalog.write_text(alias_yaml.replace(old, changed))
+                        failure = subprocess.run([*emit, denied, *abi, *alias], capture_output=True)
+                        if failure.returncode == 0 or denied.exists():
+                            raise ValueError(f"gfx942 compact source alias admitted {changed!r}")
+                    catalog.write_text(alias_yaml)
+                    failure = subprocess.run([*emit, denied, "--launch-abi", "standalone-v3", *alias], capture_output=True)
+                    if failure.returncode == 0 or denied.exists():
+                        raise ValueError("gfx942 compact source alias admitted the full launch packet")
             if index in (0, 1, 8, 33, 34, 37, 41, 66, 67, 70, 73):
                 if index in (37, 70):
                     variant = selection.replace("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 4")

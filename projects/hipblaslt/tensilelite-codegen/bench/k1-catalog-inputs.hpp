@@ -151,6 +151,7 @@ struct register128_case {
     unsigned launched_prefix_records = 0;
     bool device_alpha = false;
     bool mixed_epilogue = false;
+    bool keep_zero_device_operands = false;
 };
 
 constexpr auto make_register128_cases(
@@ -313,7 +314,7 @@ inline constexpr auto gfx1250_gridbased_clipped_spatial_kk_hss_cases = [] {
     const auto& cases = gfx1250_gridbased_clipped_spatial_kk_cases;
     return std::array{cases[0], cases[1], cases[2], cases[3],
         register128_case{.name = "device-alpha-edge", .workloads = gfx1250_gridbased_device_alpha_edge,
-                         .device_alpha = true}};
+                         .device_alpha = true, .keep_zero_device_operands = true}};
 }();
 constexpr auto gfx1250_gridbased_clipped_spatial(tensilelite::kernel::operand_layout operands, bool half_cd) {
     using tensilelite::kernel::contiguous_axis;
@@ -412,6 +413,38 @@ inline constexpr auto gfx1250_gridbased_row0_mk = [] {
     experiment.kernel.operands.b = tensilelite::kernel::contiguous_axis::reduction;
     experiment.cases = gfx1250_gridbased_row0_mk_cases;
     experiment.profile_label = "gfx1250-mk-row0-clipped-spatial-profile";
+    return experiment;
+}();
+inline constexpr std::array gfx1250_gridbased_row0_kk_m_edge{
+    aligned_fp32_output_pitch(k0_bench::workload{"kk-M257", 257, 128, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_kk_odd_a{
+    aligned_fp32_output_pitch(k0_bench::workload{"kk-odd-A-pitch", 256, 128, 128, 1, 1, 0, 0, 0, 0.25f, 0.5f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_kk_zero{
+    aligned_fp32_output_pitch(k0_bench::workload{"kk-alpha-zero", 256, 128, 128, 1, 0, 0, 0, 0, 0.0f, 0.0f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_kk_cases{
+    register128_case{"kk-inline-full", gfx1250_gridbased_row0_full_cd},
+    register128_case{"kk-inline-m-edge", gfx1250_gridbased_row0_kk_m_edge},
+    register128_case{"kk-inline-n-edge", gfx1250_gridbased_row0_mk_aligned_n_edge_cd},
+    register128_case{.name = "kk-device-full", .workloads = gfx1250_gridbased_row0_full_cd,
+                     .time = true, .device_alpha = true},
+    register128_case{.name = "kk-device-m-edge", .workloads = gfx1250_gridbased_row0_kk_m_edge,
+                     .time = true, .device_alpha = true},
+    register128_case{.name = "kk-device-n-edge", .workloads = gfx1250_gridbased_row0_mk_aligned_n_edge_cd,
+                     .time = true, .device_alpha = true},
+    register128_case{.name = "kk-device-odd-a", .workloads = gfx1250_gridbased_row0_kk_odd_a,
+                     .time = true, .device_alpha = true},
+    register128_case{"kk-inline-zero", gfx1250_gridbased_row0_kk_zero},
+    register128_case{.name = "kk-device-zero", .workloads = gfx1250_gridbased_row0_kk_zero,
+                     .device_alpha = true, .keep_zero_device_operands = true},
+};
+inline constexpr auto gfx1250_gridbased_row0_kk = [] {
+    auto experiment = gfx1250_gridbased_row0_mk;
+    experiment.kernel.operands.a = tensilelite::kernel::contiguous_axis::reduction;
+    experiment.cases = gfx1250_gridbased_row0_kk_cases;
+    experiment.profile_label = "gfx1250-kk-row0-device-alpha-profile";
     return experiment;
 }();
 inline constexpr std::array gfx1250_gridbased_row0_aligned_cd{

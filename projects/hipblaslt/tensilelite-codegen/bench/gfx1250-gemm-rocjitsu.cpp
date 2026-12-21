@@ -1677,7 +1677,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     const auto* catalog = fixtures::find_catalog_profile(row);
     if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "165" &&
                      row != "166-bss" && row != "169" && row != "174" &&
-                     row != "180-32x64-hss-kn" && !fixtures::find_bbs_mixed_comparison(row)))
+                     row != "180-32x64-hss-kn" && !catalog->workspace.native_wave_rows &&
+                     !fixtures::find_bbs_mixed_comparison(row)))
         throw std::invalid_argument("expected a supported Stream-K device comparison profile");
 
     const auto tile = catalog->workspace.tile;
@@ -3182,6 +3183,7 @@ struct grouped_replay_options {
     bool expect_no_memory = false;
     bool shift_output_base = false;
     bool check_row0_output = false;
+    bool keep_zero_device_operands = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -3222,7 +3224,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         if (options.bf16_inputs)
             encode_bf16_inputs(data.back());
         auto packet = data.back().args;
-        const bool reads_operands = packet.k && packet.alpha != 0;
+        const bool reads_operands = packet.k &&
+            (packet.alpha != 0 || (options.device_scalar_alpha && options.keep_zero_device_operands));
         packet.a = reads_operands ? address(i, 0) : 0;
         packet.b = reads_operands ? address(i, 1) : 0;
         packet.c = packet.beta != 0 ? address(i, 2) : 0;
@@ -4892,7 +4895,8 @@ int main(int argc, char** argv)
             const bool vector_arm = arm == "composed" || arm == "vector-only";
             const bool mn = shape.starts_with("mn-");
             const bool mk = shape.starts_with("mk-");
-            const bool width_fixture = mn || mk || shape == "full-cd" || shape == "aligned-n-edge-cd" || shape == "odd-cd";
+            const bool kk = shape.starts_with("kk-");
+            const bool width_fixture = mn || mk || kk || shape == "full-cd" || shape == "aligned-n-edge-cd" || shape == "odd-cd";
             const bool footprint = width_fixture || shape == "aligned-n-edge" || (shape == "edge" && !arm.empty());
             if (footprint && !vector_arm && arm != "clipped" && arm != "stock" && arm != "native")
                 throw std::invalid_argument("invalid row0 comparison arm");
@@ -4901,14 +4905,18 @@ int main(int argc, char** argv)
             const bool mixed = shape == "mixed" || shape == "mixed-cd";
             if (route_name != "packed" && route_name != "external")
                 throw std::invalid_argument("expected packed or external grouped arguments");
-            const auto& experiment = mk ? k1_bench::gfx1250_gridbased_row0_mk
+            const auto& experiment = kk ? k1_bench::gfx1250_gridbased_row0_kk
+                : mk ? k1_bench::gfx1250_gridbased_row0_mk
                 : mn ? k1_bench::gfx1250_gridbased_row0_mn : k1_bench::gfx1250_gridbased_row0;
             std::span<const k0_bench::workload> workloads;
-            if (mn || mk) {
+            bool device_alpha = false, keep_zero_device_operands = false;
+            if (mn || mk || kk) {
                 const auto selected = std::ranges::find(experiment.cases, shape, &k1_bench::register128_case::name);
                 if (selected == experiment.cases.end())
-                    throw std::invalid_argument("unknown M-contiguous row0 fixture");
+                    throw std::invalid_argument("unknown typed row0 fixture");
                 workloads = selected->workloads;
+                device_alpha = selected->device_alpha;
+                keep_zero_device_operands = selected->keep_zero_device_operands;
             } else if (shape == "full-cd")
                 workloads = k1_bench::gfx1250_gridbased_row0_full_cd;
             else if (shape == "aligned-n-edge-cd")
@@ -4927,20 +4935,25 @@ int main(int argc, char** argv)
                 throw std::invalid_argument("expected aligned, edge, mixed, aligned-cd, shifted-cd, mixed-cd or no-c");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             const auto& kernel = experiment.kernel;
+            const bool zero = kk && shape.ends_with("-zero");
             check_grouped(argv[1], argv[2], argv[3], workloads, route, {
-                .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .mode = zero ? grouped_case::zero_device_alpha
+                             : mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
                 .high_addresses = footprint, .collect_metrics = true, .tile = kernel.tile,
                 .operands = kernel.operands,
                 .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
-                .verify_record_workspace = true, .operand_padding = kernel.writer_slack, .verify_output_bytes = true,
-                .stagger_word = kernel.stagger_word, .threads = kernel.threads,
-                .expect_tensor_b = footprint && arm != "native" ? std::optional<bool>{true} : std::nullopt,
+                .verify_record_workspace = true,
+                .operand_padding = kk && arm != "native" ? k1_bench::operand_slack{} : kernel.writer_slack,
+                .verify_output_bytes = true, .stagger_word = kernel.stagger_word, .threads = kernel.threads,
+                .device_scalar_alpha = device_alpha,
+                .expect_tensor_b = !zero && footprint && arm != "native" ? std::optional<bool>{true} : std::nullopt,
                 .tensor_panel_rows = 128, .tensor_pair = true,
                 .clipped_k_panel = arm == "clipped" || arm == "composed",
                 .clipped_spatial_panel = arm == "clipped" || arm == "composed",
                 .wave_fragments = {8, 4}, .matrix_allocation_bytes = 0x80000,
                 .shift_output_base = shape == "shifted-cd",
-                .check_row0_output = vector_arm && (width_fixture || shape == "edge"),
+                .check_row0_output = !zero && vector_arm && (width_fixture || shape == "edge"),
+                .keep_zero_device_operands = keep_zero_device_operands,
             });
             return 0;
         }

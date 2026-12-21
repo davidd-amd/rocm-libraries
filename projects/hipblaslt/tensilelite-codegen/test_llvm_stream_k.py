@@ -125,7 +125,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     if output_encoding == "bf16":
         configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-bbs-{axes}"
     elif tile_rows == 32 and output_encoding == "f16":
-        configuration += "-kn"
+        configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-hhs-{axes}"
     elif tile_columns == 64:
         precision = "bss" if input_encoding == "bf16" else "hss"
         configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-{precision}-{axes}"
@@ -232,6 +232,11 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
                                panel_depth=panel_depth, pad_a32=pad_a32)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+        if experiment == "packed-workspace":
+            row = "153" if axes == "mn" else "180"
+            subprocess.run([*runner, "--gfx950-stream-k-device-catalog",
+                            f"{row}-32x64-hhs-{axes}-packed"], check=True, env=env)
+            return assembly
         if tile_columns == 64 and axes == "kn" and output_encoding in ("f16", "f32"):
             b_alignment_format = "hhs" if output_encoding == "f16" else precision
             subprocess.run([*runner, "--gfx950-stream-k-b-alignment", b_alignment_format], check=True, env=env)
@@ -1074,6 +1079,9 @@ def main():
                                      input_encoding=input_encoding, operand_layout=operands)
         for columns in (32, 64):
             verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=columns, output_encoding="f16")
+        for layout in ("a-free", "a-free-b-k"):
+            verify_named_profile(args, work, "split4-depth128", "packed-workspace", tile_rows=32,
+                                 tile_columns=64, output_encoding="f16", operand_layout=layout)
         verify_named_profile(args, work, "split4-depth128", tile_rows=128, output_encoding="f16")
         vector_workspace = verify_named_profile(args, work, "split4-depth128", "workspace-vector",
                                                 tile_rows=128, output_encoding="f16")

@@ -510,7 +510,7 @@ RUN_TIMING=0 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${args[@]
 RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${args[@]}" --clipped-spatial --staging-matrix hss-builds.tsv
 ```
 
-Each comparison checks exact FP32 D, padding, and packed and external records before and after the timed N-edge and M/N-corner cases. K/K adds a correctness case with the device scalar overriding the inline alpha and a valid zero scalar with null A/B/C. The malformed null scalar case is checked only in the LLVM CPU replay. Physical GPU results are pending.
+Each comparison checks exact FP32 D, padding, and packed and external records before and after the timed N-edge and M/N-corner cases. K/K adds a correctness case with the device scalar overriding the inline alpha and a zero device scalar with valid A/B and null C. The inline-alpha zero case keeps null A/B/C. The raw device-zero case with null A/B belongs to CPU replay because the packed host requires valid operands at nonzero K. The malformed null scalar case is checked only in the LLVM CPU replay. Physical GPU results are pending.
 
 | Packed CPU corner, M33×N33×K257 | Original wave instructions | Stock LLVM off/on | Clipped LLVM off/on |
 | --- | ---: | ---: | ---: |
@@ -548,9 +548,41 @@ RUN_TIMING=1 bash "$comparison" "--$layout" --hhs --throughput --staging-matrix 
 
 Repeat with `layout=mn` and its pinned `ORIGINAL_HSACO`. Verification checks exact FP16 D bytes, padding and allocation guards, and the packed and external argument records. Both the ordinary and 192-workgroup K1024 campaigns verify the mixed scale, bias and activation fixture and its null-C record. Timing starts after all four builds pass verification. Every timed pair rechecks correctness after sampling, and the wrapper publishes the complete cohort only after the last pair passes.
 
+## Compare device-scalar alpha on the 256×128 K/K HSS row
+
+The pinned K/K HSS GridBased row 0, UID `0uU7R9DfmUHf`, uses K-contiguous A and B. The named LLVM request uses the same 96 KiB single-bank Tensor DMA loop as the other 256×128 layouts, with direct LDS readers for both operands and guarded 128-bit FP32 C/D. The device scalar overrides inline alpha via the existing 144-byte, 29-field v3 packet.
+
+Build both LTO modes using the same toolchain and settings as M/K. Set `TL_LLVM_GFX1250_K1_256X128_KK_DEVICE_ALPHA=ON` along with the three 256×128 options for Tensor DMA, spatial clipping and vector output. Use `WRITER_LAYOUT=kk-row0 WRITER_PRECISION=hss` in the capture block below.
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/kk-row0/original.hsaco
+{
+  printf 'profile\tlto\tbuild\n'
+  printf '%s\t%s\t%s\n' \
+    kk-row0-tensor-clipped-spatial-vector-output off /absolute/build/kk-off \
+    kk-row0-tensor-clipped-spatial-vector-output on /absolute/build/kk-on
+} > kk-row0-builds.tsv
+RUN_TIMING=0 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk-row0-device-alpha --staging-matrix kk-row0-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk-row0-device-alpha --staging-matrix kk-row0-builds.tsv
+```
+
+Verification covers full, M-edge and N-edge tiles with each alpha route. A device scalar of 0.5 overrides inline 55 and an active beta of 0.25 exercises C. The device-zero case passes valid A/B pointers and null C, since the packed host rejects null A/B for device alpha at nonzero K. The inline-zero case passes null A/B/C. Both write exact FP32 zeros and preserve D padding and guards. All checks exercise packed and external arguments. The wrapper pins the native and generated images and compares their launch metadata before the first HIP launch.
+
+The four timed fixtures use device alpha and K128. Each is verified before sampling, paired in both launch orders, and rechecked after the timed run. The wrapper publishes the two LTO receipts together only after both pass.
+
+| Timed fixture | A/B pitch in elements | Packed native CPU wave issues | Packed LLVM CPU wave issues, LTO off/on |
+| --- | ---: | ---: | ---: |
+| Full 256×128 | 128 / 128 | 10,750 | 12,798 / 12,114 |
+| M257 edge | 128 / 128 | 52,800 | 22,772 / 22,600 |
+| N129 edge | 128 / 128 | 23,744 | 31,052 / 31,594 |
+| Full with odd A pitch | 129 / 128 | 10,750 | 47,208 / 46,928 |
+
+The odd A pitch selects scalar staging in LLVM. All aligned cases use paired DMA and exact in-range accesses. The two generated images use 690 VGPRs, 107 SGPRs and 96 KiB LDS, with 26/38 reported SGPR spills and zero private scratch. Native uses 894 VGPRs, 72 SGPRs and 224 KiB LDS. GPU timings are pending.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or use `WRITER_LAYOUT=kn-row0`, `mn-row0` or `mk-row0` with HSS for a 256×128 source.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or use `WRITER_LAYOUT=kn-row0`, `kk-row0`, `mn-row0` or `mk-row0` with HSS for a 256×128 source.
 
 ```sh
 set -euo pipefail
@@ -588,6 +620,12 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e
         assembly_hash=c7559a67377b57ddfecc04e32b6331ff7822c4a2988b63e18e2eee776cf720ce
         image_hash=5047e911942aad28fba81a3f06192153eac94edbbaeb378d7d15ff1791ac46b4 ;;
+    kk-row0/hss) operand_b=Bljk
+        source_index=0
+        uid=0uU7R9DfmUHf
+        catalog_hash=b3f5b97c254791545178540b5870465a592f7fbdd5541fb1dc84b1209853c24a
+        assembly_hash=bc7db1e59ca53a42a9390d32f9b56c7f3535634fbd97294fb8f34c4bea816583
+        image_hash=516147aefe0816f1c24a435b5e77d9ae53eac3ff68152522440c680d2daf57f4 ;;
     mk-row0/hss) operand_a=Ailk; operand_b=Bljk
         source_index=0
         uid=0uU7R8YyEzKH
@@ -624,7 +662,7 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0
         assembly_hash=31660862916f21e885883502dca2fe800dff510ff410442e9349bc20d5ec4dfb
         image_hash=d2c41242f6ab5b7cfd08c529bcb879d6c4fe9314254b5c57fe9e5e8caab50aa3 ;;
-    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|mn-row0|mk-row0 with hss\n' >&2; exit 1 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|kk-row0|mn-row0|mk-row0 with hss\n' >&2; exit 1 ;;
 esac
 catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check

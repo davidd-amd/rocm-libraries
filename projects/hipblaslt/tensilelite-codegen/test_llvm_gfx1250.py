@@ -597,6 +597,13 @@ def check_gridbased_row0(args, work, expected, layout='kn'):
         if args.row0_vector_output:
             fixtures += ['aligned-cd', 'shifted-cd', 'mixed-cd', 'no-c']
         for route in ('packed', 'external'):
+            if layout == 'kk':
+                fixtures_kk = ('inline-full', 'inline-m-edge', 'inline-n-edge', 'inline-zero',
+                               'device-full', 'device-m-edge', 'device-n-edge', 'device-odd-a', 'device-zero')
+                for fixture in fixtures_kk:
+                    subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
+                                    '--gfx1250-gridbased-row0', route, f'kk-{fixture}', 'composed'], check=True)
+                continue
             if layout in ('mn', 'mk'):
                 fixture_names = ['full-cd', 'aligned-m-edge-cd', 'odd-a']
                 if layout == 'mk':
@@ -738,8 +745,9 @@ def check_gridbased_grouped(args, work):
 
 
     check_gridbased_row0(args, work, expected)
-    for layout, diagnostic in (('mn', 'M/N'), ('mk', 'M/K')):
-        if args.row0_tensor_dma and args.row0_clipped_spatial and args.row0_vector_output:
+    for layout, diagnostic in (('mn', 'M/N'), ('mk', 'M/K'), ('kk', 'K/K')):
+        if (args.row0_tensor_dma and args.row0_clipped_spatial and args.row0_vector_output
+                and (layout != 'kk' or args.row0_kk_device_alpha)):
             check_gridbased_row0(args, work, expected, layout)
         else:
             unexpected = work / f'unconfigured-{layout}.s'
@@ -767,6 +775,7 @@ def main():
     parser.add_argument('--row0-tensor-dma', action='store_true')
     parser.add_argument('--row0-clipped-spatial', action='store_true')
     parser.add_argument('--row0-vector-output', action='store_true')
+    parser.add_argument('--row0-kk-device-alpha', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)

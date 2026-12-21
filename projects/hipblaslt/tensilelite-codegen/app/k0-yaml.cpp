@@ -928,6 +928,64 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
                                  (gfx942 ? "FreeSize" : "GridBased") + " schedule");
 }
 
+bool gfx942_compact_source_swap(const k0_yaml_library& library, const k0_yaml_fields& selected,
+                               kernel::cd_format cd, std::array<int, 2> tile, int depth) {
+    if (library.library_type != "FreeSize" || selected.uid.empty())
+        return false;
+    struct source_row {
+        unsigned index;
+        std::string_view hhs_uid, hss_uid;
+        std::array<int, 2> tile;
+        int depth, read_a, read_b;
+    };
+    static constexpr source_row verified[]{
+        {87, "0uR2vqQgdik2", "0uR2vqSX61xq", {16, 16}, 32, 1, 4},
+        {88, "0uR2vqQgfJh3", "0uR2vqSXMkUv", {16, 16}, 32, 8, 4},
+        {89, "0uR2vqQgt2rE", "0uR2vqSWk3to", {32, 16}, 32, 8, 4},
+        {90, "0uR2vqQgnOcj", "0uR2vqSWuaW6", {64, 16}, 32, 8, 2},
+        {94, "0uR2vqQg38uu", "0uR2vqSXYHtr", {32, 32}, 32, 4, 4},
+        {106, "0uR2vqQg9l0n", "0uR2vqSWDvtp", {16, 64}, 32, 1, 4},
+        {107, "0uR2vqQgEALd", "0uR2vqSWGsRJ", {16, 64}, 32, 2, 4},
+        {256, "0uR2vqQbIL0b", "0uR2vqSR6S3f", {16, 16}, 64, 1, 8},
+        {257, "0uR2vqQbU2g4", "0uR2vqSRhoYf", {16, 16}, 64, 8, 8},
+        {258, "0uR2vqQatc1F", "0uR2vqSS6Eyz", {32, 16}, 64, 8, 8},
+        {259, "0uR2vqQaUmZW", "0uR2vqSRDDzn", {64, 16}, 64, 8, 4},
+        {263, "0uR2vqQbHJ8g", "0uR2vqSR2Nrh", {32, 32}, 64, 8, 8},
+        {275, "0uR2vqQawAM4", "0uR2vqSQ6eao", {16, 64}, 64, 1, 8},
+        {276, "0uR2vqQbBU0H", "0uR2vqSQZZhV", {16, 64}, 64, 4, 8},
+        {408, "0uR2vqQXNo0I", "0uR2vqSMpYJ8", {16, 16}, 128, 1, 8},
+        {409, "0uR2vqQXWpkK", "0uR2vqSMWA04", {16, 16}, 128, 8, 8},
+        {410, "0uR2vqQX4oCY", "0uR2vqSMVSqj", {32, 16}, 128, 8, 8},
+        {411, "0uR2vqQWXunB", "0uR2vqSNZXKq", {64, 16}, 128, 8, 8},
+        {414, "0uR2vqQWWU5M", "0uR2vqSMZDTJ", {32, 32}, 128, 8, 8},
+        {422, "0uR2vqQWFMJb", "0uR2vqSLhqIS", {16, 64}, 128, 1, 8},
+        {423, "0uR2vqQWfyAk", "0uR2vqSLUEdH", {16, 64}, 128, 8, 8},
+    };
+    const auto row = std::ranges::find_if(verified, [&](const auto& candidate) {
+        return candidate.index == selected.index &&
+            (candidate.hhs_uid == selected.uid || candidate.hss_uid == selected.uid);
+    });
+    if (row == std::end(verified))
+        return false;
+    const auto& defaults = library.defaults;
+    constexpr auto name = "gfx942 compact K1 source alias";
+    const auto expected_uid = cd == kernel::cd_format::f16 ? row->hhs_uid : row->hss_uid;
+    if (expected_uid != selected.uid || row->tile != tile || row->depth != depth ||
+        required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
+                          "GlobalReadVectorWidthA", name) != row->read_a ||
+        required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
+                          "GlobalReadVectorWidthB", name) != row->read_b ||
+        required_geometry(selected.store_width, defaults.store_width, "StoreVectorWidth", name) != 1 ||
+        required_geometry(selected.store_remap_width, defaults.store_remap_width, "StoreRemapVectorWidth", name) != 0 ||
+        required_geometry(selected.single_lds_buffer, defaults.single_lds_buffer, "1LDSBuffer", name) != 0 ||
+        selected.activation_func_call.value_or(defaults.activation_func_call.value_or(false)) ||
+        selected.mi_arch_vgpr.value_or(defaults.mi_arch_vgpr.value_or(false)) ||
+        selected.non_temporal_a.value_or(defaults.non_temporal_a.value_or(0)) != 0 ||
+        selected.non_temporal_b.value_or(defaults.non_temporal_b.value_or(0)) != 0)
+        throw std::runtime_error("gfx942 compact K1 source alias requires its verified precision, geometry and tuning");
+    return true;
+}
+
 void require_grouped_catalog_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
                                     grouped_catalog_profile profile, bool multiple_buffer_accumulation,
                                     bool source_swap, grouped_catalog_schedule schedule) {
@@ -2872,13 +2930,15 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         required_geometry(selected.global_write_width, library.defaults.global_write_width,
                           "GlobalWriteVectorWidth", "K1") != 1)
         throw std::runtime_error("Compact K1 or A contiguous along M requires scalar output stores");
+    const bool compact_source_swap = gfx942_compact && gfx942_compact_source_swap(
+        library, selected, contract->cd, {tile_m, tile_n}, depth);
     if (gfx942_compact || gfx942_full_typed || (gfx90a_grouped &&
         (gfx90a_fixed_grouped || gfx90a_grouped_hhs || gfx90a_grouped_a_free || compact_grouped ||
          selected.depth_u.value_or(library.defaults.depth_u.value_or(0)) == 64)))
         require_grouped_catalog_source(library, selected, grouped_profile,
             gfx942_grouped_bbs || (gfx942_typed && gfx942_typed->multiple_buffer_accumulation),
             gfx90a_grouped ? !gfx90a_contract || gfx90a_contract->source_swap
-                           : gfx942_typed && gfx942_typed->source_swap, grouped_schedule);
+                           : compact_source_swap || (gfx942_typed && gfx942_typed->source_swap), grouped_schedule);
     const bool preshuffled_a = contract && contract->operands.preshuffled();
     if (preshuffled_a &&
         (library.target->processor != kernel::target::gfx942 || !isa || global_split != 1 ||

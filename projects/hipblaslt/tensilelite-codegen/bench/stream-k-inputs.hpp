@@ -133,6 +133,8 @@ inline constexpr unsigned aligned_operand_elements = 8;
 struct workspace_layout {
     launch_geometry tile;
     unsigned vector_width = 1;
+    unsigned native_wave_rows = 0;
+    unsigned native_fragment_rows = 0;
 
     constexpr unsigned tile_values() const { return tile.rows * tile.columns; }
 
@@ -146,6 +148,13 @@ struct workspace_layout {
         const auto ordinal = slot / (tile.threads * vector_width);
         const auto wave = serial / wave_size;
         const auto lane = serial % wave_size;
+        if (native_wave_rows) {
+            const auto wave_columns = tile.threads / (wave_size * native_wave_rows);
+            const auto row_block = wave % native_wave_rows + ordinal % native_fragment_rows * native_wave_rows;
+            const auto col_block = wave / native_wave_rows + ordinal / native_fragment_rows * wave_columns;
+            return {fragment * row_block + vector_width * (lane / fragment) + slot % vector_width,
+                    fragment * col_block + lane % fragment};
+        }
         if (tile.rows == 32 && tile.columns == 64 && vector_width == 1) {
             const auto row = fragment * (wave % waves_m) + lane % fragment;
             const auto col = 2 * fragment * (wave / waves_m) + 8 * (lane / fragment) + ordinal;
@@ -323,8 +332,33 @@ inline constexpr catalog_profile row169{
                           11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
     }, scalar_160x32, {}, {contiguous_axis::reduction, contiguous_axis::reduction}};
 
+constexpr catalog_profile hhs_packed_n64(operand_layout operands, unsigned wave_rows,
+                                         unsigned fragment_rows)
+{
+    return {4, std::array{
+        verification_case{{"hhs-packed-two-tiles-k512", 64, 64, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers},
+        verification_case{{"hhs-packed-two-tiles-k2049", 64, 64, 2049, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers},
+    }, {{32, 64, 256}, 4, wave_rows, fragment_rows},
+       {tensilelite::codegen::k0_output_format::f16, tensilelite::kernel::cd_format::f16},
+       operands};
+}
+
+inline constexpr auto row153_32x64_hhs_mn_packed =
+    hhs_packed_n64({contiguous_axis::free, contiguous_axis::free}, 2, 1);
+inline constexpr auto row180_32x64_hhs_mk_packed =
+    hhs_packed_n64({contiguous_axis::free, contiguous_axis::reduction}, 1, 2);
+
+static_assert(row153_32x64_hhs_mn_packed.workspace.cell(256) == std::array{16u, 0u});
+static_assert(row180_32x64_hhs_mk_packed.workspace.cell(256) == std::array{0u, 16u});
+
 constexpr const catalog_profile* find_catalog_profile(std::string_view row)
 {
+    if (row == "153-32x64-hhs-mn-packed")
+        return &row153_32x64_hhs_mn_packed;
+    if (row == "180-32x64-hhs-mk-packed")
+        return &row180_32x64_hhs_mk_packed;
     if (row == "31")
         return &row31;
     if (row == "111")

@@ -238,6 +238,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
         wmma_variant = wide_tile != nullptr;
     }
     if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250) {
+#if !defined(TL_LLVM_GFX1250_K1_256X128_KK_DEVICE_ALPHA) || !defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA) \
+    || !defined(TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL) || !defined(TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT)
+        if (selection.solution_index == app::k1_gfx1250_gridbased_kk_row0_hss.request.solution_index)
+            return diagnostic{error_code::invalid_configuration,
+                "256x128 K/K HSS requires its device-alpha option, paired Tensor DMA, spatial clipping and vector C/D"};
+#endif
 #if !defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA) || !defined(TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL) \
     || !defined(TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT)
         if (selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hss.request.solution_index)
@@ -801,7 +807,8 @@ result<generated> generate(const request& selection) {
 #ifdef TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hss.request.solution_index ||
                 selection.solution_index == app::k1_gfx1250_gridbased_mn_row0_hss.request.solution_index ||
-                selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hss.request.solution_index) {
+                selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hss.request.solution_index ||
+                selection.solution_index == app::k1_gfx1250_gridbased_kk_row0_hss.request.solution_index) {
 #ifdef TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL
                 tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
 #else
