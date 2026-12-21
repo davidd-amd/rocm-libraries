@@ -251,6 +251,8 @@ bringing the same sample to 559. Eight more 16×64 M/N rows reuse four already v
 
 The next 42 exact M/K rows use the compact 104-byte v3 ABI and share 30 existing LLVM programs. They run with the same packed and external input records as the prior compact selection. The larger catalog now admits 615 rows. [Compact M/K aliases](gfx942-k1-compact-source-swap.md)
 
+Sixteen additional full-packet K/K and K/N rows reuse existing LLVM programs and bring the checked sample to 631. The table records each pinned solution, required packet and linked image hash. [Full-packet K/K and K/N aliases](gfx942-k1-full-unswapped-source.md)
+
 [GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md) · [DepthU128 64×32 and 32×64](gfx942-k1-kn-depth128-fragments.md) · [Bounded fragment cohort](gfx942-k1-bounded-fragments.md) · [Four column fragments](gfx942-k1-four-column-fragments.md) · [Remaining four-fragment rows](gfx942-k1-residual-four-fragments.md) · [Three column fragments](gfx942-k1-three-column-fragments.md) · [Named HSS single-split](gfx942-k1-hss-single-split.md) · [Three row fragments](gfx942-k1-three-row-fragments.md) · [Three by two fragments](gfx942-k1-three-by-two-fragments.md) · [Three by three fragments](gfx942-k1-three-by-three-fragments.md) · [96×32 DepthU64](gfx942-k1-96x32-depth64-fragments.md) · [96×32 and 32×96 DepthU32](gfx942-k1-rotated-three-fragments.md) · [48×64 and 64×48 linear waves](gfx942-k1-linear-three-fragments.md) · [Row 281 paired LDS](gfx942-k1-row281-paired-lds.md) · [Row 281 bounded addressing and output](gfx942-k1-row281-output-unroll.md) · [Row 245 paired LDS](gfx942-k1-row245-paired-lds.md) · [Row 399 DepthU128 paired LDS](gfx942-k1-row399-paired-lds.md) · [Row 399 FP32-output single-split comparison](gfx942-k1-row399-hss-paired-lds.md) · [BF16 row 93 paired LDS](gfx942-k1-row93-bbs-paired-lds.md)
 [FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
@@ -414,6 +416,8 @@ launch packet. Its 144-byte size matches the standalone version 3
 packet, but its field at byte 32 is the D pointer where the standalone
 kernel expects A. Catalog geometry and launch compatibility therefore
 have separate checks. [Packaged K1 ABI comparison](grouped-k1-production-abi.tsv)
+The opt-in K1 v2 profile has an independent raw comparison for both grouped routes.
+[Run the pinned v2 comparison](gfx950-grouped-release-v2.md).
 
 The original writer and standalone generator both emit version 3 for
 gfx942 HSS solution 6. All 29 launch argument records match. Both linked

@@ -15,6 +15,8 @@ struct compilation_pipeline {
 };
 
 const compilation_pipeline& default_pipeline();
+
+kernel::generated generate_gfx950_grouped_release_v2();
 enum class grouped_tensor_dma { off, b_step, b_depth, ab_depth, ab_depth_loop, ab_depth_overlap, ab_depth_loop_clipped_k, ab_depth_loop_clipped_spatial };
 
 kernel::generated generate(kernel::target processor, kernel::configuration_id id,

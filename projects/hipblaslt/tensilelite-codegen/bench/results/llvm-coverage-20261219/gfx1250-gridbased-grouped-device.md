@@ -569,6 +569,8 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk-row0-
 
 Verification covers full, M-edge and N-edge tiles with each alpha route. A device scalar of 0.5 overrides inline 55 and an active beta of 0.25 exercises C. The device-zero case passes valid A/B pointers and null C, since the packed host rejects null A/B for device alpha at nonzero K. The inline-zero case passes null A/B/C. Both write exact FP32 zeros and preserve D padding and guards. All checks exercise packed and external arguments. The wrapper pins the native and generated images and compares their launch metadata before the first HIP launch.
 
+Two additional full-tile checks use device alpha and K129 or K257, with aligned A/B pitches of 136 or 264 FP16 elements. They check exact D, padding, guards and argument records on both routes before and after timing. CPU replay also checks each aligned LLVM DMA address and zero-filled slot in the final panel. The K129 and K257 fixtures run only for correctness.
+
 The four timed fixtures use device alpha and K128. Each is verified before sampling, paired in both launch orders, and rechecked after the timed run. The wrapper publishes the two LTO receipts together only after both pass.
 
 | Timed fixture | A/B pitch in elements | Packed native CPU wave issues | Packed LLVM CPU wave issues, LTO off/on |

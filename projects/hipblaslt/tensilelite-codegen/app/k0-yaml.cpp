@@ -1484,7 +1484,32 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
             .native_alias = gfx942_k1_native_alias{false, 0, 0}, .source_single_lds_buffer = 0,
             .source_store_policy = gfx942_source_store_policy{1, 0}};
     };
+    constexpr auto unswapped_fragment = [](unsigned index, std::string_view uid,
+                                           const named_k1_request& request, std::array<int, 2> reads,
+                                           int source_single_lds_buffer) {
+        auto row = gfx942_fragmented_source(index, uid, request, {false, 0, 0}, reads,
+                                           source_single_lds_buffer, false);
+        row.source_swap = false;
+        row.source_store_policy = gfx942_source_store_policy{4, row.cd == kernel::cd_format::f16 ? 4 : 2};
+        return row;
+    };
     static constexpr gfx942_typed_source_row rows[]{
+        unswapped_fragment(9, "0uR2vqcElFhY", k1_gfx942_64x48_hhs_kn_depth32_request, {4, 2}, 0),
+        unswapped_fragment(13, "0uR2vqcFAz0J", k1_gfx942_32x96_hhs_kn_depth32_request, {4, 4}, 0),
+        unswapped_fragment(21, "0uR2vqcEliWO", k1_gfx942_16x192_hhs_kn_request, {2, 8}, 0),
+        unswapped_fragment(9, "0uR2vqd8VtPa", k1_gfx942_64x48_hss_kn_depth32_request, {4, 2}, 0),
+        unswapped_fragment(13, "0uR2vqd8aPVD", k1_gfx942_32x96_hss_kn_depth32_request, {4, 4}, 0),
+        unswapped_fragment(5, "0uR2vqwei7We", k1_gfx942_64x48_hhs_kk_depth32_request, {4, 2}, 0),
+        unswapped_fragment(9, "0uR2vqwfQK1G", k1_gfx942_32x96_hhs_kk_depth32_request, {4, 4}, 0),
+        unswapped_fragment(12, "0uR2vqwdabqW", k1_gfx942_16x128_hhs_kk_depth32_request, {2, 4}, 0),
+        unswapped_fragment(18, "0uR2vqwe5pAJ", k1_gfx942_16x192_hhs_kk_request, {2, 4}, 0),
+        unswapped_fragment(24, "0uR2vqweJQEN", k1_gfx942_16x256_hhs_kk_request, {2, 4}, 1),
+        unswapped_fragment(38, "0uR2vqwbYw7u", k1_gfx942_16x128_hhs_kk_depth64_request, {4, 8}, 1),
+        unswapped_fragment(5, "0uR2vqyDTXFC", k1_gfx942_64x48_hss_kk_depth32_request, {4, 2}, 0),
+        unswapped_fragment(9, "0uR2vqyDFAHs", k1_gfx942_32x96_hss_kk_depth32_request, {4, 4}, 0),
+        unswapped_fragment(12, "0uR2vqyDJjaN", k1_gfx942_16x128_hss_kk_depth32_request, {2, 4}, 0),
+        unswapped_fragment(24, "0uR2vqyCT3vy", k1_gfx942_16x256_hss_kk_request, {2, 4}, 1),
+        unswapped_fragment(38, "0uR2vqyBtq8l", k1_gfx942_16x128_hss_kk_depth64_request, {4, 8}, 1),
         gfx942_fragmented_source(515, "0uR2vqblQmDX", k1_gfx942_64x32_hhs_request, {true, 0, 0}),
         gfx942_fragmented_source(517, "0uR2vqblQ7jT", k1_gfx942_64x32_hhs_request, {true, 4, 0}),
         gfx942_fragmented_source(71, "0uR2vqVXSXUQ", k1_gfx942_64x32_bbs_request, {true, 0, 0}),

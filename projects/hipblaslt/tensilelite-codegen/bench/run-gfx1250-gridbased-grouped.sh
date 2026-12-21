@@ -536,7 +536,7 @@ verify_rows() {
                 bad=1
             if (layout == "kk-row0") {
                 if ($5 != 1) bad=1
-                if ($2 ~ /^kk-(inline|device)-(full|zero)$/ || $2 == "kk-device-odd-a") {
+                if ($2 ~ /^kk-(inline|device)-(full|zero)$/ || $2 ~ /^kk-device-(odd-a|k129|k257)$/) {
                     if ($6 != 1 || $7 != 32768) bad=1
                 } else if ($2 ~ /^kk-(inline|device)-m-edge$/) {
                     if ($6 != 2 || $7 != 32896) bad=1
@@ -591,7 +591,7 @@ verify_rows() {
         END {
             expected = throughput ? (mixed_epilogue ? 8 : 4) : (mixed_epilogue || layout == "kk" ? 16 : 12)
             if (row0_vector_output || (clipped_spatial && layout == "kk" && precision == "hss")) expected = 20
-            if (row0_spatial) expected = layout == "kk-row0" ? 36 : (layout == "mn-row0" ? 12 : 16)
+            if (row0_spatial) expected = layout == "kk-row0" ? 44 : (layout == "mn-row0" ? 12 : 16)
             if (bad || n != expected) exit 1
         }
     ' "$1"

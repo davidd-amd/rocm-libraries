@@ -1327,6 +1327,24 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
             .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false"))
     path = work / "gfx942-k1-fragmented-kn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    unswapped_sources = {
+        "0uR2vqcAmw0p": (9, "0uR2vqcElFhY"),
+        "0uR2vqc8OrGu": (13, "0uR2vqcFAz0J"),
+        "0uR2vqc5uvS7": (21, "0uR2vqcEliWO"),
+        "0uR2vqd6rKo0": (9, "0uR2vqd8VtPa"),
+        "0uR2vqd5Sn6g": (13, "0uR2vqd8aPVD"),
+        "0uR2vqwXsVjw": (5, "0uR2vqwei7We"),
+        "0uR2vqwVnEld": (9, "0uR2vqwfQK1G"),
+        "0uR2vqwW1tzq": (12, "0uR2vqwdabqW"),
+        "0uR2vqwS56uG": (18, "0uR2vqwe5pAJ"),
+        "0uR2vqwQDvl6": (24, "0uR2vqweJQEN"),
+        "0uR2vqwI49FG": (38, "0uR2vqwbYw7u"),
+        "0uR2vqyBMg3V": (5, "0uR2vqyDTXFC"),
+        "0uR2vqy9nQom": (9, "0uR2vqyDFAHs"),
+        "0uR2vqy8cxev": (12, "0uR2vqyDJjaN"),
+        "0uR2vqy7XTav": (24, "0uR2vqyCT3vy"),
+        "0uR2vqy4UQhf": (38, "0uR2vqyBtq8l"),
+    }
     cases = (
         (515, "0uR2vqblQmDX", "f16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True, 2),
         (517, "0uR2vqblQ7jT", "f16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True, 2),
@@ -1485,6 +1503,29 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942", ab_type="bf16" if bf16 else "f16",
                          matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 " if bf16 else None,
                          require_spill_free=max(row_fragments, column_fragments) >= 3)
+        if uid in unswapped_sources:
+            alias_index, alias_uid = unswapped_sources[uid]
+            remap = 4 if precision == "f16" else 2
+            alias_yaml = (fixture.replace(f"SolutionIndex: {index}\n", f"SolutionIndex: {alias_index}\n")
+                          .replace(uid, alias_uid).replace("SourceSwap: true", "SourceSwap: false")
+                          .replace("StoreVectorWidth: 1", f"StoreVectorWidth: 4\n  StoreRemapVectorWidth: {remap}"))
+            path.write_text(alias_yaml)
+            alias_out = work / f"gfx942-fragmented-unswapped-{kind}-{axes}-{alias_index}.s"
+            alias = ["--solution-index", str(alias_index)]
+            subprocess.run([*emit, alias_out, "--launch-abi", "standalone-v3", *alias], check=True)
+            require_equal_bytes(selected.read_bytes(), alias_out.read_bytes(), alias_out)
+            for before, after in (
+                ("SourceSwap: false", "SourceSwap: true"),
+                ("StoreVectorWidth: 4", "StoreVectorWidth: 1"),
+                (f"StoreRemapVectorWidth: {remap}", "StoreRemapVectorWidth: 0"),
+                ("NonTemporalA: 0", "NonTemporalA: 2"),
+                ("ActivationFuncCall: true", "ActivationFuncCall: false"),
+            ):
+                path.write_text(alias_yaml.replace(before, after))
+                failure = subprocess.run([*emit, refused, "--launch-abi", "standalone-v3", *alias], capture_output=True)
+                if failure.returncode == 0 or refused.exists():
+                    raise ValueError(f"gfx942 unswapped source alias admitted {after!r}")
+            path.write_text(fixture)
         for bad_abi in ("standalone-v3-104", "universal-v2"):
             failed = subprocess.run([*emit, refused, "--launch-abi", bad_abi, *abi[2:]], capture_output=True)
             if failed.returncode == 0 or refused.exists():

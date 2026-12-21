@@ -12,6 +12,8 @@ namespace tensilelite::codegen::llvm_ordinary {
 
 using ir_builder = llvm::IRBuilder<>;
 
+enum class kernarg_abi { release_v2 = 2, standalone_v3 = 3 };
+
 struct extents {
     llvm::Value *m, *n, *k, *batches;
 };
@@ -126,7 +128,8 @@ llvm::Value* load_operand(ir_builder& ir, llvm::Value* base, llvm::Value* index,
 llvm::Value* launch_valid(ir_builder& ir, const arguments& args);
 llvm::Value* emit_effective_k(ir_builder& ir, llvm::Value* k, llvm::Value* alpha);
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,
-                             const kernel::configuration& config, kernel::target processor);
+                             const kernel::configuration& config, kernel::target processor,
+                             kernarg_abi abi);
 
 llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
                                 llvm::Value* packed_wgm, llvm::Value* num_workgroups);

@@ -1133,7 +1133,8 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
 
 static void build_kernel(llvm::Module& module, std::string_view symbol,
                          const kernel::configuration& config, llvm::Function* tile_count,
-                         kernel::configuration_id id, kernel::target processor, grouped_tensor_dma tensor_dma) {
+                         kernel::configuration_id id, kernel::target processor, grouped_tensor_dma tensor_dma,
+                         kernarg_abi abi = kernarg_abi::standalone_v3) {
     auto* entry = create_entry(module, symbol, config, processor);
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
@@ -1174,6 +1175,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool is_k1 = id == kernel::configuration_id::k1;
     auto routes = is_k1 ? k1_routes : k0_routes;
     routes.compact_grouped = is_k1 && config.epilogue == kernel::epilogue_fields::alpha_beta;
+    routes.abi = abi;
 #ifdef TL_LLVM_K1_64BIT_TILE_ROUNDING
     routes.round_extents_in_64_bits = is_k1;
 #endif
@@ -1515,10 +1517,11 @@ const compilation_pipeline& default_pipeline() {
     return pipeline;
 }
 
-kernel::generated generate(kernel::target processor, kernel::configuration_id id,
-                           const kernel::configuration& request_config,
-                           llvm::raw_ostream* optimized_ir, kernel::llvm_scheduler scheduler,
-                           const compilation_pipeline& pipeline, grouped_tensor_dma tensor_dma) {
+static kernel::generated generate_for_abi(kernel::target processor, kernel::configuration_id id,
+                                          const kernel::configuration& request_config,
+                                          llvm::raw_ostream* optimized_ir, kernel::llvm_scheduler scheduler,
+                                          const compilation_pipeline& pipeline, grouped_tensor_dma tensor_dma,
+                                          kernarg_abi abi) {
     const char* cpu;
     switch (processor) {
     case kernel::target::gfx90a: cpu = "gfx90a"; break;
@@ -1643,7 +1646,7 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         }
         break;
     case kernel::configuration_id::k1:
-        symbol = k1::kernel_symbol;
+        symbol = abi == kernarg_abi::release_v2 ? "tensilelite_grouped_release_v2" : k1::kernel_symbol;
         break;
     case kernel::configuration_id::k0_16x16:
         symbol = "tensilelite_ordinary_16x16";
@@ -1652,9 +1655,9 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         throw std::invalid_argument("unsupported LLVM kernel configuration");
     }
 #ifdef TL_ENABLE_LLVM_LTO
-    build_kernel(module, symbol, config, declare_tile_count(module), id, processor, tensor_dma);
+    build_kernel(module, symbol, config, declare_tile_count(module), id, processor, tensor_dma, abi);
 #else
-    build_kernel(module, symbol, config, nullptr, id, processor, tensor_dma);
+    build_kernel(module, symbol, config, nullptr, id, processor, tensor_dma, abi);
 #endif
     const llvm::StringRef entry(symbol);
     pipeline.prepare_module(module, *module.getFunction(entry), scheduler);
@@ -1662,7 +1665,24 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
     llvm::raw_string_ostream diagnostics(errors);
     if (llvm::verifyModule(module, &diagnostics))
         throw std::runtime_error("invalid ordinary LLVM kernel: " + errors);
-    return attach_abi(pipeline.emit_assembly(module, *machine, entry, optimized_ir), symbol, config, processor);
+    return attach_abi(pipeline.emit_assembly(module, *machine, entry, optimized_ir), symbol, config, processor, abi);
+}
+
+kernel::generated generate(kernel::target processor, kernel::configuration_id id,
+                           const kernel::configuration& config,
+                           llvm::raw_ostream* optimized_ir, kernel::llvm_scheduler scheduler,
+                           const compilation_pipeline& pipeline, grouped_tensor_dma tensor_dma) {
+    return generate_for_abi(processor, id, config, optimized_ir, scheduler, pipeline, tensor_dma,
+                            kernarg_abi::standalone_v3);
+}
+
+kernel::generated generate_gfx950_grouped_release_v2() {
+    auto config = app::k1_configuration;
+    config.launch = kernel::launch_restriction::grouped_single_split;
+    config.launch_layout = k1::release_v2_layout;
+    return generate_for_abi(kernel::target::gfx950, kernel::configuration_id::k1, config, nullptr,
+                            kernel::llvm_scheduler::default_strategy, default_pipeline(), grouped_tensor_dma::off,
+                            kernarg_abi::release_v2);
 }
 
 }

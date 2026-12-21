@@ -113,7 +113,7 @@ inline auto ordered_skewed_workloads(std::string_view order) {
 }
 
 enum class route : std::uint32_t { packed = 1, external = 2 };
-enum class argument_packet { full, compact };
+enum class argument_packet { full, compact, release_v2 };
 
 inline constexpr auto compact_layout = tensilelite::app::k1_hss_compact_layout;
 inline constexpr auto compact_packed_bytes = compact_layout.payload_bytes - launch_header_bytes;
@@ -161,7 +161,22 @@ struct grouped_launch {
                 const auto start = record_groups == 0 ? 0u : groups;
                 std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &start, sizeof(start));
                 const auto* payload = reinterpret_cast<const std::byte*>(&input) + launch_header_bytes;
-                std::memcpy(record, payload, packed_stride);
+                if (packet == argument_packet::release_v2) {
+                    // These offsets come from the shipped v2 image, independently of the generator layout.
+                    const auto put = [&](std::size_t offset, const auto& value) {
+                        std::memcpy(record + offset, &value, sizeof(value));
+                    };
+                    put(0, std::array{input.m, input.n, input.batches, input.k});
+                    put(16, std::array{input.d, input.c, input.a, input.b});
+                    put(48, std::array{input.stride_d, input.batch_d, input.stride_c, input.batch_c,
+                                       input.stride_a, input.batch_a, input.stride_b, input.batch_b});
+                    put(80, std::array{input.alpha, input.beta});
+                    auto output = k0_bench::read_epilogue(input);
+                    output.bias_stride = 0;
+                    std::memcpy(record + 88, &output, k0_bench::epilogue_bytes);
+                } else {
+                    std::memcpy(record, payload, packed_stride);
+                }
             } else {
                 auto put = [&](field name, const auto& value) {
                     std::memcpy(record + external_layout.field(name).offset, &value, sizeof(value));
@@ -184,7 +199,7 @@ struct grouped_launch {
                 put(field::scale_alpha_vector, output.scale);
                 put(field::bias, output.bias);
                 put(field::bias_type, output.bias_type);
-                put(field::stride_bias, output.bias_stride);
+                put(field::stride_bias, packet == argument_packet::release_v2 ? 0u : output.bias_stride);
                 put(field::activation_alpha, output.activation_alpha);
                 put(field::activation_beta, output.activation_beta);
                 put(field::activation_type, output.activation_type);

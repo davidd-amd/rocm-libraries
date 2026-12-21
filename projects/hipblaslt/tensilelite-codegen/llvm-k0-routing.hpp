@@ -17,6 +17,7 @@ struct launch_routes {
     bool pointer_array;
     bool round_extents_in_64_bits = false;
     bool compact_grouped = false;
+    kernarg_abi abi = kernarg_abi::standalone_v3;
 };
 
 inline constexpr launch_routes k0_routes{k0::external_layout, true};

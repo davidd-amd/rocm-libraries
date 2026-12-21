@@ -599,7 +599,8 @@ def check_gridbased_row0(args, work, expected, layout='kn'):
         for route in ('packed', 'external'):
             if layout == 'kk':
                 fixtures_kk = ('inline-full', 'inline-m-edge', 'inline-n-edge', 'inline-zero',
-                               'device-full', 'device-m-edge', 'device-n-edge', 'device-odd-a', 'device-zero')
+                               'device-full', 'device-m-edge', 'device-n-edge', 'device-odd-a',
+                               'device-k129', 'device-k257', 'device-zero')
                 for fixture in fixtures_kk:
                     subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
                                     '--gfx1250-gridbased-row0', route, f'kk-{fixture}', 'composed'], check=True)

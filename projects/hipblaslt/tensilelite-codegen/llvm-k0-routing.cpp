@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-k0-routing.hpp"
+#include "app/k1-grouped.hpp"
 #include "app/k0-launch-fields.hpp"
 #include "gsu-encoding.hpp"
 
@@ -37,9 +38,8 @@ Slot batch_slot(layout_view layout, batch_field field) {
     return slot;
 }
 
-constexpr auto packed_record_slots() {
-    constexpr auto fields = make_packed_launch_argument_layout(app::gemm_launch_fields);
-    std::array<Slot, fields.slots.size() - launch_header_fields> slots{};
+constexpr auto packed_record_slots(layout_view fields) {
+    std::array<Slot, app::gemm_launch_fields.size() - launch_header_fields> slots{};
     for (std::size_t i = 0; i < slots.size(); ++i) {
         slots[i] = fields.slots[i + launch_header_fields];
         slots[i].offset -= launch_header_bytes;
@@ -47,7 +47,8 @@ constexpr auto packed_record_slots() {
     return slots;
 }
 
-constexpr auto packed_slots = packed_record_slots();
+constexpr auto packed_slots = packed_record_slots(make_packed_launch_argument_layout(app::gemm_launch_fields));
+constexpr auto packed_release_v2_slots = packed_record_slots(k1::release_v2_layout);
 static_assert(packed_slots.front().offset == 0);
 static_assert(packed_slots[4].offset == k0::grouped_layout.first_load_offset);
 static_assert(packed_slots[16].offset == k0::grouped_layout.second_load_offset);
@@ -81,10 +82,20 @@ constexpr auto external_record_slots(const ExternalRecordLayout& layout) {
 constexpr layout_view packed_record{
     packed_slots, k0::grouped_layout.size, k0::grouped_layout.size, grouped_alignment
 };
+constexpr layout_view packed_release_v2_record{
+    packed_release_v2_slots, k0::grouped_layout.size, k0::grouped_layout.size, grouped_alignment
+};
+static_assert(packed_release_v2_slots.back().offset + 4 == k0::grouped_layout.size);
 constexpr auto compact_slots = std::span(packed_slots).first(app::gemm_base_launch_fields.size() - launch_header_fields);
 constexpr auto compact_stride = compact_slots.back().offset + bytes(compact_slots.back().argument.type);
 static_assert(compact_stride == 88);
 constexpr layout_view compact_packed_record{compact_slots, compact_stride, compact_stride, grouped_alignment};
+
+layout_view packed_layout(const launch_routes& routes) {
+    if (routes.abi == kernarg_abi::release_v2)
+        return packed_release_v2_record;
+    return routes.compact_grouped ? compact_packed_record : packed_record;
+}
 
 struct selection {
     llvm::Value* payload;
@@ -103,7 +114,7 @@ selection select_grouped_record(ir_builder& ir, const kernel::configuration& con
     // Packed records follow one dword per group. External records begin at the pointer.
     auto* start = ir.CreateSelect(external, ir.getInt32(0),
                                   ir.CreateMul(count, ir.getInt32(k0::grouped_layout.table_entry_bytes)));
-    const auto packed_stride = routes.compact_grouped ? compact_packed_record.segment_bytes : packed_record.segment_bytes;
+    const auto packed_stride = packed_layout(routes).segment_bytes;
     auto* stride = ir.CreateSelect(external, ir.getInt32(routes.external.stride), ir.getInt32(packed_stride));
     auto* valid = ir.CreateAnd(ir.CreateIsNotNull(records), ir.CreateICmpNE(count, ir.getInt32(0)));
     valid = ir.CreateAnd(valid, ir.CreateICmpNE(split, ir.getInt32(0)));
@@ -255,7 +266,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     ir.CreateCondBr(is_external, external, packed);
 
     ir.SetInsertPoint(packed);
-    auto packed_values = load_arguments(ir, routes.compact_grouped ? compact_packed_record : packed_record,
+    auto packed_values = load_arguments(ir, packed_layout(routes),
                                         selection.payload, header, packed_gsu, grouped_alignment, config.epilogue);
     ir.CreateBr(joined);
 

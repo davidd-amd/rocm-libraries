@@ -424,6 +424,13 @@ inline constexpr std::array gfx1250_gridbased_row0_kk_odd_a{
 inline constexpr std::array gfx1250_gridbased_row0_kk_zero{
     aligned_fp32_output_pitch(k0_bench::workload{"kk-alpha-zero", 256, 128, 128, 1, 0, 0, 0, 0, 0.0f, 0.0f}),
 };
+// The shared packer rounds K to four elements. Four more align both operand pitches.
+inline constexpr std::array gfx1250_gridbased_row0_kk_k129{
+    aligned_fp32_output_pitch(k0_bench::workload{"kk-K129", 256, 128, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_kk_k257{
+    aligned_fp32_output_pitch(k0_bench::workload{"kk-K257", 256, 128, 257, 1, 4, 4, 0, 0, 0.25f, 0.5f}),
+};
 inline constexpr std::array gfx1250_gridbased_row0_kk_cases{
     register128_case{"kk-inline-full", gfx1250_gridbased_row0_full_cd},
     register128_case{"kk-inline-m-edge", gfx1250_gridbased_row0_kk_m_edge},
@@ -436,6 +443,8 @@ inline constexpr std::array gfx1250_gridbased_row0_kk_cases{
                      .time = true, .device_alpha = true},
     register128_case{.name = "kk-device-odd-a", .workloads = gfx1250_gridbased_row0_kk_odd_a,
                      .time = true, .device_alpha = true},
+    register128_case{.name = "kk-device-k129", .workloads = gfx1250_gridbased_row0_kk_k129, .device_alpha = true},
+    register128_case{.name = "kk-device-k257", .workloads = gfx1250_gridbased_row0_kk_k257, .device_alpha = true},
     register128_case{"kk-inline-zero", gfx1250_gridbased_row0_kk_zero},
     register128_case{.name = "kk-device-zero", .workloads = gfx1250_gridbased_row0_kk_zero,
                      .device_alpha = true, .keep_zero_device_operands = true},

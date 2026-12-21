@@ -5,6 +5,7 @@
 #include "app/k0-compute-probe-bindings.hpp"
 #include "probe.hpp"
 #else
+#include "llvm-ordinary.hpp"
 #include "llvm-output-conversion.hpp"
 #include <llvm/Config/llvm-config.h>
 #endif
@@ -134,6 +135,22 @@ int main(int argc,char** argv) {
         return emit_kernel(app::k1_request,{});
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-16x16-stdout")
         return emit_kernel(app::k0_16x16_request,{});
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (argc > 2 && std::string_view(argv[1]) == "--emit-config" && std::string_view(argv[2]) == "k1-gfx950-release-v2") {
+        const auto output = parse_output_arguments(argc, argv);
+        if (!output || output->processor != tensilelite::kernel::target::gfx950) {
+            std::cerr << "Usage: generator --emit-config k1-gfx950-release-v2 --target gfx950 --output PATH\n";
+            return 2;
+        }
+        try {
+            return write_new_kernel(output->path,
+                tensilelite::codegen::llvm_ordinary::generate_gfx950_grouped_release_v2().source.text);
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
+#endif
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
         const int output_args = argc >= 4 && std::string_view(argv[3]) == "--target" ? 7 : 5;
         const auto output = argc >= output_args ? parse_output_arguments(output_args, argv) : std::nullopt;

@@ -1,0 +1,4 @@
+image	version	arg_records	arg_segment	raw_descriptor_args	preload_count	preload_offset	lds	scratch	vgprs	sgprs	vgpr_spills	sgpr_spills	image_sha256
+shipped	2	29	144	0	11	0	6528	0	64	70	0	0	5f6a1ad80506f0106d6b6eefa1ae90cc08f37cf953f7b563ceaa8249d768b021
+llvm-off	2	29	144	144	11	0	6528	0	108	74	0	0	f4801f97e09bb47da212d34effcc5ad18581643cc315837d3f0dfdf1c3c7e7cb
+llvm-on	2	29	144	144	11	0	6528	0	100	76	0	0	e897fb1ab7d0c606e42f563a64b83e66a6e6536ae8d5c29c7eb37e9dc6062fff

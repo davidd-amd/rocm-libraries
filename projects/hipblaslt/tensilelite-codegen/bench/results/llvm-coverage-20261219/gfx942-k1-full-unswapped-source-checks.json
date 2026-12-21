@@ -1,0 +1,422 @@
+{
+  "baseline_commit": "f8e1c52451e16ac07b4efc44d2fa4ef205c20b2e",
+  "catalog_commit": "e5f73a02845b4d3458fb4cf7c590de2e0357948c",
+  "writer_commit": "72b46468583fbf282b8b207e756133547aefc3ad",
+  "rocisa_commit": "507324fffa540b53e9e2d4da45ddce57742c5417",
+  "rocm_version": "7.2.4",
+  "native": {
+    "verified_source_rows": 16,
+    "ordinary_allocation_rows": 16,
+    "padded_rows": 0,
+    "fields": 29,
+    "argument_bytes": 144,
+    "packed_record_stride": 124,
+    "external_record_stride": 196,
+    "routes": {
+      "packed": {
+        "d_values_per_arm": 1095960,
+        "d_padding_slots_per_arm": 896872
+      },
+      "external": {
+        "d_values_per_arm": 1095960,
+        "d_padding_slots_per_arm": 896872
+      }
+    },
+    "original_receipts": "gfx942-k1-full-unswapped-source-native.tsv"
+  },
+  "lto": {
+    "OFF": {
+      "baseline_commit": "f8e1c52451e16ac07b4efc44d2fa4ef205c20b2e",
+      "counts": {
+        "catalog_files": 42,
+        "catalog_rows": 25741,
+        "accepted_before": 573,
+        "accepted_after": 589,
+        "rejected_control_cases": 224,
+        "prior_affected_assemblies_matched": 260
+      },
+      "programs": {
+        "k1-64x48-mfma16-hhs-k-n-depth32": {
+          "assembly_sha256": "c39e656acb1c250a986353d40440128be3ceda4232ddcbe89afefee555b6dc99",
+          "hsaco_sha256": "12b835eaab7783bfef388f369560e6376390e80ad9c745dee0fbac741b899c86"
+        },
+        "k1-32x96-mfma16-hhs-k-n-depth32": {
+          "assembly_sha256": "272cdae594c764610a101231a7329b293d5356753805d960c6f45386680dba5e",
+          "hsaco_sha256": "7261f48f40e8171821e34605d930b2f5736b6203d7427c8ec648505ae169ae4f"
+        },
+        "k1-16x192-mfma16-hhs-k-n-depth32": {
+          "assembly_sha256": "3e9885ba66970b0e01d33136ee0587407939fa07bc96dfb999573c35c3f6617e",
+          "hsaco_sha256": "ee0a1e4a228c9e5b0370f4fd9ff1071f90795402895fc2fcd45560af7b76db43"
+        },
+        "k1-64x48-mfma16-hss-k-n-depth32": {
+          "assembly_sha256": "f694854c88142053558f703f3a0762723e5e1a2cc098bfa84bdb2eefd4495a17",
+          "hsaco_sha256": "2af74cc19f35b466f32bd7142a20dbb8336a4f1d9fff14ed5bfbe860d4477078"
+        },
+        "k1-32x96-mfma16-hss-k-n-depth32": {
+          "assembly_sha256": "00af4722d4ddd514fc8257bfc36dc1889b4012d19ea1e1dcc12c09c5a657b69b",
+          "hsaco_sha256": "c3fe246bb41304382c0da78733d581298a38e98b87791dd02b24b310d98c4809"
+        },
+        "k1-64x48-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "d608c15b80a45db40f478f4acbd3c2afe4c53d015f12946f8e2260b9b8230bc7",
+          "hsaco_sha256": "409c3f932156f7aff5b8eb924281aa831ea3ced548f417aca6708a223afb23cc"
+        },
+        "k1-32x96-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "f42e9b088b5182291652e10da9671d05dbd67e2f48e2eea8ce967c6f54b4174b",
+          "hsaco_sha256": "60f961ff92b7b153f57c3e6ed2f0528031ece2a57897037e385588c2b1670726"
+        },
+        "k1-16x128-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "63f55a523086cd4c1bbfa0fb5533575146cb2c6bff0331b973cbc37ba782f3bb",
+          "hsaco_sha256": "9733718c84a6afb513790f668f0e9a6b9ae13ba85a72d4f0276c97e6662862d3"
+        },
+        "k1-16x192-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "a797147e0de670ade7c76a0688dbcdbd4429de7efdc85ed0c0df745a2ec01379",
+          "hsaco_sha256": "e78602b12ba86de3f93215949fba2dc4c8338e091b7ef47d894e246d1c12a1ff"
+        },
+        "k1-16x256-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "aa28f8a62d50d707dcf368bbad6fa32d3c4dffe8725ddb2d00790ceabfec9f63",
+          "hsaco_sha256": "b8649d6515c621347e64eff941c75c641e3dd787424eef15ec91f595f18833e5"
+        },
+        "k1-16x128-mfma16-hhs-k-k-depth64": {
+          "assembly_sha256": "522bfe794fc2ea47495ba1b15d9821b49169ae3ed8cbfbbc116be26cceed3b14",
+          "hsaco_sha256": "a481f7633ce7a83a37989bde898756f2ba01ac3aaf8b011993c35a3a676627bf"
+        },
+        "k1-64x48-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "de132f8a60f17c8769bab42486d4862980c2ee0c95f428691ecf003c67b7a0d2",
+          "hsaco_sha256": "9185e2f4683c731b2ab696e45a1b8a642ec88152e94da3c34e1284096f138c16"
+        },
+        "k1-32x96-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "0edfb309c6089003faff5cbb73d28c6df9cbcd6f1f807612974b59f2e23ca5a2",
+          "hsaco_sha256": "86f160d574b7081b4075f48a23cce90c12ae28bcbf23515767117904ea6efa84"
+        },
+        "k1-16x128-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "8167821ac6e362e93ea1aee977437a6fc76da80906ad97c342d4b409caea28c1",
+          "hsaco_sha256": "0fcfa7e380a64b44c4d123b61a3fdb3468675a782adf76a5c92fd24cbd40753c"
+        },
+        "k1-16x256-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "7db4d8bfce1ddc8469ad87e161bdfdf5f1b634b50e351e345a66f0502ce6c3c5",
+          "hsaco_sha256": "5f07f4421d0441bccc743eea6ab4622d28bcc0bec4c8ad26136c3dfa246fd856"
+        },
+        "k1-16x128-mfma16-hss-k-k-depth64": {
+          "assembly_sha256": "488d177ee6d8ded2ba90e23b1e8e5cf434b9bb004f1763ce45800907bbeb8d97",
+          "hsaco_sha256": "fe546b0f4bc1e014019b9d5b63f31b963d295ef14ca5218eae9d88ff48c00d4f"
+        }
+      },
+      "aliases": [
+        {
+          "uid": "0uR2vqcElFhY",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hhs-k-n-depth32",
+          "configuration_index": 189
+        },
+        {
+          "uid": "0uR2vqcFAz0J",
+          "source_index": 13,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hhs-k-n-depth32",
+          "configuration_index": 179
+        },
+        {
+          "uid": "0uR2vqcEliWO",
+          "source_index": 21,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x192-mfma16-hhs-k-n-depth32",
+          "configuration_index": 154
+        },
+        {
+          "uid": "0uR2vqd8VtPa",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hss-k-n-depth32",
+          "configuration_index": 195
+        },
+        {
+          "uid": "0uR2vqd8aPVD",
+          "source_index": 13,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hss-k-n-depth32",
+          "configuration_index": 183
+        },
+        {
+          "uid": "0uR2vqwei7We",
+          "source_index": 5,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hhs-k-k-depth32",
+          "configuration_index": 186
+        },
+        {
+          "uid": "0uR2vqwfQK1G",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hhs-k-k-depth32",
+          "configuration_index": 177
+        },
+        {
+          "uid": "0uR2vqwdabqW",
+          "source_index": 12,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hhs-k-k-depth32",
+          "configuration_index": 138
+        },
+        {
+          "uid": "0uR2vqwe5pAJ",
+          "source_index": 18,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x192-mfma16-hhs-k-k-depth32",
+          "configuration_index": 156
+        },
+        {
+          "uid": "0uR2vqweJQEN",
+          "source_index": 24,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x256-mfma16-hhs-k-k-depth32",
+          "configuration_index": 147
+        },
+        {
+          "uid": "0uR2vqwbYw7u",
+          "source_index": 38,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hhs-k-k-depth64",
+          "configuration_index": 139
+        },
+        {
+          "uid": "0uR2vqyDTXFC",
+          "source_index": 5,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hss-k-k-depth32",
+          "configuration_index": 192
+        },
+        {
+          "uid": "0uR2vqyDFAHs",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hss-k-k-depth32",
+          "configuration_index": 181
+        },
+        {
+          "uid": "0uR2vqyDJjaN",
+          "source_index": 12,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hss-k-k-depth32",
+          "configuration_index": 140
+        },
+        {
+          "uid": "0uR2vqyCT3vy",
+          "source_index": 24,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x256-mfma16-hss-k-k-depth32",
+          "configuration_index": 148
+        },
+        {
+          "uid": "0uR2vqyBtq8l",
+          "source_index": 38,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hss-k-k-depth64",
+          "configuration_index": 141
+        }
+      ]
+    },
+    "ON": {
+      "baseline_commit": "f8e1c52451e16ac07b4efc44d2fa4ef205c20b2e",
+      "counts": {
+        "catalog_files": 42,
+        "catalog_rows": 25741,
+        "accepted_before": 573,
+        "accepted_after": 589,
+        "rejected_control_cases": 224,
+        "prior_affected_assemblies_matched": 260
+      },
+      "programs": {
+        "k1-64x48-mfma16-hhs-k-n-depth32": {
+          "assembly_sha256": "8c0f9ba7969483e47ba3725fd4ba9dc839d3b0e614c35d0993762e1380d47474",
+          "hsaco_sha256": "cf6b447ddbfd25d30b60e0f6f03483af972812cc78042229d58990f10ca66f3e"
+        },
+        "k1-32x96-mfma16-hhs-k-n-depth32": {
+          "assembly_sha256": "7aea43fb69cc4f026140e80ac7525f77d983de9988eb6a7c8766f75deeb1fbd7",
+          "hsaco_sha256": "018da4a9ca9949395af07ae059ce211391d5d52286c38588cd5e790b34ec308e"
+        },
+        "k1-16x192-mfma16-hhs-k-n-depth32": {
+          "assembly_sha256": "40a1b8e1a07da956a81d9f86ecee013ac20acef4b29a7487a120f5f0fee40dc0",
+          "hsaco_sha256": "a43dcef5b26e0ac026ba95254ac9ebca9ac30bf76fbf35ba8a62883531093017"
+        },
+        "k1-64x48-mfma16-hss-k-n-depth32": {
+          "assembly_sha256": "0ff636d4459ab5c70d2bd4741c24a51e0e34332e8369d2f7d56b6f3edb74cde1",
+          "hsaco_sha256": "dc9f11d64b1f72c1d78400e1a1d88623118807769be8bd0cd9685594f7bdcfb6"
+        },
+        "k1-32x96-mfma16-hss-k-n-depth32": {
+          "assembly_sha256": "882c49bd776642f59effb4f3b72c7c4e64f758c40a3acb9b58476bd5e68fd69e",
+          "hsaco_sha256": "714fbbdb7cea8674d060880c208722b049a7b3654e4446c1f45df2f825958568"
+        },
+        "k1-64x48-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "04799c1440000c804720f883cf8bf52cd3b6245b5e9d2c3536000a91f66d5057",
+          "hsaco_sha256": "b32ee0743cb7a7fa02c4086bdf8cd80c9507056f377ecd6ecb74d847147916d6"
+        },
+        "k1-32x96-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "484eefad8e03278600d70199bc6f0322bc8190bd795eec51eccaeb993002642a",
+          "hsaco_sha256": "4851db6221170543636955a6f92be2d33d59750d6a4c17062f8b16c8a8c66127"
+        },
+        "k1-16x128-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "cb996ead48b65ab784a06abfaad1f0389e92ea12c28a31e8dcd6c90d719fdccc",
+          "hsaco_sha256": "fede93a19481505b9fd7ba301fb35039309a31e917fc4db3fe363ced2ae2b853"
+        },
+        "k1-16x192-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "3fc236facd187514a2aed6982f69c5709e5429cfed1249dd794e9e0f28c12813",
+          "hsaco_sha256": "0f0da30828228f4089d05d1e46f1623962c4b70c0a2d0471425a4d77ea1ef624"
+        },
+        "k1-16x256-mfma16-hhs-k-k-depth32": {
+          "assembly_sha256": "62b153573da19983ce69611cdb69674149c111340d4f73a46c6a56a55d342f69",
+          "hsaco_sha256": "a3fc11605efcc41e4b25478637618b7299cb9c179c143d330cf92b84053d47d5"
+        },
+        "k1-16x128-mfma16-hhs-k-k-depth64": {
+          "assembly_sha256": "c85a1a865d86dd8ee153b898cdfde1cfea7e79154775605587c713467a56085f",
+          "hsaco_sha256": "71adb19ac3deb688ea8297598cf8aa271364f6f60d671e84b54ef41af003e5dd"
+        },
+        "k1-64x48-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "9e6227d20b040fee5135e2d1872a8ab9388b8cf15a8a2c4c8e6082d7f343c97b",
+          "hsaco_sha256": "e561d2805b7ba673d8ee5f8dd0d3cd17f9135d2404cd87b79930f57f59fef75e"
+        },
+        "k1-32x96-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "1e347e493ffbbc30c09d9415df237ecd1456703659bd16f695fc3a0dfdfa6510",
+          "hsaco_sha256": "6289dc18c1100be1088700bf383925390ff88c1777be770e093b4749a1049fde"
+        },
+        "k1-16x128-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "2dc69bcba7e32b50feea24400fcf00a18406def17972c823c7fc9a89f548b939",
+          "hsaco_sha256": "52813cde83586139f9413c934b2172484804c5561d760705dcb6d1733739a3d5"
+        },
+        "k1-16x256-mfma16-hss-k-k-depth32": {
+          "assembly_sha256": "12b8431d48cf66adab37ae676f3f3e07e377c64a8bc670ffa4d276ae15a2c162",
+          "hsaco_sha256": "d4ae29f404a00b08fb5b443f415c55453e67208d8f4408c9d316a51105ccb77b"
+        },
+        "k1-16x128-mfma16-hss-k-k-depth64": {
+          "assembly_sha256": "df8746a3afc5b7148cd3020e446f6ef044be14746adb09b9d82f1ce9c951b486",
+          "hsaco_sha256": "00b92d416628bbb633cf75c7744a3c67c217a87491eb86bced36ac48fb9843bd"
+        }
+      },
+      "aliases": [
+        {
+          "uid": "0uR2vqcElFhY",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hhs-k-n-depth32",
+          "configuration_index": 189
+        },
+        {
+          "uid": "0uR2vqcFAz0J",
+          "source_index": 13,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hhs-k-n-depth32",
+          "configuration_index": 179
+        },
+        {
+          "uid": "0uR2vqcEliWO",
+          "source_index": 21,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x192-mfma16-hhs-k-n-depth32",
+          "configuration_index": 154
+        },
+        {
+          "uid": "0uR2vqd8VtPa",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hss-k-n-depth32",
+          "configuration_index": 195
+        },
+        {
+          "uid": "0uR2vqd8aPVD",
+          "source_index": 13,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hss-k-n-depth32",
+          "configuration_index": 183
+        },
+        {
+          "uid": "0uR2vqwei7We",
+          "source_index": 5,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hhs-k-k-depth32",
+          "configuration_index": 186
+        },
+        {
+          "uid": "0uR2vqwfQK1G",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hhs-k-k-depth32",
+          "configuration_index": 177
+        },
+        {
+          "uid": "0uR2vqwdabqW",
+          "source_index": 12,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hhs-k-k-depth32",
+          "configuration_index": 138
+        },
+        {
+          "uid": "0uR2vqwe5pAJ",
+          "source_index": 18,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x192-mfma16-hhs-k-k-depth32",
+          "configuration_index": 156
+        },
+        {
+          "uid": "0uR2vqweJQEN",
+          "source_index": 24,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x256-mfma16-hhs-k-k-depth32",
+          "configuration_index": 147
+        },
+        {
+          "uid": "0uR2vqwbYw7u",
+          "source_index": 38,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hhs-k-k-depth64",
+          "configuration_index": 139
+        },
+        {
+          "uid": "0uR2vqyDTXFC",
+          "source_index": 5,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-64x48-mfma16-hss-k-k-depth32",
+          "configuration_index": 192
+        },
+        {
+          "uid": "0uR2vqyDFAHs",
+          "source_index": 9,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-32x96-mfma16-hss-k-k-depth32",
+          "configuration_index": 181
+        },
+        {
+          "uid": "0uR2vqyDJjaN",
+          "source_index": 12,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hss-k-k-depth32",
+          "configuration_index": 140
+        },
+        {
+          "uid": "0uR2vqyCT3vy",
+          "source_index": 24,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x256-mfma16-hss-k-k-depth32",
+          "configuration_index": 148
+        },
+        {
+          "uid": "0uR2vqyBtq8l",
+          "source_index": 38,
+          "catalog": "aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml",
+          "program": "k1-16x128-mfma16-hss-k-k-depth64",
+          "configuration_index": 141
+        }
+      ]
+    }
+  },
+  "scoped_ctest": {
+    "passed": 2,
+    "failed": 0,
+    "scope": "16 known fragmented fixtures per LTO option",
+    "log_sha256": "198ec453ba38090ac48d92dd76002680bffc77370c0238921640e36ca8ae1f2f"
+  },
+  "compact_companion": {
+    "same_source_compose_checked": true,
+    "separate_source_rows": 42,
+    "expected_accepted_after_both_patches": 631
+  }
+}

@@ -114,7 +114,8 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
 }
 
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,
-                             const kernel::configuration& config, kernel::target processor) {
+                             const kernel::configuration& config, kernel::target processor,
+                             kernarg_abi abi) {
     const auto layout = config.launch_layout;
     // LLVM emits the descriptor and resource declarations after the instructions.
     const auto descriptor = assembly.find("\n\t.amdhsa_kernel ");
@@ -164,7 +165,8 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     if (args == args_at_start)
         logical_fields.replace(0, 4, "  - ");
     assembly.replace(args + 1, args_end - args, logical_fields);
-    assembly.insert(metadata + metadata_marker.size(), "custom.config:\n  InternalSupportParams:\n    KernArgsVersion: 3\n");
+    assembly.insert(metadata + metadata_marker.size(), "custom.config:\n  InternalSupportParams:\n    KernArgsVersion: "
+        + std::to_string(static_cast<unsigned>(abi)) + "\n");
 
     return {{std::string(symbol),
              {{layout.slots.begin(), layout.slots.end()}, layout.payload_bytes,
