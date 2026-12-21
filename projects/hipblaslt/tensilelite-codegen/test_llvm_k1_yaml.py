@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 from artifact_compare import require_equal_bytes
 from test_k0_composition import metadata_contract
 from test_llvm_k0_yaml_prefetch import (
-    add_gfx90a_replay_arguments, assemble, replay_gfx90a, validate_gfx90a_replay_arguments, verify_cdna_pair,
+    add_gfx90a_replay_arguments, assemble, gfx942_fp8_metadata, replay_gfx90a,
+    validate_gfx90a_replay_arguments, verify_cdna_pair,
 )
 
 CATALOG = """\
@@ -2308,18 +2309,51 @@ def verify_grouped_bf16_mfma32(args, work, reference):
             raise ValueError(f"gfx942 grouped BF16 MFMA32 accepted {qualifiers}")
 
 
+def verify_grouped_fp8(args, work):
+    reference = metadata_contract(assemble(args, args.reference, work / "fp8-reference.o"))
+    expected = gfx942_fp8_metadata(reference, "b", 160, 128, scaled=True)
+    if expected["version"] != 3 or len(expected["args"]) != 31:
+        raise ValueError("gfx942 grouped scaled FP8 requires 31 v3 launch fields")
+
+    profile = "k1-32x16-mfma16-fp8-b-scaled"
+    command = [args.program, "--emit-config", profile, "--target"]
+    first, repeat = (work / f"gfx942-grouped-fp8-{attempt}.s" for attempt in ("first", "repeat"))
+    for output in (first, repeat):
+        subprocess.run([*command, "gfx942", "--output", output], check=True)
+    assembly = verify_cdna_pair(args, first, repeat, expected, 160, 15104, target="gfx942",
+                                require_spill_free=True)
+    if b"global_load_ubyte" not in assembly or b"v_cvt_f32_fp8" not in assembly:
+        raise ValueError("gfx942 grouped FP8 B must load one-byte values and widen FNUZ before MFMA")
+
+    rejected = work / "gfx942-grouped-fp8-rejected.s"
+    invalid_requests = (
+        ("gfx90a", ()), ("gfx950", ()),
+        ("gfx942", ("--prefetch", "1")), ("gfx942", ("--depth-u", "128")),
+        ("gfx942", ("--operand-layout", "b-k")), ("gfx942", ("--cd-format", "bf16")),
+        ("gfx942", ("--narrow-split-workspace", "2")),
+    )
+    for target, options in invalid_requests:
+        result = subprocess.run([*command, target, "--output", rejected, *options], capture_output=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 grouped FP8 accepted {target} {options}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--target", choices=("gfx942", "gfx90a"), default="gfx942")
-    parser.add_argument("--grouped-mfma32", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--grouped-mfma32", action="store_true")
+    mode.add_argument("--grouped-fp8", action="store_true")
     add_gfx90a_replay_arguments(parser)
     args = parser.parse_args()
     validate_gfx90a_replay_arguments(parser, args)
     with TemporaryDirectory(prefix="tl-k1-yaml-") as work:
         if args.grouped_mfma32:
             verify_grouped_mfma32(args, Path(work))
+        elif args.grouped_fp8:
+            verify_grouped_fp8(args, Path(work))
         elif args.target == "gfx90a":
             verify_gfx90a_catalog(args, Path(work))
             verify_gfx90a_hhs_catalog(args, Path(work))

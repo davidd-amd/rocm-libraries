@@ -1,6 +1,6 @@
-# gfx950 grouped v2 K/K and M/N comparison
+# gfx950 grouped v2 operand layout comparison
 
-The FP32-output (HSS) and FP16-output (HHS) profiles reuse one v2 packet decoder and the existing layout-aware scalar staging. K/K keeps A K-contiguous and switches B to K-contiguous. M/N keeps B N-contiguous and switches A to M-contiguous. Across four packed and external launches per image, the CPU checks compare 6,028 exact D values, 2,860 untouched slots and every D and argument-allocation guard. The pinned and generated images agree for both layouts with device LTO on and off. [FP32-output ABI and image hashes](gfx950-grouped-release-v2-hss-layouts.tsv) · [FP16-output ABI and image hashes](gfx950-grouped-release-v2-hhs-layouts.tsv)
+The FP32-output (HSS) and FP16-output (HHS) profiles reuse one v2 packet decoder and the existing layout-aware scalar staging. K/K keeps A K-contiguous and switches B to K-contiguous. M/N keeps B N-contiguous and switches A to M-contiguous. M/K combines the two alternate axes. In each K/K and M/N image, four packed and external launches check 6,028 exact D values and 2,860 untouched padding slots. In each M/K image, six launches check 7,336 exact D values and 3,494 untouched padding slots. All scenarios compare D and argument-allocation guards, and both device LTO builds match their pinned originals.
 
 | Named profile suffix | Shipped ROCm 7.2.4 solution | Native LDS bytes | Native VGPR / SGPR | LLVM VGPR / SGPR off | LLVM VGPR / SGPR on |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -8,17 +8,20 @@ The FP32-output (HSS) and FP16-output (HHS) profiles reuse one v2 packet decoder
 | `-mn` | 478704 | 6,656 | 67 / 70 | 108 / 76 | 100 / 76 |
 | `-hhs-kk` | 475761 | 6,336 | 55 / 72 | 108 / 74 | 100 / 76 |
 | `-hhs-mn` | 475758 | 6,656 | 63 / 70 | 108 / 76 | 100 / 76 |
+| `-mk` | 478705 | 6,464 | 64 / 70 | 108 / 74 | 100 / 76 |
+| `-hhs-mk` | 475759 | 6,464 | 60 / 70 | 108 / 74 | 100 / 76 |
 
-All generated images match the 29 ordered v2 ELF records of their pinned original. HHS changes the C/D pointee type and retains every field offset. Metadata reports 144 bytes and alignment 8. The shipped raw descriptor size word is zero and the LLVM word is 144. Both preload 11 words at offset zero. LLVM uses 6,528 bytes of LDS for each layout. All twelve images have zero private bytes and zero spills.
+All generated images match the 29 ordered v2 ELF records of their pinned original. HHS changes the C/D pointee type and retains every field offset. Metadata reports 144 bytes and alignment 8. The shipped raw descriptor size word is zero and the LLVM word is 144. Both preload 11 words at offset zero. LLVM uses 6,528 bytes of LDS for each layout. All eighteen images have zero private bytes and zero spills.
+[HSS K/K and M/N results](gfx950-grouped-release-v2-hss-layouts.tsv) · [HHS K/K and M/N results](gfx950-grouped-release-v2-hhs-layouts.tsv) · [M/K results](gfx950-grouped-release-v2-mk.tsv)
 
-The fixtures use a 16×16, wave64 tile, DepthU32, PGR2 and GSU1, WGM1 and XCC1. They cover independent odd A/B pitches and base offsets, active beta and a two-batch 19×17×65 tail. The M/N fixtures keep M and N at least eight and preserve separate operand-allocation slack for the original's vector edge loads. The external reserved word stays zero. The LLVM images reject grouped GSU2 and ordinary packets before accessing data, and the alternate-layout fixture fails against each image in both LTO modes. Each named output is repeatable as assembly, object and linked image. The v2 K/N HSS and HHS, the earlier HSS K/K and M/N, and the v3 K0, K1 and 16×16 outputs are byte-identical in both LTO builds. Physical loader acceptance and timing remain unverified.
+The fixtures use a 16×16, wave64 tile, DepthU32, PGR2 and GSU1, WGM1 and XCC1. They cover independent odd A/B pitches and base offsets, active beta and a two-batch 19×17×65 tail. The M/N fixtures keep M and N at least eight and preserve separate operand-allocation slack for the original's vector edge loads. The M/K catalog predicates set min M/N to 8/1 and A/B shift-pointer allowances to 8/0. Its additional records cover the 8×1×32 boundary and a batched 19×17×65 active-beta tail with both pitches odd and both bases shifted independently. The external reserved word stays zero. The LLVM images reject grouped GSU2 and ordinary packets before accessing data, and the alternate-layout fixture fails against each image in both LTO modes. Each named output is repeatable as assembly, object and linked image. The v2 K/N HSS and HHS, the earlier HSS K/K and M/N, and the v3 K0, K1 and 16×16 outputs are byte-identical in both LTO builds. Physical loader acceptance and timing remain unverified.
 
 ## Run the focused checks
 
-Configure both device LTO builds with the [v2 HSS build settings](gfx950-grouped-release-v2.md#run-the-focused-checks). The existing runner checks both packed and external routes, the invalid requests and the swapped layout. Set `TL_ROCJITSU_GFX950_K1_RELEASE_V2_LAYOUT_REFERENCE_DIR` to an optional directory with the four files `gfx950-478707.hsaco`, `gfx950-478704.hsaco`, `gfx950-475761.hsaco`, and `gfx950-475758.hsaco`. Each replay checks the expected SHA and metadata before dispatching its reference. The extraction commands below produce those names.
+Configure both device LTO builds with the [v2 HSS build settings](gfx950-grouped-release-v2.md#run-the-focused-checks). The shared runner checks packed and external routes and rejects the invalid requests. For M/K, one negative check supplies K-contiguous A and another supplies N-contiguous B. Set `TL_ROCJITSU_GFX950_K1_RELEASE_V2_LAYOUT_REFERENCE_DIR` to an optional directory containing `gfx950-478707.hsaco`, `gfx950-478704.hsaco`, `gfx950-478705.hsaco`, `gfx950-475761.hsaco`, `gfx950-475758.hsaco`, and `gfx950-475759.hsaco`. Each replay checks the expected SHA and metadata before dispatching its reference. The extraction commands below produce those names.
 
 ```bash
-ctest --test-dir "$build" --output-on-failure -R '^llvm-k1-gfx950-release-v2-(hhs-)?(kk|mn)(-rocjitsu)?$'
+ctest --test-dir "$build" --output-on-failure -R '^llvm-k1-gfx950-release-v2-(hhs-)?(kk|mn|mk)(-rocjitsu)?$'
 ```
 
 ## Reproduce the direct comparison
@@ -27,11 +30,12 @@ Use the [v2 HSS build settings](gfx950-grouped-release-v2.md#run-the-focused-che
 
 ```bash
 rocm=/opt/rocm-7.2.4
-layout=kk   # choose kk or mn
+layout=mk   # choose kk, mn, or mk
 precision=hhs   # choose hss for FP32 C/D, hhs for FP16 C/D
 case "$layout" in
   kk) axes=Alik_Bljk ;;
   mn) axes=Ailk_Bjlk ;;
+  mk) axes=Ailk_Bljk ;;
   *) exit 2 ;;
 esac
 case "$precision" in
@@ -52,6 +56,12 @@ case "$layout:$precision" in
   mn:hhs) row=475758
           bundle_hash=6ad2e296aad29b51e73ed3fa4dbe730104ce29c90805bf55af407d6435a084ac
           image_hash=561844364480e39adcd6f5b50344f086aacf32511cc8309c704e5adb80707454 ;;
+  mk:hss) row=478705
+          bundle_hash=a78806acc71cc6e25198bac094985d702fdc39465d981eaeaf402eb2975a1c49
+          image_hash=9e833bd2d992e7c883873865cb48f4a0eac6cfca21db3e03ba636275fe519084 ;;
+  mk:hhs) row=475759
+          bundle_hash=f9da7eb41fcf7e593edd649ed5df3f584917b8f8956b895bd34aa10c90772990
+          image_hash=a397900e522f635a37e269ff8ddfe88659e1f4152263ecc35b4427c649bd8fe6 ;;
 esac
 co="$rocm/lib/hipblaslt/library/TensileLibrary_${family}_HA_Bias_GG_SAV_UA_Type_${type}_HPA_Contraction_l_${axes}_Cijk_Dijk_gfx950.co"
 printf '%s  %s\n' "$bundle_hash" "$co" | sha256sum -c -

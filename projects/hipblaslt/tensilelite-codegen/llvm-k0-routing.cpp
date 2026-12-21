@@ -38,8 +38,9 @@ Slot batch_slot(layout_view layout, batch_field field) {
     return slot;
 }
 
-constexpr auto packed_record_slots(layout_view fields) {
-    std::array<Slot, app::gemm_launch_fields.size() - launch_header_fields> slots{};
+template<std::size_t N>
+constexpr auto packed_record_slots(const Layout<N>& fields) {
+    std::array<Slot, N - launch_header_fields> slots{};
     for (std::size_t i = 0; i < slots.size(); ++i) {
         slots[i] = fields.slots[i + launch_header_fields];
         slots[i].offset -= launch_header_bytes;
@@ -91,9 +92,20 @@ constexpr auto compact_stride = compact_slots.back().offset + bytes(compact_slot
 static_assert(compact_stride == 88);
 constexpr layout_view compact_packed_record{compact_slots, compact_stride, compact_stride, grouped_alignment};
 
-layout_view packed_layout(const launch_routes& routes) {
+constexpr auto scaled_fp8_packed_slots = packed_record_slots(k1::scaled_fp8_b_layout);
+constexpr auto scaled_fp8_packed_stride =
+    scaled_fp8_packed_slots.back().offset + bytes(scaled_fp8_packed_slots.back().argument.type);
+static_assert(scaled_fp8_packed_slots[18].offset == 88 && scaled_fp8_packed_slots[19].offset == 96);
+static_assert(scaled_fp8_packed_stride == 140);
+constexpr layout_view scaled_fp8_packed_record{
+    scaled_fp8_packed_slots, scaled_fp8_packed_stride, scaled_fp8_packed_stride, grouped_alignment
+};
+
+layout_view packed_layout(const launch_routes& routes, bool scalar_ab) {
     if (routes.abi == kernarg_abi::release_v2)
         return packed_release_v2_record;
+    if (scalar_ab)
+        return scaled_fp8_packed_record;
     return routes.compact_grouped ? compact_packed_record : packed_record;
 }
 
@@ -105,7 +117,8 @@ struct selection {
 selection select_grouped_record(ir_builder& ir, const kernel::configuration& config,
                                 llvm::Value* records, llvm::Value* count, llvm::Value* split,
                                 llvm::Value* flat_workgroup, llvm::Value* external,
-                                const launch_routes& routes, llvm::BasicBlock* done) {
+                                const launch_routes& routes, layout_view packed,
+                                llvm::BasicBlock* done) {
     auto* search = block(ir, done, "route.search");
     auto* advance = block(ir, done, "route.advance");
     auto* selected = block(ir, done, "route.selected");
@@ -114,7 +127,7 @@ selection select_grouped_record(ir_builder& ir, const kernel::configuration& con
     // Packed records follow one dword per group. External records begin at the pointer.
     auto* start = ir.CreateSelect(external, ir.getInt32(0),
                                   ir.CreateMul(count, ir.getInt32(k0::grouped_layout.table_entry_bytes)));
-    const auto packed_stride = packed_layout(routes).segment_bytes;
+    const auto packed_stride = packed.segment_bytes;
     auto* stride = ir.CreateSelect(external, ir.getInt32(routes.external.stride), ir.getInt32(packed_stride));
     auto* valid = ir.CreateAnd(ir.CreateIsNotNull(records), ir.CreateICmpNE(count, ir.getInt32(0)));
     valid = ir.CreateAnd(valid, ir.CreateICmpNE(split, ir.getInt32(0)));
@@ -176,8 +189,11 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
                                  llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                                  llvm::Value* flat_workgroup, llvm::BasicBlock* done,
                                  const launch_routes& routes) {
+    const bool grouped_scalar_ab = config.epilogue == kernel::epilogue_fields::scalar_ab &&
+                                   config.launch == kernel::launch_restriction::grouped_single_split;
     const bool full_epilogue = config.epilogue == kernel::epilogue_fields::scale_bias_activation ||
-                               config.epilogue == kernel::epilogue_fields::device_alpha;
+                               config.epilogue == kernel::epilogue_fields::device_alpha ||
+                               grouped_scalar_ab;
     if (!full_epilogue && !routes.compact_grouped) {
         auto* direct = block(ir, done, "route.inline");
         auto* route = ir.CreateLShr(header, launch_route_shift, "route.type");
@@ -261,18 +277,26 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     auto* record_ptr = read_field(ir, kernarg, ir.getPtrTy(1), launch_header_bytes, 8, "route.records");
     auto* gemms = ir.CreateAnd(header, group_count_mask, "route.count");
     auto* split = ir.CreateAnd(packed_gsu, k0_gsu_encoding.count_mask);
+    const auto packed_record_layout = packed_layout(routes, grouped_scalar_ab);
     const auto selection = select_grouped_record(ir, config, record_ptr, gemms, split,
-                                                 flat_workgroup, is_external, routes, done);
+                                                 flat_workgroup, is_external, routes, packed_record_layout, done);
     ir.CreateCondBr(is_external, external, packed);
 
     ir.SetInsertPoint(packed);
-    auto packed_values = load_arguments(ir, packed_layout(routes),
+    auto packed_values = load_arguments(ir, packed_record_layout,
                                         selection.payload, header, packed_gsu, grouped_alignment, config.epilogue);
     ir.CreateBr(joined);
 
     ir.SetInsertPoint(external);
     const auto external_slots = external_record_slots(routes.external);
-    const layout_view external_record{external_slots, routes.external.stride,
+    std::array<Slot, external_slots.size() + k1::scalar_ab_external_slots.size()> scaled_external_slots{};
+    std::span<const Slot> selected_external_slots = external_slots;
+    if (grouped_scalar_ab) {
+        const auto scale_slots = std::ranges::copy(external_slots, scaled_external_slots.begin()).out;
+        std::ranges::copy(k1::scalar_ab_external_slots, scale_slots);
+        selected_external_slots = scaled_external_slots;
+    }
+    const layout_view external_record{selected_external_slots, routes.external.stride,
                                       routes.external.stride, grouped_alignment};
     auto external_values = load_arguments(ir, external_record, selection.payload, header,
                                           packed_gsu, grouped_alignment, config.epilogue);
@@ -295,6 +319,12 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     const auto external_fields = fields(external_values);
     for (std::size_t i = 0; i < inline_fields.size(); ++i)
         *inline_fields[i] = join(*inline_fields[i], *packed_fields[i], *external_fields[i]);
+    if (grouped_scalar_ab) {
+        inline_values.output.scalar_scale_a = join(inline_values.output.scalar_scale_a,
+            packed_values.output.scalar_scale_a, external_values.output.scalar_scale_a);
+        inline_values.output.scalar_scale_b = join(inline_values.output.scalar_scale_b,
+            packed_values.output.scalar_scale_b, external_values.output.scalar_scale_b);
+    }
     return {inline_values, local, byte_offsets, routes.pointer_array ? is_pointer_array : nullptr};
 }
 

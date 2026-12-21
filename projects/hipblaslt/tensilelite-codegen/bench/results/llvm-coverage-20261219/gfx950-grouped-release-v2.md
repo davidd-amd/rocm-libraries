@@ -53,3 +53,40 @@ done
 ```
 
 The assembly check verifies all 29 argument records and deterministic assembly and object bytes. With the runner configured, the replay check verifies deterministic linked images, both candidate packet routes, and invalid routes. The optional original adds an independent metadata check and the same input packets on the exact released image.
+
+## Verify the raw modules on gfx950
+
+The `k1-bench --gfx950-release-v2 verify` mode loads the exact shipped and LLVM modules directly with HIP. It passes the same 144-byte packet and the same resident input records to both modules, one arm at a time. The native descriptor's raw kernarg-size word is zero and LLVM's is 144. Both ELF notes declare 144 bytes and the same 29 v2 argument fields. The device check records whether each module loads and whether both can consume that same packet. It uses the FP32 C/D K/N solution 478706 and accepts only `verify`.
+
+Start with the original extracted above and a linked `k1-gfx950-release-v2` LLVM image from one device LTO build. Set `source` to the codegen component directory, `rocm` to the installed ROCm 7.2.4 SDK, and `host_cxx` to the host Clang 20.1.2 executable. Set `llvm` to the path of the linked image. Repeat with the second LTO build and keep separate logs.
+
+```bash
+set -euo pipefail
+native="$PWD/gfx950-478706.hsaco"
+llvm=/absolute/path/to/k1-v2.hsaco
+readobj="$rocm/lib/llvm/bin/llvm-readobj"
+printf '%s  %s\n' '5f6a1ad80506f0106d6b6eefa1ae90cc08f37cf953f7b563ceaa8249d768b021' "$native" | sha256sum -c -
+sha256sum "$native" "$llvm" > gfx950-v2-device-images.sha256
+"$readobj" --notes --hex-dump=.rodata "$native" > gfx950-v2-native.notes
+"$readobj" --notes --hex-dump=.rodata "$llvm" > gfx950-v2-llvm.notes
+native_symbol=$(PYTHONPATH="$source" python3 -B - <<'PY'
+from pathlib import Path
+from test_llvm_gfx950_k1_release_v2 import verify_metadata
+
+checks = (("gfx950-v2-native.notes", 0), ("gfx950-v2-llvm.notes", 144))
+native, llvm = [verify_metadata(Path(path).read_text(), size, 'f32') for path, size in checks]
+if llvm != 'tensilelite_grouped_release_v2':
+    raise ValueError(f'expected the named LLVM release-v2 image, got {llvm}')
+print(native)
+PY
+)
+"$host_cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$rocm/include" "$source/bench/k1-bench.cpp" \
+  -L"$rocm/lib" -Wl,-rpath,"$rocm/lib" -lamdhip64 -lhipblaslt -o k1-bench
+./k1-bench --gfx950-release-v2 verify "$native" "$native_symbol" \
+  "$llvm" tensilelite_grouped_release_v2 2>&1 | tee gfx950-v2-device-verify.tsv
+```
+
+A complete run reports `module_loaded` for each arm and ends with `verification_complete`. The eight launches cover the edge and batched case with active beta and the aligned case on both routes. Per arm, that is 4,350 exact FP32 outputs and 2,170 untouched padding slots, plus the D and argument-allocation guards. Both datasets keep N at least eight and K at least 32. The packet uses GSU1, WGM1/XCC1, and a zero external reserved word. A failed load, launch, synchronization, D comparison, or guard check returns failure and suppresses the verification receipts.
+
+The host benchmark builds with the real ROCm headers and libraries. A HIP mock checked the exact packet bytes and late-failure handling. Physical device acceptance of the two descriptors is the outstanding observation.

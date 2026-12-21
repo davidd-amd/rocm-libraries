@@ -419,13 +419,20 @@ packet, but its field at byte 32 is the D pointer where the standalone
 kernel expects A. Catalog geometry and launch compatibility therefore
 have separate checks. [Packaged K1 ABI comparison](grouped-k1-production-abi.tsv)
 The opt-in K1 v2 profile has an independent raw comparison for both grouped routes.
-[Run the pinned v2 comparison](gfx950-grouped-release-v2.md). [Run the FP16-output v2 comparison](gfx950-grouped-release-v2-hhs.md). [Run the K/K and M/N v2 comparisons](gfx950-grouped-release-v2-layouts.md).
+The K/N FP32-output case also has a device correctness command that checks
+the shipped and LLVM images with identical packed and external records.
+[Run the pinned v2 comparison](gfx950-grouped-release-v2.md). [Run the FP16-output v2 comparison](gfx950-grouped-release-v2-hhs.md). [Run the K/K, M/N and M/K v2 comparisons](gfx950-grouped-release-v2-layouts.md).
 
 The original writer and standalone generator both emit version 3 for
 gfx942 HSS solution 6. All 29 launch argument records match. Both linked
 kernels passed the same 12 positive and four deliberately invalid
 grouped launches, including the packed and external argument routes.
 [gfx942 writer comparison](gfx942-k1-writer-v3.tsv)
+
+The named gfx942 HHS row 35 uses FP16 A and scaled FP8 B. Its 160-byte
+grouped launch feeds the shared operand widening and output builders.
+Both LTO modes match the original image in CPU replay on packed and external
+launches, including a batched K tail. [Row 35 comparison](gfx942-k1-fp8-row35-named.md)
 
 ## Ordinary gfx950 tiles drawn from Origami geometry
 

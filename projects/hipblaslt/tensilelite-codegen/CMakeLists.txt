@@ -42,7 +42,7 @@ if(TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE AND
         (NOT TL_ROCJITSU_GFX950_RUNNER OR NOT EXISTS "${TL_ROCJITSU_GFX950_K1_RELEASE_V2_HHS_IMAGE}"))
     message(FATAL_ERROR "The gfx950 K1 HHS v2 reference requires its code object and the gfx950 rocJitsu runner")
 endif()
-set(TL_ROCJITSU_GFX950_K1_RELEASE_V2_LAYOUT_REFERENCE_DIR "" CACHE PATH "Optional directory of pinned gfx950 K/K and M/N v2 code objects")
+set(TL_ROCJITSU_GFX950_K1_RELEASE_V2_LAYOUT_REFERENCE_DIR "" CACHE PATH "Optional directory of pinned gfx950 alternate-layout v2 code objects")
 if(TL_ROCJITSU_GFX950_K1_RELEASE_V2_LAYOUT_REFERENCE_DIR)
     if(NOT TL_ROCJITSU_GFX950_RUNNER OR NOT IS_DIRECTORY "${TL_ROCJITSU_GFX950_K1_RELEASE_V2_LAYOUT_REFERENCE_DIR}")
         message(FATAL_ERROR "The gfx950 K1 v2 layout references require their directory and the gfx950 rocJitsu runner")
@@ -867,9 +867,14 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py" --grouped-mfma32
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                add_test(NAME llvm-k1-gfx942-grouped-fp8 COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py" --grouped-fp8
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
                     llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel
                     llvm-k1-gfx90a-catalog llvm-k1-gfx942-catalog llvm-k1-grouped-mfma32
+                    llvm-k1-gfx942-grouped-fp8
                     PROPERTIES LABELS "integration;cpu-assembly")
                 if(TL_ROCJITSU_GFX90A_RUNNER)
                     set_property(TEST llvm-k0-gfx90a-kernel llvm-k1-gfx90a-catalog APPEND
@@ -924,7 +929,7 @@ if(BUILD_TESTING)
                     set_tests_properties(llvm-k0-gfx950-stream-k-rocjitsu
                         PROPERTIES LABELS "integration;cpu;rocjitsu")
                 endif()
-                foreach(profile kk mn hhs-kk hhs-mn)
+                foreach(profile kk mn mk hhs-kk hhs-mn hhs-mk)
                     string(REGEX REPLACE "^hhs-" "" layout "${profile}")
                     set(layout_args --layout "${layout}")
                     if(profile MATCHES "^hhs-")

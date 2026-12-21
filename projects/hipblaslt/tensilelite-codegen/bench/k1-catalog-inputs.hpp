@@ -194,6 +194,18 @@ struct register128_experiment {
     std::string_view profile_label = "register128-profile";
 };
 
+inline constexpr std::array gfx950_release_v2_cases{
+    register128_case{"edge-and-batched", workloads},
+    register128_case{"aligned", aligned_workloads},
+};
+inline constexpr register128_experiment gfx950_release_v2{
+    "gfx950", 478706,
+    {{}, false, argument_packet::release_v2, {512, 512}, {},
+     tensilelite::kernel::target::gfx950, {16, 16}, 64, 1, 1, false},
+    gfx950_release_v2_cases, 0, "gfx950-release-v2-profile",
+};
+static_assert(gfx950_release_v2.kernel.workgroup_word(gfx950_release_v2.replay_compute_units) == 0x10001);
+
 inline constexpr unsigned gfx1250_gridbased_compute_units = 96;
 inline constexpr unsigned gfx1250_gridbased_stagger_word = 32;
 inline constexpr std::array gfx1250_gridbased_exact{

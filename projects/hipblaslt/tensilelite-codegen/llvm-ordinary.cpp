@@ -1651,10 +1651,10 @@ static kernel::generated generate_for_abi(kernel::target processor, kernel::conf
             symbol = "tensilelite_grouped_release_v2";
             if (config.cd == kernel::cd_format::f16)
                 symbol += "_hhs";
-            if (config.operands.b == kernel::contiguous_axis::reduction)
+            if (config.operands.a == kernel::contiguous_axis::free)
+                symbol += config.operands.b == kernel::contiguous_axis::reduction ? "_mk" : "_mn";
+            else if (config.operands.b == kernel::contiguous_axis::reduction)
                 symbol += "_kk";
-            else if (config.operands.a == kernel::contiguous_axis::free)
-                symbol += "_mn";
         }
         break;
     case kernel::configuration_id::k0_16x16:
@@ -1691,8 +1691,9 @@ kernel::generated generate_gfx950_grouped_release_v2(kernel::cd_format cd, kerne
     constexpr kernel::operand_layout k_n{};
     constexpr kernel::operand_layout k_k{kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
     constexpr kernel::operand_layout m_n{kernel::contiguous_axis::free, kernel::contiguous_axis::free};
-    if (operands != k_n && operands != k_k && operands != m_n)
-        throw std::invalid_argument("gfx950 grouped release v2 supports K/N, K/K and M/N layouts");
+    constexpr kernel::operand_layout m_k{kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+    if (operands != k_n && operands != k_k && operands != m_n && operands != m_k)
+        throw std::invalid_argument("gfx950 grouped release v2 requires one of the strided operand layouts");
     auto config = app::k1_configuration;
     config.cd = cd;
     config.operands = operands;

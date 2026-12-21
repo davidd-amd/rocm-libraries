@@ -682,9 +682,42 @@ struct fp8_epilogue_case {
     bool order_probe = false;
 };
 
+std::vector<std::byte> fp8_grouped_records(
+    const k1_bench::grouped_launch& grouped,
+    std::span<const std::array<std::uint64_t, 2>> scales)
+{
+    constexpr std::size_t packed_scale_offset = 88, external_scale_offset = 112;
+    constexpr auto scale_bytes = sizeof(scales[0]);
+    constexpr auto packed_stride = k1_bench::packed_layout.size;
+    constexpr auto external_stride = k1_bench::external_layout.stride;
+    static_assert(packed_stride + scale_bytes == 140 && external_stride == 196);
+    if (scales.size() != grouped.count)
+        throw std::invalid_argument("each grouped FP8 record needs its own two scale pointers");
+    if (grouped.argument_route == k1_bench::route::external) {
+        auto records = grouped.records;
+        for (std::size_t i = 0; i < scales.size(); ++i)
+            std::memcpy(records.data() + i*external_stride + external_scale_offset,
+                        scales[i].data(), scale_bytes);
+        return records;
+    }
+    const auto prefix_bytes = scales.size() * k1_bench::packed_layout.table_entry_bytes;
+    std::vector<std::byte> records(prefix_bytes + scales.size() * (packed_stride + scale_bytes));
+    std::memcpy(records.data(), grouped.records.data(), prefix_bytes);
+    for (std::size_t i = 0; i < scales.size(); ++i) {
+        const auto* source = grouped.records.data() + prefix_bytes + i*packed_stride;
+        auto* dest = records.data() + prefix_bytes + i*(packed_stride + scale_bytes);
+        std::memcpy(dest, source, packed_scale_offset);
+        std::memcpy(dest + packed_scale_offset, scales[i].data(), scale_bytes);
+        std::memcpy(dest + packed_scale_offset + scale_bytes, source + packed_scale_offset,
+                    packed_stride - packed_scale_offset);
+    }
+    return records;
+}
+
 void check_shared_mixed_fp8(const char* profile, const char* image, const char* symbol, bool fp8_a,
                             unsigned m, unsigned n, unsigned k, unsigned batches, fp8_control control,
-                            fp8_epilogue_case epilogue = {}, mixed_fp8_geometry geometry = fp8_32x16) {
+                            fp8_epilogue_case epilogue = {}, mixed_fp8_geometry geometry = fp8_32x16,
+                            std::optional<k1_bench::route> grouped_route = {}) {
     constexpr std::array<std::uint8_t, 13> codes{0x00, 0x08, 0x0a, 0x0e, 0x12, 0x40, 0x4e,
                                                 0x51, 0x58, 0x88, 0x8a, 0xc2, 0xd1};
     const unsigned ld_c = m + 4, ld_d = m + 8;
@@ -724,6 +757,9 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     const float effective_alpha = (alpha * epilogue.a.value_or(1.0f)) * epilogue.b.value_or(1.0f);
     std::vector<float> c(batch_c * batches, guard), d(batch_d * batches + 2 * padding, guard);
     auto expected = d;
+    auto second_expected = grouped_route ? d : std::vector<float>{};
+    constexpr float second_scale_a = 0.5f, second_scale_b = 2.0f;
+    const float second_alpha = (alpha * second_scale_a) * second_scale_b;
     for (unsigned batch = 0; batch < batches; ++batch)
         for (unsigned column = 0; column < n; ++column)
             for (unsigned row = 0; row < m; ++row) {
@@ -738,8 +774,10 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
                 const float cv = epilogue.order_probe && row == 0 && column == 0
                     ? 0.0f : k0_bench::c_value(batch, row, column);
                 c[batch*batch_c + row + column*ld_c] = cv;
-                expected[padding + batch*batch_d + row + column*ld_d] =
-                    rounded_output(effective_alpha * dot + cv*beta, matrix_storage::f16);
+                const auto slot = padding + batch*batch_d + row + column*ld_d;
+                expected[slot] = rounded_output(effective_alpha * dot + cv*beta, matrix_storage::f16);
+                if (grouped_route)
+                    second_expected[slot] = rounded_output(second_alpha * dot + cv*beta, matrix_storage::f16);
             }
     auto& narrow = fp8_a ? a_narrow : b_narrow;
     auto& half = fp8_a ? a_half : b_half;
@@ -766,17 +804,72 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     std::memcpy(packet.data(), &common, offsetof(k0_bench::launch_args, optional));
     if (epilogue.scalar_scales)
         std::memcpy(packet.data() + 104, scale_pointers.data(), sizeof(scale_pointers));
-    const auto launch = std::span(packet).first(epilogue.scalar_scales ? 192 : 136);
+    auto packet_size = epilogue.scalar_scales ? 192u : 136u;
+    auto launch_groups = grid;
+    constexpr std::uint64_t second_d_base = d_base + 0x80000, records_base = 0x900000;
+    constexpr auto records_guard = k1_bench::catalog_d_guard;
+    constexpr auto records_guard_bytes = sizeof(records_guard);
+    std::vector<std::uint32_t> guarded_records;
+    if (grouped_route) {
+        if (!epilogue.a || !epilogue.b || control != fp8_control::correct)
+            throw std::invalid_argument("grouped FP8 replay requires both scale values and correct inputs");
+        auto second = common;
+        second.d = second_d_base + padding * sizeof(std::uint16_t);
+        const std::array inputs{common, second};
+        const k1_bench::grouped_launch grouped(inputs, *grouped_route, {rows, columns});
+        const std::array scales{scale_pointers,
+            std::array{scale_base + 2*sizeof(float), scale_base + 3*sizeof(float)}};
+        const auto records = fp8_grouped_records(grouped, scales);
+        guarded_records.resize(records.size() / sizeof(std::uint32_t) + 2 * records_guard.size());
+        std::ranges::copy(records_guard, guarded_records.begin());
+        std::memcpy(guarded_records.data() + records_guard.size(), records.data(), records.size());
+        std::ranges::copy(records_guard, guarded_records.end() - records_guard.size());
+        auto launch = grouped.arguments(records_base);
+        launch.mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
+        packet.fill(std::byte{0});
+        constexpr auto grouped_header_and_pointer = offsetof(k1_bench::launch_args, unused);
+        static_assert(grouped_header_and_pointer == 24);
+        std::memcpy(packet.data(), &launch, grouped_header_and_pointer);
+        packet_size = 160;
+        launch_groups = grouped.groups;
+    }
+    const auto launch = std::span(packet).first(packet_size);
     unsigned differing = 0;
     const bool use_fp8_upload = control != fp8_control::wrong_width;
-    replay(profile, image, symbol, launch, grid, threads, [&](const auto& upload) {
+    replay(profile, image, symbol, launch, launch_groups, threads, [&](const auto& upload) {
         upload(fp8_a && use_fp8_upload ? std::as_bytes(std::span(a_narrow)) : std::as_bytes(std::span(a_half)), a_base);
         upload(!fp8_a && use_fp8_upload ? std::as_bytes(std::span(b_narrow)) : std::as_bytes(std::span(b_half)), b_base);
         upload_output(upload, c, c_base, matrix_storage::f16);
         upload_output(upload, d, d_base, matrix_storage::f16);
-        if (epilogue.scalar_scales)
+        if (grouped_route) {
+            const std::array scales{scale_values[0], scale_values[1], second_scale_a, second_scale_b};
+            upload(std::as_bytes(std::span(scales)), scale_base);
+            upload_output(upload, d, second_d_base, matrix_storage::f16);
+            upload(std::as_bytes(std::span(guarded_records)), records_base - records_guard_bytes);
+        } else if (epilogue.scalar_scales) {
             upload(std::as_bytes(std::span(scale_values)), scale_base);
+        }
     }, [&](const auto& read) {
+        if (grouped_route) {
+            for (std::size_t word = 0; word < guarded_records.size(); ++word) {
+                const auto address = records_base - records_guard_bytes + word * sizeof(std::uint32_t);
+                if (std::bit_cast<std::uint32_t>(read(address)) != guarded_records[word])
+                    throw std::runtime_error("grouped FP8 record or record guard changed");
+            }
+            const std::array output_addresses{d_base, second_d_base};
+            const std::array expected_outputs{std::span<const float>(expected), std::span<const float>(second_expected)};
+            for (std::size_t record = 0; record < expected_outputs.size(); ++record)
+                for (std::size_t i = 0; i < d.size(); ++i) {
+                    const auto address = output_addresses[record] + i * sizeof(std::uint16_t);
+                    const auto observed = read_narrow_output_bits(read, address);
+                    const auto want = encode_narrow(expected_outputs[record][i], matrix_storage::f16);
+                    if (observed != want)
+                        throw std::runtime_error("grouped FP8 record " + std::to_string(record)
+                            + " D mismatch at slot " + std::to_string(i) + ": expected FP16 bits "
+                            + std::to_string(want) + ", observed " + std::to_string(observed));
+                }
+            return;
+        }
         for (std::size_t i = 0; i < d.size(); ++i) {
             const auto actual = read_output(read, d_base + i*sizeof(std::uint16_t), matrix_storage::f16);
             if (actual == expected[i])
@@ -790,6 +883,15 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
             ++differing;
         }
     }, ROCJITSU_CODE_TARGET_GFX942);
+    if (grouped_route) {
+        const std::size_t cells = m*n*batches;
+        const auto route = *grouped_route == k1_bench::route::packed ? "packed" : "external";
+        std::cout << route << " FNUZ B " << m << "x" << n << "x" << k << ", " << batches
+                  << " batches per record: " << 2*cells << " exact FP16 D, "
+                  << 2*(d.size()-cells-2*padding) << " untouched padding slots, "
+                  << 4*padding << " D guard slots, and both records with guards match\n";
+        return;
+    }
     if (control == fp8_control::correct) {
         std::cout << "FNUZ " << (fp8_a ? 'A' : 'B') << " " << m << "x" << n << "x" << k
                   << ", " << batches << " batches";
@@ -5683,6 +5785,18 @@ int main(int argc, char** argv)
             check_preshuffled_a(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 7 && mode == "--gfx942-k1-fp8-row35-native") {
+            const std::string_view sample = argv[5], route = argv[6];
+            if ((sample != "aligned" && sample != "tail") || (route != "packed" && route != "external"))
+                throw std::invalid_argument("expected --gfx942-k1-fp8-row35-native aligned|tail packed|external");
+            const auto grouped_route = route == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            const auto dimensions = sample == "aligned" ? std::array{32u, 16u, 64u, 1u}
+                                                         : std::array{40u, 19u, 129u, 2u};
+            const auto [m, n, k, batches] = dimensions;
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], false, m, n, k, batches,
+                fp8_control::correct, {.scalar_scales=true, .a=0.75f, .b=-0.5f}, fp8_32x16, grouped_route);
+            return 0;
+        }
         if (argc == 6 && mode == "--gfx942-scaled-fp8") {
             const std::string_view side = argv[5];
             if (side != "a" && side != "b")
@@ -6309,7 +6423,8 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-k1-release-v2-kk" || mode == "--gfx950-k1-release-v2-mn" ||
-                          mode == "--gfx950-k1-release-v2-hhs-kk" || mode == "--gfx950-k1-release-v2-hhs-mn")) {
+                          mode == "--gfx950-k1-release-v2-hhs-kk" || mode == "--gfx950-k1-release-v2-hhs-mn" ||
+                          mode == "--gfx950-k1-release-v2-mk" || mode == "--gfx950-k1-release-v2-hhs-mk")) {
             constexpr k0_bench::workload guarded_layout_workloads[] = {
                 {"odd-a-pitch", 16, 16, 64, 1, 1, 0},
                 {"odd-b-pitch", 16, 16, 64, 1, 0, 1},
@@ -6318,17 +6433,25 @@ int main(int argc, char** argv)
                 {"edges-k-tail-two-batches-beta", 19, 17, 65, 2, 1, 3, 0, 0, 2},
                 {"minimum-free-extent", 8, 8, 32},
             };
-            const auto operands = parse_operand_layout(mode.ends_with("-kk") ? "b-k" : "a-free");
+            constexpr k0_bench::workload combined_layout_workloads[] = {
+                {"both-odd-pitches-shifted-bases-beta", 19, 17, 65, 2, 2, 2, 1, 1, 2},
+                {"minimum-mk-n", 8, 1, 32},
+            };
+            const bool mk = mode.ends_with("-mk");
+            const auto operands = parse_operand_layout(mk ? "a-free-b-k" : mode.ends_with("-kk") ? "b-k" : "a-free");
             const auto output = mode.starts_with("--gfx950-k1-release-v2-hhs-")
                 ? matrix_storage::f16 : matrix_storage::f32;
             const grouped_replay_options options{.high_addresses = true, .target = ROCJITSU_CODE_TARGET_GFX950,
                 .operands = operands, .output = output, .workgroup_word = 1 | (1 << 16), .verify_record_workspace = true,
                 .operand_padding = {512, 512}, .verify_output_bytes = true,
                 .packet = k1_bench::argument_packet::release_v2};
-            for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
+            for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 for (auto fixture : {std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
                                      std::span<const k0_bench::workload>(guarded_layout_workloads)})
                     check_grouped(argv[1], argv[2], argv[3], fixture, route, options);
+                if (mk)
+                    check_grouped(argv[1], argv[2], argv[3], combined_layout_workloads, route, options);
+            }
             return 0;
         }
         if (argc == 5 && mode == "--gfx950-k1-release-v2-guards") {
@@ -6734,6 +6857,7 @@ int main(int argc, char** argv)
                 "--gfx950-k1-release-v2 | --gfx950-k1-release-v2-hhs | --gfx950-k1-release-v2-guards | "
                 "--gfx950-k1-release-v2-kk | --gfx950-k1-release-v2-mn | "
                 "--gfx950-k1-release-v2-hhs-kk | --gfx950-k1-release-v2-hhs-mn | "
+                "--gfx950-k1-release-v2-mk | --gfx950-k1-release-v2-hhs-mk | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

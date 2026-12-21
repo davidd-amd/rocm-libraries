@@ -19,6 +19,7 @@ class Layout(Enum):
     KN = 'kn'
     KK = 'kk'
     MN = 'mn'
+    MK = 'mk'
 
 
 @dataclass(frozen=True)
@@ -54,10 +55,23 @@ COMPARISONS = {(case.layout, case.cd_type): case for case in (
     Comparison(Layout.KK, 'f16', 475761, '6724c983a9c3c48f256a01e55ab13ba3a01a1708426e15b11b32bc0b2af65e20'),
     Comparison(Layout.MN, 'f32', 478704, '7e3ac856e64c8245ad8864c82267190f1d83f7a319944756c8f12e80e38c769d'),
     Comparison(Layout.MN, 'f16', 475758, '561844364480e39adcd6f5b50344f086aacf32511cc8309c704e5adb80707454'),
+    Comparison(Layout.MK, 'f32', 478705, '9e833bd2d992e7c883873865cb48f4a0eac6cfca21db3e03ba636275fe519084'),
+    Comparison(Layout.MK, 'f16', 475759, 'a397900e522f635a37e269ff8ddfe88659e1f4152263ecc35b4427c649bd8fe6'),
 )}
 GUARD_MODE = '--gfx950-k1-release-v2-guards'
 KN_FIXTURES = ((3, 895, 565), (3, 1280, 520), (9, 22161, 3444), (129, 1280, 17656))
 ALT_LAYOUT_FIXTURES = ((3, 1280, 520), (6, 1734, 910))
+FIXTURES = {
+    Layout.KN: KN_FIXTURES,
+    Layout.KK: ALT_LAYOUT_FIXTURES,
+    Layout.MN: ALT_LAYOUT_FIXTURES,
+    Layout.MK: ALT_LAYOUT_FIXTURES + ((2, 654, 317),),
+}
+SWAPPED_LAYOUTS = {
+    Layout.KK: (Layout.MN,),
+    Layout.MN: (Layout.KK,),
+    Layout.MK: (Layout.KK, Layout.MN),
+}
 
 
 def expected_arguments(cd_type):
@@ -137,8 +151,7 @@ def replay(args, image, symbol, mode, *, check=True):
                           stdout=subprocess.PIPE, stderr=None if check else subprocess.PIPE, check=check)
 
 
-def verify_swapped_layout(args, image, comparison):
-    other_layout = Layout.MN if comparison.layout is Layout.KK else Layout.KK
+def verify_swapped_layout(args, image, comparison, other_layout):
     swapped = COMPARISONS[other_layout, comparison.cd_type]
     result = replay(args, image, comparison.symbol, swapped.replay_mode, check=False)
     diagnostics = result.stdout + result.stderr
@@ -152,7 +165,7 @@ def verify_swapped_layout(args, image, comparison):
 def verify_replay(args, candidate, repeat, comparison):
     image, repeat_image = link(args, candidate), link(args, repeat)
     require_equal_bytes(image.read_bytes(), repeat_image.read_bytes(), 'v2 linked images')
-    fixtures = KN_FIXTURES if comparison.layout is Layout.KN else ALT_LAYOUT_FIXTURES
+    fixtures = FIXTURES[comparison.layout]
     expected = [f'{route} K1, {count} records matched {cells} CPU GEMM values and preserved {padding} padding slots'
                 for route in ('packed', 'external') for count, cells, padding in fixtures]
     output = replay(args, image, comparison.symbol, comparison.replay_mode).stdout
@@ -167,8 +180,8 @@ def verify_replay(args, candidate, repeat, comparison):
     ]:
         raise ValueError(f'expected the v2 unsupported-route and GSU guards\n{guards}')
     print(guards, end='')
-    if comparison.layout is not Layout.KN:
-        verify_swapped_layout(args, image, comparison)
+    for other_layout in SWAPPED_LAYOUTS.get(comparison.layout, ()):
+        verify_swapped_layout(args, image, comparison, other_layout)
     if args.native:
         if sha256(args.native) != comparison.native_sha256:
             raise ValueError(f'expected the pinned ROCm 7.2.4 solution {comparison.solution} image: {args.native}')

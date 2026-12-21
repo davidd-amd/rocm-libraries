@@ -140,10 +140,11 @@ int main(int argc,char** argv) {
     if (argc > 2 && std::string_view(argv[1]) == "--emit-config" &&
         (named_config == "k1-gfx950-release-v2" || named_config == "k1-gfx950-release-v2-hhs" ||
          named_config == "k1-gfx950-release-v2-kk" || named_config == "k1-gfx950-release-v2-mn" ||
-         named_config == "k1-gfx950-release-v2-hhs-kk" || named_config == "k1-gfx950-release-v2-hhs-mn")) {
+         named_config == "k1-gfx950-release-v2-hhs-kk" || named_config == "k1-gfx950-release-v2-hhs-mn" ||
+         named_config == "k1-gfx950-release-v2-mk" || named_config == "k1-gfx950-release-v2-hhs-mk")) {
         const auto output = parse_output_arguments(argc, argv);
         if (!output || output->processor != tensilelite::kernel::target::gfx950) {
-            std::cerr << "Usage: generator --emit-config k1-gfx950-release-v2[-hhs][-kk|-mn] --target gfx950 --output PATH\n";
+            std::cerr << "Usage: generator --emit-config k1-gfx950-release-v2[-hhs][-kk|-mn|-mk] --target gfx950 --output PATH\n";
             return 2;
         }
         try {
@@ -152,9 +153,10 @@ int main(int argc,char** argv) {
             const auto cd = named_config.starts_with("k1-gfx950-release-v2-hhs")
                 ? cd_format::f16 : cd_format::f32;
             tensilelite::kernel::operand_layout operands{};
-            if (named_config.ends_with("-kk"))
+            const bool m_k = named_config.ends_with("-mk");
+            if (m_k || named_config.ends_with("-kk"))
                 operands.b = contiguous_axis::reduction;
-            else if (named_config.ends_with("-mn"))
+            if (m_k || named_config.ends_with("-mn"))
                 operands.a = contiguous_axis::free;
             return write_new_kernel(output->path,
                 tensilelite::codegen::llvm_ordinary::generate_gfx950_grouped_release_v2(cd, operands).source.text);
@@ -383,6 +385,8 @@ int main(int argc,char** argv) {
                     if (config == profile.name) return profile.request;
                 if (config == app::k1_gfx942_register128_rotate_request.name)
                     return app::k1_gfx942_register128_rotate_request.request;
+                if (config == app::k1_gfx942_scaled_fp8_b_request.name)
+                    return app::k1_gfx942_scaled_fp8_b_request.request;
                 for (const auto& profile : app::k1_gfx942_typed_requests)
                     if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_full_rectangular_requests)

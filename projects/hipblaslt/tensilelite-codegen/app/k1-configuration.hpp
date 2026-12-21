@@ -4,7 +4,7 @@
 #pragma once
 
 #include "../generation.hpp"
-#include "gemm-launch-fields.hpp"
+#include "k1-grouped.hpp"
 #include "ordinary-lds-layout.hpp"
 
 namespace tensilelite::app {
@@ -979,7 +979,20 @@ inline constexpr std::array k1_gfx942_typed_requests{
                             kernel::cd_format::f16, k1_k_k_operands),
 };
 
+inline constexpr auto k1_gfx942_scaled_fp8_b_request = [] {
+    auto profile = k1_gfx942_typed_request("k1-32x16-mfma16-fp8-b-scaled", 218, {32, 16},
+        kernel::cd_format::f16, {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction},
+        64, {}, kernel::launch_restriction::grouped_single_split);
+    auto& config = *profile.request.options;
+    config.operands.encodings[1] = kernel::operand_encoding::fp8_fnuz;
+    config.epilogue = kernel::epilogue_fields::scalar_ab;
+    config.launch_layout = codegen::k1::scaled_fp8_b_layout;
+    return profile;
+}();
+
 constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {
+    if (index == k1_gfx942_scaled_fp8_b_request.request.solution_index)
+        return &*k1_gfx942_scaled_fp8_b_request.request.options;
     for (const auto& profile : k1_gfx942_typed_requests)
         if (profile.request.solution_index == index) return &*profile.request.options;
     return nullptr;

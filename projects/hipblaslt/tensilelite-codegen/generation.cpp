@@ -513,7 +513,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
     const bool selected_fp8 = expected->operands.mixed_fp8();
     if (selected_fp8 != config.operands.mixed_fp8() || config.epilogue != supported_geometry.epilogue ||
         (selected_fp8 && (config.operands != expected->operands || config.cd != cd_format::f16 ||
-                          config.ab != ab_format::f16 || config.enable_bf16_bias)))
+                          config.ab != ab_format::f16 || config.enable_bf16_bias || config.narrow_split_workspace)))
         return diagnostic{error_code::invalid_configuration,
             "Mixed FP8 requires a named gfx942 FP16/FNUZ configuration and its launch schema"};
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)

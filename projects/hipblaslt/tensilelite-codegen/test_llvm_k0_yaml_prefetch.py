@@ -1313,33 +1313,37 @@ def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
             raise ValueError(f"gfx90a MFMA 32x32x8 accepted unverified tile {unsupported}")
 
 
-def verify_gfx942_fp8(args, work, expected, env, *, scaled):
+def gfx942_fp8_metadata(expected, side, argument_bytes, threads, *, scaled):
     skipped = set() if scaled else {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
-                                   "activationType", "activationAlpha", "activationBeta"}
+                                    "activationType", "activationAlpha", "activationBeta"}
     scale_pointer = {"size": "8", "value_kind": "global_buffer",
                      "value_type": "f32", "address_space": "generic"}
+    dtype = {side.upper(): "fp8", "C": "f16", "D": "f16"}
+    fields = []
+    for argument in expected["args"]:
+        name = argument["name"]
+        if name in skipped:
+            continue
+        field = {**argument, "value_type": dtype.get(name, argument["value_type"])}
+        if scaled and int(field["offset"]) >= 104:
+            field["offset"] = str(int(field["offset"]) + 16)
+            if name == "AddressScaleAlphaVec":
+                fields.extend(({**scale_pointer, "name": "AddressScaleA", "offset": "104"},
+                               {**scale_pointer, "name": "AddressScaleB", "offset": "112"}))
+        elif not scaled and name.startswith("batchOffset"):
+            field["offset"] = str(int(field["offset"]) - 36)
+        fields.append(field)
+    return {**expected, "args": fields,
+            "kernel": {**expected["kernel"], "kernarg_segment_size": str(argument_bytes),
+                       "max_flat_workgroup_size": str(threads)}}
+
+
+def verify_gfx942_fp8(args, work, expected, env, *, scaled):
     for side, tile, threads, lds_bytes in (("a", "32x16", 128, None),
                                             ("b", "32x16", 128, None),
                                             ("b", "64x16", 256, 54784)):
-        dtype = {side.upper(): "fp8", "C": "f16", "D": "f16"}
-        fields = []
-        for argument in expected["args"]:
-            name = argument["name"]
-            if name in skipped:
-                continue
-            field = {**argument, "value_type": dtype.get(name, argument["value_type"])}
-            if scaled and int(field["offset"]) >= 104:
-                field["offset"] = str(int(field["offset"]) + 16)
-                if name == "AddressScaleAlphaVec":
-                    fields.extend(({**scale_pointer, "name": "AddressScaleA", "offset": "104"},
-                                   {**scale_pointer, "name": "AddressScaleB", "offset": "112"}))
-            elif not scaled and name.startswith("batchOffset"):
-                field["offset"] = str(int(field["offset"]) - 36)
-            fields.append(field)
         argument_bytes = 192 if scaled else 136
-        metadata = {**expected, "args": fields,
-                    "kernel": {**expected["kernel"], "kernarg_segment_size": str(argument_bytes),
-                               "max_flat_workgroup_size": str(threads)}}
+        metadata = gfx942_fp8_metadata(expected, side, argument_bytes, threads, scaled=scaled)
         config = f"k0-{tile}-mfma16-fp8-{side}" + ("-scaled" if scaled else "")
         source, repeated = (work / f"{config}-{name}.s" for name in ("first", "repeat"))
         command = [args.program, "--emit-config", config, "--target"]

@@ -42,4 +42,16 @@ inline constexpr auto external_layout=[] {
 static_assert((external_layout.validate(),true));
 static_assert(external_layout.field_address(1,ExternalField::a)==228);
 
+inline constexpr auto scaled_fp8_b_layout =
+    make_packed_launch_argument_layout(app::gemm_scaled_fp8_fields(app::matrix_launch_field::b));
+static_assert(scaled_fp8_b_layout.slots.size() == 31);
+static_assert(scaled_fp8_b_layout.payload_bytes == 156 && scaled_fp8_b_layout.segment_bytes == 160);
+
+inline constexpr std::array<Slot, 2> scalar_ab_external_slots{{
+    {app::scalar_ab_launch_fields[0], 112},
+    {app::scalar_ab_launch_fields[1], 120},
+}};
+static_assert(scalar_ab_external_slots.back().offset + 8 <=
+              external_layout.field(ExternalField::scale_alpha_vector).offset);
+
 }

@@ -61,4 +61,20 @@ inline constexpr auto gemm_launch_fields = [] {
     return fields;
 }();
 
+inline constexpr std::array<codegen::Argument, 2> scalar_ab_launch_fields{{
+    {"AddressScaleA", codegen::Value::F32Pointer},
+    {"AddressScaleB", codegen::Value::F32Pointer},
+}};
+
+constexpr auto gemm_scaled_fp8_fields(matrix_launch_field side) {
+    std::array<codegen::Argument, gemm_launch_fields.size() + scalar_ab_launch_fields.size()> fields{};
+    const auto scale = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
+    const auto epilogue = std::copy(scalar_ab_launch_fields.begin(), scalar_ab_launch_fields.end(), scale);
+    std::copy(gemm_optional_output_launch_fields.begin(), gemm_optional_output_launch_fields.end(), epilogue);
+    fields[static_cast<std::size_t>(side)].type = codegen::Value::FP8FnuzPointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = codegen::Value::F16Pointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
+    return fields;
+}
+
 }

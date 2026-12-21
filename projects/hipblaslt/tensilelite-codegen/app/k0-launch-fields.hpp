@@ -36,12 +36,6 @@ constexpr auto k0_argument_layout(codegen::Value ab, codegen::Value cd) {
     return codegen::make_packed_launch_argument_layout(fields);
 }
 
-constexpr void set_fp8_matrix_types(std::span<codegen::Argument> fields, matrix_launch_field side) {
-    fields[static_cast<std::size_t>(side)].type = codegen::Value::FP8FnuzPointer;
-    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = codegen::Value::F16Pointer;
-    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
-}
-
 constexpr auto alpha_beta_launch_layout(codegen::Value a, codegen::Value b, codegen::Value cd) {
     std::array<codegen::Argument, gemm_base_launch_fields.size() + pointer_array_launch_fields.size()> fields{};
     const auto next = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
@@ -59,18 +53,11 @@ constexpr auto unscaled_fp8_launch_layout(matrix_launch_field side) {
     return alpha_beta_launch_layout(a, b, codegen::Value::F16Pointer);
 }
 
-inline constexpr std::array<codegen::Argument, 2> scalar_ab_launch_fields{{
-    {"AddressScaleA", codegen::Value::F32Pointer},
-    {"AddressScaleB", codegen::Value::F32Pointer},
-}};
-
 constexpr auto scaled_fp8_launch_layout(matrix_launch_field side) {
-    std::array<codegen::Argument, k0_launch_fields.size() + scalar_ab_launch_fields.size()> fields{};
-    const auto scale = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
-    const auto epilogue = std::copy(scalar_ab_launch_fields.begin(), scalar_ab_launch_fields.end(), scale);
-    const auto batch = std::copy(gemm_optional_output_launch_fields.begin(), gemm_optional_output_launch_fields.end(), epilogue);
+    const auto gemm = gemm_scaled_fp8_fields(side);
+    std::array<codegen::Argument, gemm.size() + pointer_array_launch_fields.size()> fields{};
+    const auto batch = std::copy(gemm.begin(), gemm.end(), fields.begin());
     std::copy(pointer_array_launch_fields.begin(), pointer_array_launch_fields.end(), batch);
-    set_fp8_matrix_types(fields, side);
     return codegen::make_packed_launch_argument_layout(fields);
 }
 
