@@ -758,7 +758,11 @@ result<generated> generate(const request& selection) {
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;
 #endif
             } else if (selection.solution_index == app::k1_gfx1250_gridbased_kk_hhs_solution) {
+#ifdef TL_LLVM_GFX1250_K1_KK_HHS_CLIPPED_SPATIAL
+                tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
+#else
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;
+#endif
             }
 #endif
 #ifdef TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA

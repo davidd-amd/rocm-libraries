@@ -287,6 +287,11 @@ inline constexpr auto gfx1250_gridbased_clipped_k = [] {
 inline constexpr std::array gfx1250_gridbased_spatial_n_edge{
     k0_bench::workload{"spatial-n-edge", 64, 33, 256, 1, 0, 4, 0, 0, 0.25f, 0.5f},
 };
+inline constexpr auto gfx1250_gridbased_spatial_kk_n_edge = [] {
+    auto workloads = gfx1250_gridbased_spatial_n_edge;
+    workloads.front().extra_stride_b = 0;
+    return workloads;
+}();
 inline constexpr std::array gfx1250_gridbased_spatial_mn_corner{
     k0_bench::workload{"spatial-mn-corner", 33, 33, 257, 1, 4, 4, 0, 0, 0.25f, 0.5f},
 };
@@ -296,11 +301,19 @@ inline constexpr std::array gfx1250_gridbased_clipped_spatial_cases{
     register128_case{"spatial-mn-corner", gfx1250_gridbased_spatial_mn_corner, true},
     gfx1250_gridbased_host_alpha_mixed_case,
 };
-inline constexpr auto gfx1250_gridbased_clipped_spatial = [] {
-    auto experiment = gfx1250_gridbased_host_alpha({}, true, false);
-    experiment.cases = gfx1250_gridbased_clipped_spatial_cases;
-    return experiment;
+inline constexpr auto gfx1250_gridbased_clipped_spatial_kk_cases = [] {
+    auto cases = gfx1250_gridbased_clipped_spatial_cases;
+    cases[1].workloads = gfx1250_gridbased_spatial_kk_n_edge;
+    return cases;
 }();
+constexpr auto gfx1250_gridbased_clipped_spatial(bool b_contiguous_k) {
+    const auto operands = b_contiguous_k ? gfx1250_gridbased_kk_grouped.kernel.operands
+                                        : gfx1250_gridbased_grouped.kernel.operands;
+    auto experiment = gfx1250_gridbased_host_alpha(operands, true, false);
+    experiment.cases = b_contiguous_k ? gfx1250_gridbased_clipped_spatial_kk_cases
+                                      : gfx1250_gridbased_clipped_spatial_cases;
+    return experiment;
+}
 inline constexpr std::array gfx1250_gridbased_row0_aligned{
     k0_bench::workload{"row0-aligned-depth", 256, 128, 256, 1, 0, 0, 0, 0, 0.5f, 0.25f},
     k0_bench::workload{"row0-two-tiles", 512, 128, 128, 1, 8, 8, 0, 0, 0.25f, 0.5f},

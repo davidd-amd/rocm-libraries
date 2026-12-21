@@ -3175,7 +3175,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                 ++expected_slices[slice];
                             if (tensor.b_contiguous_k) {
                                 const auto origin_b = b + 2ull * (std::uint64_t{n} * input.stride_b + k);
-                                add_panel(origin_b, input.stride_b, tensor.rows, 32);
+                                add_panel(origin_b, input.stride_b, tensor.rows, 32, valid_k, valid_n);
                             } else {
                                 const auto origin_b = b + 2ull * (std::uint64_t{k} * input.stride_b + n);
                                 add_panel(origin_b, input.stride_b, 32, tensor.rows, valid_n, valid_k);
@@ -3303,10 +3303,13 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                     throw std::runtime_error("each active B slice must supply two transposed reads per wave");
         }
         const auto expected_a_panels = tensor.pair ? expected_panels : 0;
-        if (tensor.b_contiguous_k && !std::ranges::all_of(tensor.b_k_slice_reads, [&](const auto& counts) {
-            return counts == std::array{4 * expected_panels, 4 * expected_panels};
-        }))
-            throw std::runtime_error("the eight K-contiguous B slices did not supply both K fragments to every wave");
+        if (tensor.b_contiguous_k) {
+            for (unsigned slice = 0; slice < expected_slices.size(); ++slice) {
+                const auto expected = 4 * expected_slices[slice];
+                if (tensor.b_k_slice_reads[slice] != std::array{expected, expected})
+                    throw std::runtime_error("each active K-contiguous B slice must supply both K fragments to every wave");
+            }
+        }
         if (tensor.pair) {
             for (unsigned slice = 0; slice < expected_slices.size(); ++slice) {
                 const auto expected = 4 * expected_slices[slice];
@@ -4707,7 +4710,10 @@ int main(int argc, char** argv)
             });
             return 0;
         }
-        if (command == "--gfx1250-tdm-clipped-spatial" && argc == 9) {
+        if (command == "--gfx1250-tdm-clipped-spatial" && (argc == 9 || argc == 10)) {
+            const bool kk = argc == 10 && std::string_view(argv[9]) == "b-k";
+            if (argc == 10 && !kk)
+                throw std::invalid_argument("expected b-k to select a K-contiguous B");
             const std::string_view route_name(argv[5]), dimensions(argv[6]), kind(argv[7]), mixture(argv[8]);
             if ((route_name != "packed" && route_name != "external") || (dimensions != "n" && dimensions != "mn") ||
                 (kind != "spatial" && kind != "clipped-k" && kind != "stock" && kind != "native") ||
@@ -4717,20 +4723,22 @@ int main(int argc, char** argv)
             const bool corner = dimensions == "mn";
             const bool mixed = mixture == "mixed";
             const bool spatial = kind == "spatial";
-            const auto first = corner
-                ? k1_bench::gfx1250_gridbased_spatial_mn_corner.front()
-                : k1_bench::gfx1250_gridbased_spatial_n_edge.front();
+            const auto& n_edge = kk ? k1_bench::gfx1250_gridbased_spatial_kk_n_edge
+                                    : k1_bench::gfx1250_gridbased_spatial_n_edge;
+            const auto first = corner ? k1_bench::gfx1250_gridbased_spatial_mn_corner.front() : n_edge.front();
             const std::array fixtures{
                 first,
                 k0_bench::workload{"edge-odd-b", 32, 33, 256, 1, 0, 3, 0, 0, 0.25f, 0.5f},
-                k0_bench::workload{"edge-shifted-a", 32, 33, 256, 1, 0, 4, 1, 0, 0.25f, 0.5f},
+                k0_bench::workload{"edge-shifted-a", 32, 33, 256, 1, 0, kk ? 0u : 4u, 1, 0, 0.25f, 0.5f},
                 k0_bench::workload{"edge-null-abc", 33, 33, 257, 1, 4, 4, 0, 0, 0.0f, 0.0f},
             };
             const auto inputs = std::span<const k0_bench::workload>(fixtures).first(mixed ? fixtures.size() : 1);
-            constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
+            const auto profile = kk ? k1_bench::gfx1250_gridbased_kk_grouped.kernel
+                                    : k1_bench::gfx1250_gridbased_grouped.kernel;
             check_grouped(argv[1], argv[2], argv[3], inputs, route, {
                 .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
-                .high_addresses = true, .collect_metrics = true, .tile = profile.tile, .output = matrix_storage::f16,
+                .high_addresses = true, .collect_metrics = true, .tile = profile.tile,
+                .operands = profile.operands, .output = matrix_storage::f16,
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true,
                 .operand_padding = kind == "native" ? profile.writer_slack : k1_bench::operand_slack{},

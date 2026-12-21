@@ -312,6 +312,40 @@ The runner verifies the full, aligned N-edge and aligned M/N-corner cases, and a
 
 The CPU replay observes 2 of 8 clipped A/B transfers at the N edge and 12 of 16 at the M/N corner. In both cases every recorded source element belongs to the intended matrix record. On the earlier full-spatial K257 fixture the count and footprint of the transfers are unchanged. A local boundary control that substitutes M, M+32, N and N+32 into the actual generated eligibility comparison observes zero tensor transfers, exact scalar output and unchanged D padding on both routes with both LTO settings. The spatial arm uses 110/109 VGPRs, 107/106 SGPRs and no private scratch. The device commands above collect hardware results.
 
+## Compare spatially clipped Tensor DMA on the K/K HHS row
+
+Use the pinned K/K HHS GridBased row 1 (UID `0uU7R9Ct4IdU`). Both tensor panels have K as the contiguous dimension. Their widths clip at K, and their heights clip at M and N respectively. The K/K mode uses the existing direct LDS reader and 32 KiB panel allocation. The scalar fallback keeps the existing checks for alignment and panel bounds.
+
+| Manifest profile | `TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA` | `TL_LLVM_GFX1250_K1_KK_HHS_CLIPPED_SPATIAL` |
+| --- | --- | --- |
+| `kk-hhs-scalar` | `OFF` | `OFF` |
+| `kk-hhs-tensor-ab-depth-loop` | `ON` | `OFF` |
+| `kk-hhs-tensor-ab-depth-loop-clipped-spatial` | `ON` | `ON` |
+
+Build each profile with device LTO off and on and keep the same scalar staging and backend optimization settings. The K/K option requires HHS Tensor DMA. The K/N options can be left at their defaults.
+
+```bash
+export ORIGINAL_HSACO=/absolute/path/to/kk-hhs/original.hsaco
+printf '%s\t%s\t%s\n' \
+  kk-hhs-scalar off /absolute/build/kk-scalar-off \
+  kk-hhs-scalar on /absolute/build/kk-scalar-on \
+  kk-hhs-tensor-ab-depth-loop off /absolute/build/kk-stock-off \
+  kk-hhs-tensor-ab-depth-loop on /absolute/build/kk-stock-on \
+  kk-hhs-tensor-ab-depth-loop-clipped-spatial off /absolute/build/kk-clipped-off \
+  kk-hhs-tensor-ab-depth-loop-clipped-spatial on /absolute/build/kk-clipped-on > clipped-kk-builds.tsv
+RUN_TIMING=0 bash "$comparison" --kk --hhs --clipped-spatial --staging-matrix clipped-kk-builds.tsv
+RUN_TIMING=1 bash "$comparison" --kk --hhs --clipped-spatial --staging-matrix clipped-kk-builds.tsv
+```
+
+The same runner verifies the pinned writer and the six builds on packed and external records. It checks exact FP16 D and padding with both edge fixtures, full tiles and the mixed epilogue. The two timed workloads use B pitches 256 and 264 FP16 elements. Every build passes correctness before timing begins, and timings are published only after all builds pass their postchecks.
+
+| Bounds-checked CPU fixture | Stock DMA instructions, LTO off/on | Clipped DMA instructions, off/on | Native instructions | In-range FP16 reads / zero-filled slots |
+| --- | ---: | ---: | ---: | ---: |
+| M64×N33×K256 | 37,584 / 37,608 | 19,562 / 19,318 | 12,768 | 49,664 / 15,872 |
+| M33×N33×K257 | 64,769 / 65,167 | 25,161 / 24,787 | 15,364 | 33,924 / 97,148 |
+
+Forty CPU replays confirm tensor footprints, live B LDS slices, exact output and scalar fallback for odd B pitches, shifted A and null operands at alpha zero. The kernel uses 90 VGPRs and zero private scratch with either LTO setting. The device commands above collect hardware results.
+
 ## Compare the M/K and M/N HHS rows
 
 Use the same four builds for both layouts. Set `TL_LLVM_GFX1250_K1_STAGING=scalar`, `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_BACKEND_OPT_LEVEL=2` in each build. Set `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=OFF` for the scalar pair and `ON` for the Tensor DMA pair. Build each pair with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.

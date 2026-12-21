@@ -866,10 +866,11 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_vector_output, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-k-grouped")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_k, gridbased_comparison);
-    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-spatial-grouped")
-        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial, gridbased_comparison);
     if (argc > 1) {
         const std::string_view command = argv[1];
+        const bool kk_clipped = command == "--gfx1250-gridbased-kk-hhs-clipped-spatial-grouped";
+        if (kk_clipped || command == "--gfx1250-gridbased-hhs-clipped-spatial-grouped")
+            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial(kk_clipped), gridbased_comparison);
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"
             || command == "--gfx1250-gridbased-hhs-throughput";
         const bool kk_hhs = command == "--gfx1250-gridbased-kk-hhs-grouped"

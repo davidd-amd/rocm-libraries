@@ -890,11 +890,18 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     if (clipped_k) {
         auto* valid_depth = valid_extent(size.k, panel_k, depth);
         panels[0].clipped_width = valid_depth;
-        panels[1].clipped_height = valid_depth;
+        if (staging.operands.b == kernel::contiguous_axis::reduction)
+            panels[1].clipped_width = valid_depth;
+        else
+            panels[1].clipped_height = valid_depth;
     }
     if (clip_spatial) {
         panels[0].clipped_height = valid_extent(size.m, tile_row, staging.a_rows);
-        panels[1].clipped_width = valid_extent(size.n, tile_column, staging.b.panel.columns);
+        auto* valid_n = valid_extent(size.n, tile_column, staging.b.panel.columns);
+        if (staging.operands.b == kernel::contiguous_axis::reduction)
+            panels[1].clipped_height = valid_n;
+        else
+            panels[1].clipped_width = valid_n;
     }
     publish_tensor_wmma(ir, panels, staging);
     ir.CreateBr(consume);

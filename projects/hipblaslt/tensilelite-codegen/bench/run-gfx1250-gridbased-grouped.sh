@@ -36,11 +36,17 @@ fi
 clipped_k=0
 clipped_spatial=0
 case ${1-} in
-    --clipped-k|--clipped-spatial)
-        [[ $layout == kn && $precision == hhs ]] || fail "The clipped Tensor DMA comparison requires the pinned K/N HHS row"
+    --clipped-k)
+        [[ $layout == kn && $precision == hhs ]] || fail "The clipped K comparison requires the pinned K/N HHS row"
         clipped_k=1
-        if [[ $1 == --clipped-spatial ]]; then clipped_spatial=1; fi
-        benchmark+=${1#-}
+        benchmark+=-clipped-k
+        shift ;;
+    --clipped-spatial)
+        [[ ( $layout == kn || $layout == kk ) && $precision == hhs ]] ||
+            fail "The spatially clipped comparison requires a pinned K/N or K/K HHS row"
+        clipped_spatial=1
+        if [[ $layout == kn ]]; then clipped_k=1; fi
+        benchmark+=-clipped-spatial
         shift ;;
 esac
 check_mixed_epilogue=$m_contiguous_a
@@ -48,7 +54,7 @@ if [[ $precision == hhs ]]; then check_mixed_epilogue=1; fi
 throughput=0
 if [[ ${1-} == --throughput ]]; then
     (( ! row0 )) || fail "The 256x128 comparison uses the row-0 grouped fixtures"
-    (( ! clipped_k )) || fail "The clipped Tensor DMA comparison uses its grouped fixtures"
+    (( ! clipped_k && ! clipped_spatial )) || fail "The clipped Tensor DMA comparison uses its grouped fixtures"
     benchmark+=-throughput
     throughput=1
     shift
@@ -78,6 +84,8 @@ declare -Ar hhs_images=(
     [kk-hhs-scalar/on]=491efd45d46a1cfe472c2446f110acb21fd609b9e2119a922aeda6032c1e8d07
     [kk-hhs-tensor-ab-depth-loop/off]=99c56f64eeab5d2e69b1034c0976c28cb7204e7ef55ee3fca383de87eb86fdb7
     [kk-hhs-tensor-ab-depth-loop/on]=dcd1430d59878b2ee19d9c250248aa98c145168d8713fd23776bac3e84e56e5e
+    [kk-hhs-tensor-ab-depth-loop-clipped-spatial/off]=d7e00e7ecb7258a9f80f06f4e3c91441625820b7815fe85ea6fb55dedbdc78e7
+    [kk-hhs-tensor-ab-depth-loop-clipped-spatial/on]=b68d666ee6b8479503296377c6b352a258208e08c54cb1c7f7e902bde2b48b18
     [mk-hhs-scalar/off]=63bd6f7c733cd61dbb630a026f73e5ee9f6fdaf50805035564a70e1cbd2bb172
     [mk-hhs-scalar/on]=6d30275470aa334b99dbdab67a52ce93854c63234706f8ea964ec8ef43df59a3
     [mk-hhs-tensor-ab-depth-loop/off]=22277283008e39309fdddeeb6d3434ce2c311c0243440c7ba10a4dcb30087d01
@@ -141,7 +149,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
             kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-k)
                 (( clipped_k )) || fail "Select --clipped-k or --clipped-spatial for the clipped K profile" ;;
-            kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-spatial)
+            kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-spatial|kk/hhs/kk-hhs-tensor-ab-depth-loop-clipped-spatial)
                 (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
@@ -164,7 +172,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         if [[ $precision == hhs ]]; then profile_prefix+=-hhs; fi
         arms=("$profile_prefix-scalar" "$profile_prefix-tensor-ab-depth-loop")
         if (( clipped_k )); then arms+=(kn-hhs-tensor-ab-depth-loop-clipped-k); fi
-        if (( clipped_spatial )); then arms+=(kn-hhs-tensor-ab-depth-loop-clipped-spatial); fi
+        if (( clipped_spatial )); then arms+=("$profile_prefix-tensor-ab-depth-loop-clipped-spatial"); fi
         optional_arms=()
         if (( m_contiguous_a )); then
             tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
@@ -225,6 +233,12 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                     fail "$key has the wrong TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K"
                 [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_SPATIAL OFF) == "$spatial" ]] ||
                     fail "$key has the wrong TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_SPATIAL"
+            fi
+            if [[ $layout == kk && $precision == hhs ]]; then
+                spatial=OFF
+                if [[ $arm == kk-hhs-tensor-ab-depth-loop-clipped-spatial ]]; then spatial=ON; fi
+                [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_KK_HHS_CLIPPED_SPATIAL OFF) == "$spatial" ]] ||
+                    fail "$key has the wrong TL_LLVM_GFX1250_K1_KK_HHS_CLIPPED_SPATIAL"
             fi
             if (( row0 )); then
                 vector=OFF
@@ -363,7 +377,7 @@ for key in "${runs[@]}"; do
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
             kn-row0-tensor-ab-depth-loop|kn-row0-tensor-vector-output) fixed_lds=98304 ;;
-            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|kn-hhs-tensor-ab-depth-loop-clipped-*) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|kn-hhs-tensor-ab-depth-loop-clipped-*|kk-hhs-tensor-ab-depth-loop-clipped-spatial) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
@@ -450,7 +464,7 @@ verify_throughput_samples() {
                 bad=1
             ++n
         }
-        END { if (bad || rounds < 2 || rounds % 2 || n != (row0_vector_output ? 12 : (row0 || clipped_k) ? 8 : 4) * rounds) exit 1 }
+        END { if (bad || rounds < 2 || rounds % 2 || n != (row0_vector_output ? 12 : (row0 || clipped_k || clipped_spatial) ? 8 : 4) * rounds) exit 1 }
     ' "$1"
 }
 
@@ -482,7 +496,7 @@ compare() {
     if [[ $phase == time ]]; then
         grep -Fqx postverification_complete "$summary.partial" && verify_rows "$summary.partial" postverified ||
             fail "$key has an incomplete postverification receipt"
-        if (( throughput || row0 || clipped_k )); then
+        if (( throughput || row0 || clipped_k || clipped_spatial )); then
             verify_throughput_samples "$summary.partial" "$((10#$2))" ||
                 fail "$key has an incomplete or unbalanced throughput timing receipt"
         else
