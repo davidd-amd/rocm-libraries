@@ -290,6 +290,35 @@ All eight builds and the pinned writer must pass exact FP32 D, grouped record, p
 
 On the aligned partial case at M256×N129×K128, the CPU model checks 32,768 FP32 C/D cells accessed in 16-byte groups inside the complete tile and 256 accessed as four-byte scalars on the edge. The composed image issues four Tensor DMA transfers and zero-fills 16,256 slots without global requests. Packed modeled wave instructions for vector-only are 60,484/61,000 with device LTO off/on, and 30,898/31,624 for the composed arm. Physical GPU results are pending.
 
+## Compare spatial clipping and vector output on the 256×128 M/N HSS row
+
+Use the pinned M/N HSS GridBased row 0, UID `0uU7R8HRCwDc`. A is contiguous in M and B in N. The named 256×128 request reuses both guarded transposed LDS readers, the single-bank 96 KiB Tensor DMA loop and guarded 128-bit FP32 C/D. The packed and external launch records use the same v3 ABI as the K/N comparison.
+
+Build the same named profile with device LTO off and on. Use ROCm 7.2.4 LLVM 22, scalar software staging, backend optimization level 2 and `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF`. Enable `TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA`, `TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL` and `TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT` in each build. Prepare the native image below using `WRITER_LAYOUT=mn-row0 WRITER_PRECISION=hss`.
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/mn-row0/original.hsaco
+{
+  printf 'profile\tlto\tbuild\n'
+  printf '%s\t%s\t%s\n' \
+    mn-row0-tensor-clipped-spatial-vector-output off /absolute/build/mn-off \
+    mn-row0-tensor-clipped-spatial-vector-output on /absolute/build/mn-on
+} > mn-row0-builds.tsv
+RUN_TIMING=0 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --mn-row0-clipped-spatial --staging-matrix mn-row0-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --mn-row0-clipped-spatial --staging-matrix mn-row0-builds.tsv
+```
+
+Both builds check exact FP32 D, padding, guards and argument records for an aligned full tile, an aligned M edge and an odd A pitch that selects scalar staging. The paired timing compares the native and LLVM images on the aligned M257×N128×K128 fixture with both argument routes. Timing starts after both builds pass verification and publishes only after both postchecks pass.
+
+| Packed CPU replay | Native wave instructions | LLVM LTO off/on | LLVM tensor transfers |
+| --- | ---: | ---: | ---: |
+| Full tile | 10,886 | 12,909 / 12,353 | 2 |
+| Aligned M edge | 53,848 | 23,493 / 23,264 | 4 |
+| Odd A pitch | Exact FP32 output | 87,064 / 88,558 | 0 |
+
+The aligned M edge reads 65,664 in-range FP16 elements and zero-fills 32,640 A slots. The full tile performs 16-byte C/D accesses on 32,768 cells, and the edge uses four-byte accesses for 128 cells. The LLVM builds use 722/707 VGPRs and zero private scratch. Physical GPU results remain pending.
+
 ## Compare K-tail Tensor DMA on the K/N HHS row
 
 Use the existing pinned K/N HHS row 1 writer image. The three LLVM variants use the same scalar staging and backend optimization settings. Build each with device LTO off and on.
@@ -492,7 +521,7 @@ Repeat with `layout=mn` and its pinned `ORIGINAL_HSACO`. Verification checks exa
 
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` with HSS for the 256×128 source.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` or `mn-row0` with HSS for a 256×128 source.
 
 ```sh
 set -euo pipefail
@@ -524,6 +553,12 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=b3f5b97c254791545178540b5870465a592f7fbdd5541fb1dc84b1209853c24a
         assembly_hash=371ddc26d4ab4ff3b101cee4f5f60a1180d848f89f49425da14ae46ea9dc2a28
         image_hash=04d008dbaa2a95d5c8b2dc6cfcf0118e20ceeb36224769221202763d9ddc99bf ;;
+    mn-row0/hss) operand_a=Ailk; operand_b=Bjlk
+        source_index=0
+        uid=0uU7R8HRCwDc
+        catalog_hash=1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e
+        assembly_hash=c7559a67377b57ddfecc04e32b6331ff7822c4a2988b63e18e2eee776cf720ce
+        image_hash=5047e911942aad28fba81a3f06192153eac94edbbaeb378d7d15ff1791ac46b4 ;;
     kn/hhs) operand_b=Bjlk
         uid=0uU7R8qEiOva
         catalog_hash=f611f8e04c9b688afecdd6bb8334b65ad660cebfc1e8674338f417a199bbba29
@@ -554,7 +589,7 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0
         assembly_hash=31660862916f21e885883502dca2fe800dff510ff410442e9349bc20d5ec4dfb
         image_hash=d2c41242f6ab5b7cfd08c529bcb879d6c4fe9314254b5c57fe9e5e8caab50aa3 ;;
-    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0 with hss\n' >&2; exit 1 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|mn-row0 with hss\n' >&2; exit 1 ;;
 esac
 catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check

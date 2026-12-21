@@ -833,6 +833,22 @@ def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=Fals
                 (32, 81, 6528, ("0uR2vq5nfhky", "0uR2vq5o8DRM", "0uR2vq5nx0EN", "0uR2vq5oMt55")),
                 (64, 259, 12928, ("0uR2vq5eX8p9", "0uR2vq5dTP8M", "0uR2vq5cb40f", "0uR2vq5d6Gup")),
             )),
+            ((32, 16), "f32", "k1-32x16-mfma16-a-m-b-n", (
+                (32, 85, 7552, ("0uR2vq6y9S3G", "0uR2vq6xYpsW")),
+                (64, 263, 15104, ("0uR2vq6rme9t", "0uR2vq6s3lNL")),
+            )),
+            ((32, 16), "f16", "k1-32x16-mfma16-hhs-a-m-b-n", (
+                (32, 85, 7552, ("0uR2vq5oVmqu", "0uR2vq5nxHRP")),
+                (64, 263, 15104, ("0uR2vq5cdNc4", "0uR2vq5d6WCq")),
+            )),
+            ((64, 16), "f32", "k1-64x16-mfma16-a-m-b-n", (
+                (32, 87, 13824, ("0uR2vq6xpTfm", "0uR2vq6y0dRw")),
+                (64, 265, 27648, ("0uR2vq6rjLrW", "0uR2vq6rm5dU")),
+            )),
+            ((64, 16), "f16", "k1-64x16-mfma16-hhs-a-m-b-n", (
+                (32, 87, 13824, ("0uR2vq5nx30b", "0uR2vq5ngzW8")),
+                (64, 265, 27648, ("0uR2vq5dBtzL", "0uR2vq5ckJbb")),
+            )),
         )
     if scheduled_swap:
         suffix = "am-bk-source-swap-wgm8"

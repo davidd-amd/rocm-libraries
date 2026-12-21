@@ -238,6 +238,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
         wmma_variant = wide_tile != nullptr;
     }
     if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250) {
+#if !defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA) || !defined(TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL) \
+    || !defined(TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT)
+        if (selection.solution_index == app::k1_gfx1250_gridbased_mn_row0_hss.request.solution_index)
+            return diagnostic{error_code::invalid_configuration,
+                "256x128 M/N HSS requires the paired Tensor DMA, spatial clipping and vector C/D options"};
+#endif
         if (selection.solution_index == app::k1_32x16_wmma32_request.solution_index)
             wide_tile = &app::k1_32x16_wmma32_configuration;
         else if (selection.solution_index == app::k1_16x32_wmma32_request.solution_index)
@@ -790,7 +796,8 @@ result<generated> generate(const request& selection) {
                 tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
 #endif
 #ifdef TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
-            if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hss.request.solution_index) {
+            if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hss.request.solution_index ||
+                selection.solution_index == app::k1_gfx1250_gridbased_mn_row0_hss.request.solution_index) {
 #ifdef TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL
                 tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
 #else

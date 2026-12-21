@@ -380,6 +380,24 @@ inline constexpr auto gfx1250_gridbased_row0_clipped_spatial = [] {
     experiment.profile_label = "gfx1250-kn-row0-clipped-spatial-profile";
     return experiment;
 }();
+inline constexpr std::array gfx1250_gridbased_row0_mn_aligned_m_edge_cd{
+    aligned_fp32_output_pitch(k0_bench::workload{"mn-aligned-m-edge-cd", 257, 128, 128, 1, 4, 0, 0, 0, 0.25f, 0.5f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_mn_odd_a{
+    aligned_fp32_output_pitch(k0_bench::workload{"mn-odd-a", 257, 128, 128, 1, 3, 0, 0, 0, 0.25f, 0.5f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_mn_cases{
+    register128_case{"mn-full-cd", gfx1250_gridbased_row0_full_cd},
+    register128_case{"mn-aligned-m-edge-cd", gfx1250_gridbased_row0_mn_aligned_m_edge_cd, true},
+    register128_case{"mn-odd-a", gfx1250_gridbased_row0_mn_odd_a},
+};
+inline constexpr auto gfx1250_gridbased_row0_mn = [] {
+    auto experiment = gfx1250_gridbased_row0;
+    experiment.kernel.operands = {tensilelite::kernel::contiguous_axis::free, tensilelite::kernel::contiguous_axis::free};
+    experiment.cases = gfx1250_gridbased_row0_mn_cases;
+    experiment.profile_label = "gfx1250-mn-row0-clipped-spatial-profile";
+    return experiment;
+}();
 inline constexpr std::array gfx1250_gridbased_row0_aligned_cd{
     aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[0]),
     aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[1]),

@@ -1190,6 +1190,9 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
     constexpr auto bss_kn = std::ranges::find(k0_stream_k_n64_requests,
         std::string_view{"k0-32x64-sk5-split4-depth128-bss-kn"}, &named_stream_k_request::name);
     static_assert(bss_kn != k0_stream_k_n64_requests.end());
+    constexpr auto hss_mn = std::ranges::find(k0_stream_k_n64_requests,
+        std::string_view{"k0-32x64-sk5-split4-depth128-hss-mn"}, &named_stream_k_request::name);
+    static_assert(hss_mn != k0_stream_k_n64_requests.end());
     static constexpr std::array profiles{
         profile{31, "0uR2gHqhhqja", catalog_mode::stream_k_two, "k0-160x32-sk5-split2",
                 &k0_stream_k_dynamic_split2_request},
@@ -1222,6 +1225,7 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         profile{179, "0uR2gHqaNaSz", catalog_mode::stream_k_four, "k0-32x64-sk5-split4-depth128-hhs-kn",
                 &k0_stream_k_split4_32x64_hhs_request, 2},
         profile{180, "0uR2gHoun4Z3", catalog_mode::stream_k_four, bss_kn->name, &bss_kn->request, 2},
+        profile{163, "0uR2gHkREFfz", catalog_mode::stream_k_four, hss_mn->name, &hss_mn->request, 2},
         profile{169, "0uR2gHv9yHsG", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-b-k",
                 &k0_stream_k_split4_b_k_request},
         profile{158, "0uR2gHnfFCIg", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-a-free-b-k",
@@ -1412,9 +1416,10 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
         return row;
     };
     constexpr auto am_bn_source_alias = [](unsigned index, std::string_view uid, cd_format cd,
-                                           int depth, int read_a, int read_b) {
+                                           int depth, int read_a, int read_b,
+                                           std::array<int, 2> macro_tile = {16, 16}) {
         return gfx942_typed_source_row{.index = index, .uid = uid, .cd = cd, .depth = depth,
-            .read_a = read_a, .read_b = read_b, .source_swap = true,
+            .read_a = read_a, .read_b = read_b, .macro_tile = macro_tile, .source_swap = true,
             .native_alias = gfx942_k1_native_alias{false, 0, 0}, .source_single_lds_buffer = 0,
             .source_store_policy = gfx942_source_store_policy{1, 0}};
     };
@@ -1619,6 +1624,22 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
         am_bn_source_alias(260, "0uR2vq6ryd6o", cd_format::f32, 64, 1, 8),
         am_bn_source_alias(261, "0uR2vq6sUbKX", cd_format::f32, 64, 8, 1),
         am_bn_source_alias(262, "0uR2vq6rnvAD", cd_format::f32, 64, 1, 1),
+        am_bn_source_alias(85, "0uR2vq5oVmqu", cd_format::f16, 32, 8, 4, {32, 16}),
+        am_bn_source_alias(86, "0uR2vq5nxHRP", cd_format::f16, 32, 8, 1, {32, 16}),
+        am_bn_source_alias(85, "0uR2vq6y9S3G", cd_format::f32, 32, 8, 4, {32, 16}),
+        am_bn_source_alias(86, "0uR2vq6xYpsW", cd_format::f32, 32, 8, 1, {32, 16}),
+        am_bn_source_alias(87, "0uR2vq5nx30b", cd_format::f16, 32, 8, 2, {64, 16}),
+        am_bn_source_alias(88, "0uR2vq5ngzW8", cd_format::f16, 32, 8, 1, {64, 16}),
+        am_bn_source_alias(87, "0uR2vq6xpTfm", cd_format::f32, 32, 8, 2, {64, 16}),
+        am_bn_source_alias(88, "0uR2vq6y0dRw", cd_format::f32, 32, 8, 1, {64, 16}),
+        am_bn_source_alias(263, "0uR2vq5cdNc4", cd_format::f16, 64, 8, 8, {32, 16}),
+        am_bn_source_alias(264, "0uR2vq5d6WCq", cd_format::f16, 64, 8, 1, {32, 16}),
+        am_bn_source_alias(263, "0uR2vq6rme9t", cd_format::f32, 64, 8, 8, {32, 16}),
+        am_bn_source_alias(264, "0uR2vq6s3lNL", cd_format::f32, 64, 8, 1, {32, 16}),
+        am_bn_source_alias(265, "0uR2vq5dBtzL", cd_format::f16, 64, 8, 4, {64, 16}),
+        am_bn_source_alias(266, "0uR2vq5ckJbb", cd_format::f16, 64, 8, 1, {64, 16}),
+        am_bn_source_alias(265, "0uR2vq6rjLrW", cd_format::f32, 64, 8, 4, {64, 16}),
+        am_bn_source_alias(266, "0uR2vq6rm5dU", cd_format::f32, 64, 8, 1, {64, 16}),
         gfx942_a_free_source_row{0, "0uR2vq702kOO", cd_format::f32, 32, 8, 8},
         gfx942_a_free_source_row{1, "0uR2vq70CZS3", cd_format::f32, 32, 1, 8},
         gfx942_a_free_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 32, 8, 1},

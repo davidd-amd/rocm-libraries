@@ -868,6 +868,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-clipped-spatial-grouped")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_clipped_spatial, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-mn-row0-clipped-spatial-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_mn, gridbased_comparison);
     if (argc >= 2 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-vector-output")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_vector_output, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-k-grouped")

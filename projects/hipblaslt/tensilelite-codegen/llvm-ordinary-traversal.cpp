@@ -243,7 +243,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
         ? output_element_axis::interleaved_n : output_element_axis::contiguous_n;
 #ifdef TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT
     if (grouped_256x128 && config.depth_u == 128 && config.ab == kernel::ab_format::f16 &&
-        config.cd == kernel::cd_format::f32 && config.operands == kernel::operand_layout{} &&
+        config.cd == kernel::cd_format::f32 && config.operands.b == kernel::contiguous_axis::free &&
         config.epilogue == kernel::epilogue_fields::scale_bias_activation)
         output_axis = output_element_axis::contiguous_m;
 #endif
