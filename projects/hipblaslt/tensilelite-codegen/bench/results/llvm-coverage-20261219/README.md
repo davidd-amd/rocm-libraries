@@ -429,6 +429,11 @@ packed and external CPU replay, including odd-pitch fallback and
 clipped K129.
 [K/N](gfx1250-k1-kn-hhs-row0.md) · [M/K](gfx1250-k1-mk-hhs-row0.md) · [M/N and K/K](gfx1250-k1-mn-kk-hhs-row0.md)
 
+The named gfx1250 ordinary K/N 256×128 HSS profile uses the same
+four-wave WMMA tile with DepthU64 and scalar operand staging. Its
+176-byte launch and exact, batched edge, and epilogue results match
+the pinned native kernel in CPU replay. [Ordinary K/N row 0](gfx1250-k0-ordinary-kn-row0.md)
+
 The original writer and standalone generator both emit version 3 for
 gfx942 HSS solution 6. All 29 launch argument records match. Both linked
 kernels passed the same 12 positive and four deliberately invalid
@@ -453,10 +458,21 @@ scales, FP16 and FP32 bias, ReLU and Clamp. A late mutation changes the
 second record's activation and leaves the first record and guards intact.
 [Mixed epilogue fixtures and proof](gfx942-k1-fp8-epilogue.md)
 
+The 304-CU gfx942 verify-only commands compare the FP8-on-A and
+FP8-on-B row 35 writer and LLVM kernels using identical 160-byte
+launch buffers. Each comparison checks exact FP16 output and guards
+after the HIP launches.
+[Device setup and exact commands](gfx942-k1-fp8-row35-device.md)
+
 The same grouped FP8 launch and output code also builds 64×16 DepthU64
 profiles for FP8 on either side. Each compares against both native
 SourceSwap settings through packed and external records in both LTO modes.
 [64×16 DepthU64 comparison](gfx942-k1-fp8-64x16.md)
+
+The same FP8 builders also generate 16×16 DepthU32 kernels with B
+contiguous along N. Both FP8 placements match their pinned originals
+with packed and external records, including active epilogue fields.
+[16×16 M/N comparison](gfx942-k1-fp8-16x16-mn.md)
 The same builder also covers pinned DepthU32 and DepthU128 solutions
 on both operand sides. The DepthU128 code uses scalar register spills
 through vector lanes and has zero private scratch. [DepthU32 and DepthU128](gfx942-k1-fp8-64x16-depths.md)

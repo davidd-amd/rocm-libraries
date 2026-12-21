@@ -757,6 +757,18 @@ inline constexpr auto k0_16x16_kk_device_alpha_configuration = [] {
 inline constexpr kernel::request k0_16x16_kk_device_alpha_request{
     kernel::target::gfx1250, 49, k0_16x16_kk_device_alpha_configuration};
 
+inline constexpr auto k0_gfx1250_ordinary_256x128_configuration = [] {
+    auto config = k0_configuration;
+    config.macro_tile = {256, 128};
+    config.depth_u = 64;
+    config.workgroup = {32, 4, 1};
+    config.wave_fragments = {8, 4};
+    config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
+    return config;
+}();
+inline constexpr kernel::request k0_gfx1250_ordinary_256x128_request{
+    kernel::target::gfx1250, 50, k0_gfx1250_ordinary_256x128_configuration};
+
 inline constexpr auto k0_64x32_wmma32_configuration = [] {
     auto config = k0_configuration;
     config.macro_tile = {64, 32};

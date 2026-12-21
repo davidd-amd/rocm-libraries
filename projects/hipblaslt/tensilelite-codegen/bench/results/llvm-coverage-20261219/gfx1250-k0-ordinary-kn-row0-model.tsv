@@ -1,0 +1,10 @@
+image	fixture	wave_instructions	matrix	lds	global
+native	exact	42436	512	1488	3208
+native	full	11088	512	656	740
+native	edge	216448	6144	10112	15824
+OFF	exact	71326	512	0	3100
+OFF	full	106760	512	0	5148
+OFF	edge	508618	5120	0	18164
+ON	exact	76436	512	0	3100
+ON	full	116840	512	0	5148
+ON	edge	531838	5120	0	18164

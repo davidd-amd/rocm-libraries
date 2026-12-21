@@ -8,6 +8,7 @@
 #include "gfx1250-row39-inputs.hpp"
 #include "k1-inputs.hpp"
 #include "k1-catalog-inputs.hpp"
+#include "k1-fp8-inputs.hpp"
 
 #include "gfx90a-scratch-queue.hpp"
 #include "embedded_schema.h"
@@ -648,15 +649,10 @@ float read_output(const auto& read, std::uint64_t address, matrix_storage format
     return decode_narrow(read_narrow_output_bits(read, address), format);
 }
 
-float decode_fp8_fnuz(std::uint8_t value) {
-    if (value == 0x80)
-        return std::numeric_limits<float>::quiet_NaN();
-    const unsigned exponent = (value >> 3) & 0xf, fraction = value & 7;
-    const float decoded = exponent == 0
-        ? std::ldexp(static_cast<float>(fraction), -10)
-        : std::ldexp(static_cast<float>(8 + fraction), static_cast<int>(exponent) - 11);
-    return (value & 0x80) ? -decoded : decoded;
-}
+using k1_bench::decode_fp8_fnuz;
+using k1_bench::mixed_fp8_geometry;
+using k1_bench::fp8_32x16;
+using k1_bench::fp8_64x16;
 
 enum class fp8_control { correct, wrong_width, wrong_format };
 
@@ -668,14 +664,6 @@ std::uint8_t encode_ocp_counterexample(std::uint8_t fnuz) {
     return static_cast<std::uint8_t>((fnuz & 0x80) | equivalent);
 }
 
-struct mixed_fp8_geometry {
-    k0_bench::launch_geometry launch;
-    unsigned depth;
-};
-
-inline constexpr mixed_fp8_geometry fp8_32x16{{32,16,128},64};
-inline constexpr mixed_fp8_geometry fp8_64x16{{64,16,256},128};
-
 enum class grouped_fp8_output { plain, mixed, late_activation_fault };
 
 struct fp8_epilogue_case {
@@ -685,83 +673,23 @@ struct fp8_epilogue_case {
     grouped_fp8_output grouped_output = grouped_fp8_output::plain;
 };
 
-std::vector<std::byte> fp8_grouped_records(
-    const k1_bench::grouped_launch& grouped,
-    std::span<const std::array<std::uint64_t, 2>> scales)
-{
-    constexpr std::size_t packed_scale_offset = 88, external_scale_offset = 112;
-    constexpr auto scale_bytes = sizeof(scales[0]);
-    constexpr auto packed_stride = k1_bench::packed_layout.size;
-    constexpr auto external_stride = k1_bench::external_layout.stride;
-    static_assert(packed_stride + scale_bytes == 140 && external_stride == 196);
-    if (scales.size() != grouped.count)
-        throw std::invalid_argument("each grouped FP8 record needs its own two scale pointers");
-    if (grouped.argument_route == k1_bench::route::external) {
-        auto records = grouped.records;
-        for (std::size_t i = 0; i < scales.size(); ++i)
-            std::memcpy(records.data() + i*external_stride + external_scale_offset,
-                        scales[i].data(), scale_bytes);
-        return records;
-    }
-    const auto prefix_bytes = scales.size() * k1_bench::packed_layout.table_entry_bytes;
-    std::vector<std::byte> records(prefix_bytes + scales.size() * (packed_stride + scale_bytes));
-    std::memcpy(records.data(), grouped.records.data(), prefix_bytes);
-    for (std::size_t i = 0; i < scales.size(); ++i) {
-        const auto* source = grouped.records.data() + prefix_bytes + i*packed_stride;
-        auto* dest = records.data() + prefix_bytes + i*(packed_stride + scale_bytes);
-        std::memcpy(dest, source, packed_scale_offset);
-        std::memcpy(dest + packed_scale_offset, scales[i].data(), scale_bytes);
-        std::memcpy(dest + packed_scale_offset + scale_bytes, source + packed_scale_offset,
-                    packed_stride - packed_scale_offset);
-    }
-    return records;
-}
-
 void check_shared_mixed_fp8(const char* profile, const char* image, const char* symbol, bool fp8_a,
                             unsigned m, unsigned n, unsigned k, unsigned batches, fp8_control control,
                             fp8_epilogue_case epilogue = {}, mixed_fp8_geometry geometry = fp8_32x16,
                             std::optional<k1_bench::route> grouped_route = {}) {
-    constexpr std::array<std::uint8_t, 13> codes{0x00, 0x08, 0x0a, 0x0e, 0x12, 0x40, 0x4e,
-                                                0x51, 0x58, 0x88, 0x8a, 0xc2, 0xd1};
-    const unsigned ld_c = m + 4, ld_d = m + 8;
-    const unsigned tile_k = (k + geometry.depth - 1) / geometry.depth * geometry.depth;
-    const auto batch_a = m * tile_k + 32, batch_b = n * tile_k + 32;
-    const auto batch_c = ld_c * n + 16, batch_d = ld_d * n + 16;
-    std::vector<std::uint8_t> a_narrow(batch_a * batches), b_narrow(batch_b * batches);
-    std::vector<std::uint16_t> a_half(batch_a * batches), b_half(batch_b * batches);
-    const auto logical_half = [&](unsigned batch, unsigned free, unsigned reduction) {
-        if (epilogue.order_probe)
-            return free == 0 && reduction == 0 ? 1.0f : 0.0f;
-        return 0.125f * static_cast<float>(
-            static_cast<int>((batch*7 + free*5 + reduction*3 + free*reduction) % 17) - 8);
-    };
-    const auto storage_byte = [&](unsigned free, unsigned reduction, unsigned fixture_index) {
-        if (epilogue.order_probe)
-            return static_cast<std::uint8_t>(free == 0 && reduction == 0 ? 0x40 : 0);
-        return codes[fixture_index % codes.size()];
-    };
-    for (unsigned batch = 0; batch < batches; ++batch) {
-        for (unsigned i = 0; i < m; ++i)
-            for (unsigned j = 0; j < k; ++j) {
-                const auto idx = batch*batch_a + i + j*m;
-                a_narrow[idx] = storage_byte(i, j, batch*11 + i*3 + j*7 + i*j);
-                a_half[idx] = encode_narrow(logical_half(batch, i, j), matrix_storage::f16);
-            }
-        for (unsigned i = 0; i < n; ++i)
-            for (unsigned j = 0; j < k; ++j) {
-                const auto idx = batch*batch_b + j + i*tile_k;
-                b_narrow[idx] = storage_byte(i, j, batch*9 + i*5 + j*7 + i*j);
-                b_half[idx] = encode_narrow(logical_half(batch, i, j), matrix_storage::f16);
-            }
-    }
-    constexpr float beta = 0.5f, guard = -256.0f;
-    constexpr unsigned padding = 8;
-    const float alpha = epilogue.order_probe ? std::bit_cast<float>(0x3fa014c1u) : 1.25f;
+    const auto operand = fp8_a ? k1_bench::fp8_operand::a : k1_bench::fp8_operand::b;
+    k1_bench::fp8_fixture_inputs data(operand, {m, n, k, batches}, geometry, epilogue.order_probe);
+    auto common = data.args;
+    const auto [rows, columns, threads] = geometry.launch;
+    const float alpha = common.alpha, beta = common.beta;
+    constexpr float guard = k1_bench::fp8_output_sentinel;
+    constexpr unsigned padding = k1_bench::fp8_d_guard_elements;
     const float effective_alpha = (alpha * epilogue.a.value_or(1.0f)) * epilogue.b.value_or(1.0f);
-    std::vector<float> c(batch_c * batches, guard), d(batch_d * batches + 2 * padding, guard);
+    std::vector<float> d(data.output_slots(), guard);
     auto expected = d;
     auto second_expected = grouped_route ? d : std::vector<float>{};
-    constexpr float second_scale_a = 0.5f, second_scale_b = 2.0f;
+    constexpr float second_scale_a = k1_bench::fp8_row35_scales[2];
+    constexpr float second_scale_b = k1_bench::fp8_row35_scales[3];
     const float second_alpha = (alpha * second_scale_a) * second_scale_b;
     const bool mixed_output = epilogue.grouped_output != grouped_fp8_output::plain;
     const bool late_fault = epilogue.grouped_output == grouped_fp8_output::late_activation_fault;
@@ -799,29 +727,15 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
         return rounded_output(activated, matrix_storage::f16);
     };
     auto fault_expected = late_fault ? d : std::vector<float>{};
-    for (unsigned batch = 0; batch < batches; ++batch)
-        for (unsigned column = 0; column < n; ++column)
-            for (unsigned row = 0; row < m; ++row) {
-                float dot = 0;
-                for (unsigned reduction = 0; reduction < k; ++reduction) {
-                    const auto a = fp8_a ? decode_fp8_fnuz(a_narrow[batch*batch_a + row + reduction*m])
-                                         : logical_half(batch, row, reduction);
-                    const auto b = fp8_a ? logical_half(batch, column, reduction)
-                                         : decode_fp8_fnuz(b_narrow[batch*batch_b + reduction + column*tile_k]);
-                    dot += a*b;
-                }
-                const float cv = epilogue.order_probe && row == 0 && column == 0
-                    ? 0.0f : k0_bench::c_value(batch, row, column);
-                c[batch*batch_c + row + column*ld_c] = cv;
-                const auto slot = padding + batch*batch_d + row + column*ld_d;
-                expected[slot] = output(0, batch, row, effective_alpha * dot, cv, true);
-                if (grouped_route)
-                    second_expected[slot] = output(1, batch, row, second_alpha * dot, cv, true);
-                if (late_fault)
-                    fault_expected[slot] = output(1, batch, row, second_alpha * dot, cv, false);
-            }
-    auto& narrow = fp8_a ? a_narrow : b_narrow;
-    auto& half = fp8_a ? a_half : b_half;
+    for (const auto& point : data.output) {
+        expected[point.slot] = output(0, point.batch, point.row, effective_alpha * point.dot, point.c, true);
+        if (grouped_route)
+            second_expected[point.slot] = output(1, point.batch, point.row, second_alpha * point.dot, point.c, true);
+        if (late_fault)
+            fault_expected[point.slot] = output(1, point.batch, point.row, second_alpha * point.dot, point.c, false);
+    }
+    auto& narrow = fp8_a ? data.a_narrow : data.b_narrow;
+    auto& half = fp8_a ? data.a_half : data.b_half;
     if (control == fp8_control::wrong_width)
         std::ranges::transform(narrow, half.begin(), [](auto code) {
             return encode_narrow(decode_fp8_fnuz(code), matrix_storage::f16);
@@ -829,14 +743,10 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     if (control == fp8_control::wrong_format)
         std::ranges::transform(narrow, narrow.begin(), encode_ocp_counterexample);
 
-    const auto [rows, columns, threads] = geometry.launch;
-    const unsigned grid = ((m + rows - 1) / rows) * ((n + columns - 1) / columns) * batches;
-    const k0_bench::launch_args common{
-        .groups=grid, .m=m, .n=n, .batches=batches, .k=k,
-        .a=a_base, .b=b_base, .stride_a=m, .batch_a=batch_a, .stride_b=tile_k, .batch_b=batch_b,
-        .alpha=alpha, .beta=beta, .d=d_base+padding*sizeof(std::uint16_t), .c=c_base,
-        .stride_d=ld_d, .batch_d=batch_d, .stride_c=ld_c, .batch_c=batch_c,
-    };
+    common.a = a_base;
+    common.b = b_base;
+    common.c = c_base;
+    common.d = d_base + padding*sizeof(std::uint16_t);
     constexpr std::uint64_t scale_base = 0x570000;
     const std::array scale_values{epilogue.a.value_or(1.0f), epilogue.b.value_or(1.0f)};
     const std::array<std::uint64_t, 2> scale_pointers{epilogue.a ? scale_base : 0,
@@ -846,7 +756,7 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     if (epilogue.scalar_scales)
         std::memcpy(packet.data() + 104, scale_pointers.data(), sizeof(scale_pointers));
     auto packet_size = epilogue.scalar_scales ? 192u : 136u;
-    auto launch_groups = grid;
+    auto launch_groups = common.groups;
     constexpr std::uint64_t second_d_base = d_base + 0x80000, records_base = 0x900000;
     constexpr auto records_guard = k1_bench::catalog_d_guard;
     constexpr auto records_guard_bytes = sizeof(records_guard);
@@ -868,42 +778,29 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
                 .activation_beta=late_fault ? 0.0f : clamp_max,
                 .activation_type=static_cast<unsigned>(late_fault ? k0_bench::Activation::None : k0_bench::Activation::Clamp)});
         }
-        const k1_bench::grouped_launch grouped(inputs, *grouped_route, {rows, columns});
-        const std::array scales{scale_pointers,
-            std::array{scale_base + 2*sizeof(float), scale_base + 3*sizeof(float)}};
-        const auto records = fp8_grouped_records(grouped, scales);
-        if (mixed_output && *grouped_route == k1_bench::route::external) {
-            using field = tensilelite::codegen::ExternalField;
-            constexpr auto stride_offset = k1_bench::external_layout.field(field::stride_bias).offset;
-            static_assert(stride_offset == 164);
-            for (unsigned record = 0; record < grouped.count; ++record) {
-                std::uint32_t reserved;
-                std::memcpy(&reserved, records.data() + record*k1_bench::external_layout.stride + stride_offset,
-                            sizeof(reserved));
-                if (reserved != 0)
-                    throw std::runtime_error("grouped FP8 external reserved field must be zero");
-            }
-        }
+        const std::array scales{k1_bench::scalar_ab_addresses{scale_pointers[0], scale_pointers[1]},
+            k1_bench::scalar_ab_addresses{scale_base + 2*sizeof(float), scale_base + 3*sizeof(float)}};
+        const k1_bench::grouped_launch grouped(inputs, *grouped_route, {rows, columns},
+                                               k1_bench::argument_packet::scaled_fp8, scales);
+        const auto& records = grouped.records;
         guarded_records.resize(records.size() / sizeof(std::uint32_t) + 2 * records_guard.size());
         std::ranges::copy(records_guard, guarded_records.begin());
         std::memcpy(guarded_records.data() + records_guard.size(), records.data(), records.size());
         std::ranges::copy(records_guard, guarded_records.end() - records_guard.size());
         auto launch = grouped.arguments(records_base);
         launch.mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
-        packet.fill(std::byte{0});
-        constexpr auto grouped_header_and_pointer = offsetof(k1_bench::launch_args, unused);
-        static_assert(grouped_header_and_pointer == 24);
-        std::memcpy(packet.data(), &launch, grouped_header_and_pointer);
-        packet_size = 160;
+        const k1_bench::scaled_fp8_launch_args expanded{launch};
+        std::memcpy(packet.data(), &expanded, sizeof(expanded));
+        packet_size = sizeof(expanded);
         launch_groups = grouped.groups;
     }
     const auto launch = std::span(packet).first(packet_size);
     unsigned differing = 0;
     const bool use_fp8_upload = control != fp8_control::wrong_width;
     replay(profile, image, symbol, launch, launch_groups, threads, [&](const auto& upload) {
-        upload(fp8_a && use_fp8_upload ? std::as_bytes(std::span(a_narrow)) : std::as_bytes(std::span(a_half)), a_base);
-        upload(!fp8_a && use_fp8_upload ? std::as_bytes(std::span(b_narrow)) : std::as_bytes(std::span(b_half)), b_base);
-        upload_output(upload, c, c_base, matrix_storage::f16);
+        upload(data.a_bytes(use_fp8_upload), a_base);
+        upload(data.b_bytes(use_fp8_upload), b_base);
+        upload(std::as_bytes(std::span(data.c)), c_base);
         upload_output(upload, d, d_base, matrix_storage::f16);
         if (grouped_route) {
             const std::array scales{scale_values[0], scale_values[1], second_scale_a, second_scale_b};
@@ -947,9 +844,9 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
             const auto actual = read_output(read, d_base + i*sizeof(std::uint16_t), matrix_storage::f16);
             if (actual == expected[i])
                 continue;
-            const auto local = (i >= padding ? (i - padding) % batch_d : batch_d);
-            const bool active = i >= padding && i < padding + batch_d*batches
-                && local/ld_d < n && local%ld_d < m;
+            const auto local = (i >= padding ? (i - padding) % common.batch_d : common.batch_d);
+            const bool active = i >= padding && i < padding + common.batch_d*batches
+                && local/common.stride_d < n && local%common.stride_d < m;
             if (!active || control == fp8_control::correct)
                 throw std::runtime_error("shared unscaled FP8 mismatch at D slot " + std::to_string(i)
                     + ": expected " + std::to_string(expected[i]) + ", observed " + std::to_string(actual));
@@ -2186,9 +2083,43 @@ void check_gfx1250_catalog_row1(const char* profile, const char* image, const ch
     }
 }
 
+constexpr gfx1250_replay_launch gfx1250_grid_row0(operand_layout operands) {
+    auto launch = gfx1250_grid_row1(operands);
+    launch.geometry = {256, 128, 128};
+    return launch;
+}
+
+void check_gfx1250_catalog_row0(const char* profile, const char* image, const char* symbol,
+                               const gfx1250_replay_launch& launch, std::string_view selected)
+{
+    constexpr k0_bench::workload workloads[]{
+        {"exact", 128, 128, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f, 0, 0},
+        {"full", 256, 128, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f, 8, 16},
+        {"edge", 257, 129, 129, 2, 4, 4, 0, 0, 0.25f, 0.5f, 7, 15},
+        {"zero-alpha", 257, 129, 129, 2, 4, 4, 0, 0, 0.25f, 0.0f, 7, 15},
+        {"zero-beta", 257, 129, 129, 2, 4, 4, 0, 0, 0.0f, 0.5f, 7, 15},
+    };
+    bool found = false;
+    for (const auto& work : workloads) {
+        if (selected != work.name)
+            continue;
+        found = true;
+        auto data = k0_bench::problem(work);
+        pack_operands(data, work, launch.operands);
+        data.args.wgm = launch.workgroup_word;
+        if (work.name == "exact")
+            data.args.batch_a = data.args.batch_b = data.args.batch_c = data.args.batch_d = 128 * 128;
+        check_gemm(profile, image, symbol, work, data,
+                   {.high_addresses = true, .stagger = launch.stagger_word, .collect_metrics = true,
+                    .gfx1250_geometry = launch.geometry});
+    }
+    if (!found)
+        throw std::invalid_argument("expected exact, full, edge, zero-alpha or zero-beta row-0 workload");
+}
+
 void check_gfx1250_grid_kk_device_alpha(const char* profile, const char* image, const char* symbol,
-                                       bool reject) {
-    const auto geometry = gfx1250_grid_row1(parse_operand_layout("b-k"));
+                                       bool reject,
+                                       gfx1250_replay_launch geometry = gfx1250_grid_row1(parse_operand_layout("b-k"))) {
     constexpr std::uint64_t scalar_alpha_address = 0x800000;
     constexpr unsigned device_scalar_alpha_bit = 1u << 11;
     for (const auto scalar : {0.5f, -0.0f}) {
@@ -5891,8 +5822,9 @@ int main(int argc, char** argv)
             return 0;
         }
         const bool grouped_fp8_wide = mode == "--gfx942-k1-fp8-64x16-native";
+        const bool grouped_fp8_mn = mode == "--gfx942-k1-fp8-16x16-am-bn-native";
         if ((argc == 7 || argc == 8 || (grouped_fp8_wide && argc == 9)) &&
-            (mode == "--gfx942-k1-fp8-row35-native" || grouped_fp8_wide)) {
+            (mode == "--gfx942-k1-fp8-row35-native" || grouped_fp8_wide || grouped_fp8_mn)) {
             const std::string_view sample = argv[5], route = argv[6], side = argc >= 8 ? argv[7] : "b";
             const std::string_view requested_depth = argc == 9 ? argv[8] : "64";
             const auto output = sample == "epilogue-tail" ? grouped_fp8_output::mixed :
@@ -5906,14 +5838,21 @@ int main(int argc, char** argv)
                     " packed|external [a|b]" + (grouped_fp8_wide ? " [32|64|128]" : ""));
             const auto grouped_route = route == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             const unsigned reduction_depth = requested_depth == "32" ? 32 : requested_depth == "64" ? 64 : 128;
-            const auto geometry = grouped_fp8_wide ? mixed_fp8_geometry{fp8_64x16.launch, reduction_depth} : fp8_32x16;
+            auto geometry = fp8_32x16;
+            if (grouped_fp8_wide)
+                geometry = {fp8_64x16.launch, reduction_depth};
+            if (grouped_fp8_mn)
+                geometry = k1_bench::fp8_16x16_mn;
             const auto [rows, columns, threads] = geometry.launch;
             const auto depth = geometry.depth;
-            const auto dimensions = sample == "aligned" ? std::array{rows, columns, depth, 1u}
-                                                         : std::array{rows+8, columns+3, depth*2+1, 2u};
+            const auto dimensions = !grouped_fp8_wide && !grouped_fp8_mn
+                ? k1_bench::fp8_row35_cases[sample == "aligned" ? 0 : 1] :
+                sample == "aligned" ? std::array{rows, columns, depth, 1u}
+                                    : std::array{rows+8, columns+3, depth*2+1, 2u};
             const auto [m, n, k, batches] = dimensions;
             check_shared_mixed_fp8(argv[1], argv[2], argv[3], side == "a", m, n, k, batches,
-                fp8_control::correct, {.scalar_scales=true, .a=0.75f, .b=-0.5f, .grouped_output=output},
+                fp8_control::correct, {.scalar_scales=true, .a=k1_bench::fp8_row35_scales[0],
+                    .b=k1_bench::fp8_row35_scales[1], .grouped_output=output},
                 geometry, grouped_route);
             return 0;
         }
@@ -6685,6 +6624,21 @@ int main(int argc, char** argv)
         if (argc == 5 && (mode == "--gfx1250-grid-kk-device-alpha" ||
                           mode == "--gfx1250-grid-kk-device-alpha-reject")) {
             check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], mode.ends_with("-reject"));
+            return 0;
+        }
+        if (argc == 7 && mode == "--gfx1250-catalog-row0") {
+            const auto launch = gfx1250_grid_row0(parse_operand_layout(argv[5]));
+            if (std::string_view(argv[6]) == "vector") {
+                for (bool half_bias : {false, true})
+                    check_epilogue(argv[1], argv[2], argv[3], Activation::Relu, half_bias, false, launch);
+                check_epilogue(argv[1], argv[2], argv[3], Activation::Relu, true, true, launch);
+            } else {
+                check_gfx1250_catalog_row0(argv[1], argv[2], argv[3], launch, argv[6]);
+            }
+            return 0;
+        }
+        if (argc == 5 && mode == "--gfx1250-grid-row0-kk-device-alpha") {
+            check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], false, gfx1250_grid_row0(parse_operand_layout("b-k")));
             return 0;
         }
         if (argc == 6 && mode == "--gfx1250-catalog-row1") {

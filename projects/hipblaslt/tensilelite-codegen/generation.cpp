@@ -220,6 +220,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_16x16_depth64_wmma32_configuration;
         else if (selection.solution_index == app::k0_16x16_kk_device_alpha_request.solution_index)
             wide_tile = &app::k0_16x16_kk_device_alpha_configuration;
+        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_request.solution_index)
+            wide_tile = &app::k0_gfx1250_ordinary_256x128_configuration;
         else if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
             wide_tile = &app::k0_64x32_wmma32_configuration;
         else if (selection.solution_index == app::k0_32x64_wmma32_request.solution_index)
@@ -513,6 +515,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.enable_bf16_bias))
         return diagnostic{error_code::invalid_configuration,
             "gfx1250 16x16 DepthU64 requires prefetch 2, FP16 A/B, FP32 C/D and FP16 or FP32 bias"};
+    if (expected == &app::k0_gfx1250_ordinary_256x128_configuration &&
+        (config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.operands != operand_layout{}
+         || config.enable_bf16_bias || config.epilogue != epilogue_fields::scale_bias_activation
+         || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead))
+        return diagnostic{error_code::invalid_configuration,
+            "gfx1250 ordinary 256x128 DepthU64 requires K/N HSS, host alpha and prefetch 2"};
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
     if (selection.id == configuration_id::k0 && wide_tile && !wmma_variant && !wide_mfma &&

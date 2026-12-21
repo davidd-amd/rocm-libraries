@@ -294,7 +294,8 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0', *, a_fragment
 
 
 def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_fragments=1, b_fragments=1,
-                extra_options=(), one_wave=False, operand_layout='default', device_alpha=False):
+                extra_options=(), one_wave=False, operand_layout='default', device_alpha=False,
+                ordinary_kn_row0=False):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
     if one_wave:
@@ -307,6 +308,8 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
         config = 'k0-16x16-depth64-wmma32'
         if device_alpha:
             config += '-kk-device-alpha'
+    elif ordinary_kn_row0:
+        config = 'k0-256x128-depth64-wmma32'
     elif a_fragments * b_fragments > 1:
         tile = 16 if kernel == 'k1' else 32
         config = f'{kernel}-{tile * a_fragments}x{tile * b_fragments}-wmma32'
@@ -322,7 +325,7 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
     width = 16 if args.target == 'gfx1100' else 32
     if not re.search(rf'^\s*v_wmma_f32_16x16x{width}_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
-    staging = 'scalar' if one_wave or (kernel == 'k1' and prefetch == 0) else args.staging
+    staging = 'scalar' if one_wave or ordinary_kn_row0 or (kernel == 'k1' and prefetch == 0) else args.staging
     if args.target == 'gfx1250':
         verify_staging(instructions, staging, prefetch, kernel, a_fragments=a_fragments, b_fragments=b_fragments)
 
@@ -348,7 +351,12 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
         if descriptor[field] != value:
             raise ValueError(f'unexpected {label} descriptor {field}')
 
-    if args.rocjitsu_runner and a_fragments == 1 and b_fragments == 1:
+    if ordinary_kn_row0:
+        if descriptor['scratch'] or re.search(r'^\s*tensor_load_to_lds\s', instructions, re.M):
+            raise ValueError('gfx1250 scalar ordinary K/N row 0 unexpectedly uses scratch or Tensor DMA')
+        if args.rocjitsu_runner:
+            check_ordinary_kn_row0_replay(args, compiled, repeated_object, actual['kernel']['name'])
+    elif args.rocjitsu_runner and a_fragments == 1 and b_fragments == 1:
         image = work / f'{kernel}.hsaco'
         subprocess.run([args.ld_lld, '-shared', '--no-undefined', compiled, '-o', image], check=True)
         command = [args.rocjitsu_runner, args.rocjitsu_config, image, actual['kernel']['name']]
@@ -363,6 +371,50 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
             for suffix in ('', '-reject'):
                 subprocess.run([*command[:4], '--gfx1250-grid-kk-device-alpha' + suffix], check=True)
     return output.read_bytes()
+
+
+def ordinary_kn_row0_reference(args):
+    path = args.ordinary_kn_row0_native
+    if not path:
+        return None
+    digest = 'a57135a7d2f3044c1256f58b759809b8d60c18ae64fa2f2f2adb5286a30d4a6d'
+    if sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError('gfx1250 ordinary K/N HSS row 0 requires the pinned writer image')
+    notes = subprocess.check_output([args.llvm_readobj, '--notes', path], text=True)
+    return metadata_contract(notes)
+
+
+def check_ordinary_kn_row0_replay(args, compiled, repeated, symbol):
+    images = [obj.with_suffix('.hsaco') for obj in (compiled, repeated)]
+    for obj, image in zip((compiled, repeated), images, strict=True):
+        subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', image], check=True)
+    require_equal_bytes(images[0].read_bytes(), images[1].read_bytes(), 'gfx1250 scalar row-0 HSACO repeatability')
+
+    pairs = [(images[0], symbol)]
+    if native := ordinary_kn_row0_reference(args):
+        pairs.append((args.ordinary_kn_row0_native, native['kernel']['name']))
+    for image, entry in pairs:
+        for fixture in ('exact', 'full', 'edge', 'zero-alpha', 'zero-beta', 'vector'):
+            subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, image, entry,
+                            '--gfx1250-catalog-row0', 'default', fixture], check=True)
+
+
+def check_ordinary_kn_row0(args, work):
+    expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
+    if native := ordinary_kn_row0_reference(args):
+        if native['args'] != expected['args'] or native['version'] != 3 or len(native['args']) != 33:
+            raise ValueError('gfx1250 ordinary K/N writer does not match the 33 v3 argument fields')
+        for field, value in (('kernarg_segment_size', '176'), ('kernarg_segment_align', '8'),
+                             ('max_flat_workgroup_size', '128'), ('wavefront_size', '32')):
+            if native['kernel'][field] != value:
+                raise ValueError(f'gfx1250 ordinary K/N writer has unexpected {field}')
+    check_image(args, work, expected, 2, a_fragments=8, b_fragments=4, ordinary_kn_row0=True)
+    for option in (('--prefetch', '1'), ('--operand-layout', 'a-free'), ('--cd-format', 'f16')):
+        rejected = work / 'rejected.s'
+        attempt = subprocess.run([args.program, '--emit-config', 'k0-256x128-depth64-wmma32',
+                                  '--target', 'gfx1250', '--output', rejected, *option], capture_output=True)
+        if attempt.returncode == 0 or rejected.exists() or b'requires K/N HSS' not in attempt.stderr:
+            raise ValueError(f'gfx1250 ordinary K/N HSS row 0 accepted {option}')
 
 
 def check_gfx1100(args, work, expected, baseline):
@@ -810,6 +862,8 @@ def main():
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
+    parser.add_argument('--ordinary-kn-row0', action='store_true')
+    parser.add_argument('--ordinary-kn-row0-native', type=Path)
     hhs_row0 = parser.add_mutually_exclusive_group()
     hhs_row0.add_argument('--hhs-row0', choices=('kn', 'mk', 'mn', 'kk'))
     hhs_row0.add_argument('--kn-hhs-row0', action='store_const', const='kn', dest='hhs_row0')
@@ -864,8 +918,15 @@ def main():
         parser.error('HHS row 0 requires its layout DMA, paired 256x128 DMA and clipping')
     if args.hhs_row0_native and not args.hhs_row0:
         parser.error('HHS native image requires the focused row-0 check')
+    if args.ordinary_kn_row0 and (args.target != 'gfx1250' or args.kernel != 'k0' or args.conversion_image):
+        parser.error('ordinary K/N row 0 requires gfx1250 K0 with no converter')
+    if args.ordinary_kn_row0_native and not args.ordinary_kn_row0:
+        parser.error('ordinary K/N native image requires the focused row-0 check')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
-        check_profile = check_hhs_row0 if args.hhs_row0 else check_gridbased_grouped if args.gridbased_grouped else check
+        if args.ordinary_kn_row0:
+            check_profile = check_ordinary_kn_row0
+        else:
+            check_profile = check_hhs_row0 if args.hhs_row0 else check_gridbased_grouped if args.gridbased_grouped else check
         check_profile(args, Path(scratch))
 
 

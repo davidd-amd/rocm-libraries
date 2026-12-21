@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "k1-catalog-inputs.hpp"
+#include "k1-fp8-inputs.hpp"
 
 #include <hip/hip_ext.h>
 #include <hip/hip_runtime.h>
@@ -203,7 +204,8 @@ struct grouped_kernel {
     const unsigned dispatch_groups;
 
     explicit grouped_kernel(const k1_bench::grouped_launch& launch, unsigned prefix_groups = 0)
-        : record_guard_bytes(launch.packet_format == k1_bench::argument_packet::release_v2
+        : record_guard_bytes(launch.packet_format == k1_bench::argument_packet::release_v2 ||
+                             launch.packet_format == k1_bench::argument_packet::scaled_fp8
                                  ? catalog_d_guard_bytes : 0),
           records(launch.records.size() + 2 * record_guard_bytes),
           args(launch.arguments(reinterpret_cast<std::uintptr_t>(records.address) + record_guard_bytes)),
@@ -229,11 +231,19 @@ struct grouped_kernel {
 
     void launch(hipStream_t stream, hipFunction_t function, unsigned threads,
                 const char* operation = "launch LLVM K1") {
-        auto bytes = packet_size;
-        void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
-                      HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
-        check(hipExtModuleLaunchKernel(function, dispatch_groups * threads, 1, 1, threads, 1, 1,
-                                       0, stream, nullptr, extra, nullptr, nullptr, 0), operation);
+        const auto submit = [&](void* packet) {
+            auto bytes = packet_size;
+            void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packet,
+                          HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
+            check(hipExtModuleLaunchKernel(function, dispatch_groups * threads, 1, 1, threads, 1, 1,
+                                           0, stream, nullptr, extra, nullptr, nullptr, 0), operation);
+        };
+        if (packet_size == sizeof(k1_bench::scaled_fp8_launch_args)) {
+            k1_bench::scaled_fp8_launch_args scaled{args};
+            submit(&scaled);
+        } else {
+            submit(&args);
+        }
     }
 };
 
@@ -364,6 +374,18 @@ void reset_catalog_output(std::deque<catalog_record>& records) {
         record.d.upload(record.pristine.data());
 }
 
+void verify_catalog_output_record(std::string_view arm, std::string_view route_name, std::size_t index,
+                                  const buffer& d, std::span<std::byte> observed,
+                                  std::span<const std::byte> expected) {
+    d.download(observed.data());
+    const auto diff = std::ranges::mismatch(observed, expected);
+    if (diff.in1 != observed.end() || diff.in2 != expected.end())
+        throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
+            " D or allocation guard mismatch at record " +
+            std::to_string(index) + ", byte " +
+            std::to_string(diff.in1 - observed.begin()));
+}
+
 std::size_t verify_catalog_output(std::string_view arm, std::string_view route_name,
                                   std::deque<catalog_record>& records,
                                   const k1_bench::grouped_launch& layout, grouped_kernel& dispatch,
@@ -372,19 +394,20 @@ std::size_t verify_catalog_output(std::string_view arm, std::string_view route_n
     std::size_t cells = 0;
     for (std::size_t index = 0; index < records.size(); ++index) {
         auto& record = records[index];
-        record.d.download(record.observed.data());
         const bool launched = !launched_prefix_records || index < launched_prefix_records;
-        const auto& expected = launched ? record.expected : record.pristine;
-        const auto diff = std::ranges::mismatch(record.observed, expected);
-        if (diff.in1 != record.observed.end())
-            throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
-                " D or allocation guard mismatch at record " +
-                std::to_string(index) + ", byte " +
-                std::to_string(diff.in1 - record.observed.begin()));
+        verify_catalog_output_record(arm, route_name, index, record.d, record.observed,
+                                     launched ? record.expected : record.pristine);
         if (launched)
             cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
     }
     return cells;
+}
+
+void launch_catalog_kernel(hipStream_t stream, hipFunction_t function, unsigned threads,
+                           std::string_view arm, std::string_view route_name, grouped_kernel& dispatch) {
+    const auto context = " catalog GEMM for " + std::string(arm) + " " + std::string(route_name);
+    dispatch.launch(stream, function, threads, ("launch" + context).c_str());
+    check(hipStreamSynchronize(stream), ("synchronize" + context).c_str());
 }
 
 std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, unsigned threads,
@@ -393,9 +416,7 @@ std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, un
                                   const k1_bench::grouped_launch& layout, grouped_kernel& dispatch,
                                   unsigned launched_prefix_records = 0) {
     reset_catalog_output(records);
-    const auto context = " catalog GEMM for " + std::string(arm) + " " + std::string(route_name);
-    dispatch.launch(stream, function, threads, ("launch" + context).c_str());
-    check(hipStreamSynchronize(stream), ("synchronize" + context).c_str());
+    launch_catalog_kernel(stream, function, threads, arm, route_name, dispatch);
     return verify_catalog_output(arm, route_name, records, layout, dispatch, launched_prefix_records);
 }
 
@@ -712,6 +733,18 @@ constexpr register128_comparison register128_five{
     k1_bench::register128_five_round_cycle, k1_bench::register128_five_arm_at,
 };
 
+hipFunction_t load_grouped_comparison(launch_context& hip, std::string_view arm,
+                                      const char* image, const char* symbol, bool print_loaded) {
+    auto& module = hip.modules.emplace_back();
+    const std::string description = std::string(arm) + " grouped experiment";
+    check(hipModuleLoad(&module, image), ("load " + description + " image").c_str());
+    hipFunction_t function{};
+    check(hipModuleGetFunction(&function, module, symbol), ("look up " + description + " symbol").c_str());
+    if (print_loaded)
+        std::cout << "module_loaded\t" << arm << '\t' << image << '\t' << symbol << '\n';
+    return function;
+}
+
 int run_register128(int argc, char** argv, const k1_bench::register128_experiment& experiment,
                     const register128_comparison& comparison = register128_three) {
     const std::string usage = "expected " + std::string(argv[1]) +
@@ -770,16 +803,9 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create grouped experiment stream");
     std::array<hipFunction_t, register128_five_names.size()> functions{};
-    for (std::size_t arm = 0; arm < arms.size(); ++arm) {
-        auto& module = hip.modules.emplace_back();
-        const std::string description = std::string(arms[arm]) + " grouped experiment";
-        check(hipModuleLoad(&module, argv[3 + 2 * arm]), ("load " + description + " image").c_str());
-        check(hipModuleGetFunction(&functions[arm], module, argv[4 + 2 * arm]),
-              ("look up " + description + " symbol").c_str());
-        if (comparison.verify_only)
-            std::cout << "module_loaded\t" << arms[arm] << '\t' << argv[3 + 2 * arm]
-                      << '\t' << argv[4 + 2 * arm] << '\n';
-    }
+    for (std::size_t arm = 0; arm < arms.size(); ++arm)
+        functions[arm] = load_grouped_comparison(hip, arms[arm], argv[3 + 2 * arm], argv[4 + 2 * arm],
+                                                 comparison.verify_only);
 
     std::deque<register128_trial> trials;
     for (const auto& fixture : experiment.cases)
@@ -855,7 +881,106 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
     return 0;
 }
 
+void verify_fp8_row35_case(hipStream_t stream, const std::array<hipFunction_t, 2>& functions,
+                          k1_bench::fp8_operand operand, std::array<unsigned, 4> shape,
+                          std::ostringstream& receipts) {
+    using k1_bench::fp8_fixture_inputs;
+    constexpr auto geometry = k1_bench::fp8_32x16;
+    constexpr auto scalar_values = k1_bench::fp8_row35_scales;
+    constexpr auto padding = k1_bench::fp8_d_guard_elements;
+    static_assert(padding * sizeof(std::uint16_t) == catalog_d_guard_bytes);
+    const fp8_fixture_inputs input(operand, shape, geometry);
+    const buffer a(input.a_bytes().size()), b(input.b_bytes().size());
+    const buffer c(input.c.size() * sizeof(input.c[0])), scales(sizeof(scalar_values));
+    a.upload(input.a_bytes().data());
+    b.upload(input.b_bytes().data());
+    c.upload(input.c.data());
+    scales.upload(scalar_values.data());
+
+    const std::vector<std::uint16_t> pristine(input.output_slots(),
+        k0_bench::encode_narrow(k1_bench::fp8_output_sentinel, fp8_fixture_inputs::half));
+    std::array expected{pristine, pristine};
+    std::vector<std::uint16_t> observed(pristine.size());
+    const auto output_bytes = pristine.size() * sizeof(pristine[0]);
+    std::array<buffer, 2> outputs{buffer(output_bytes), buffer(output_bytes)};
+    std::array records{input.args, input.args};
+    std::array<k1_bench::scalar_ab_addresses, 2> pointers{};
+    const auto scale_base = reinterpret_cast<std::uintptr_t>(scales.address);
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        records[i].a = reinterpret_cast<std::uintptr_t>(a.address);
+        records[i].b = reinterpret_cast<std::uintptr_t>(b.address);
+        records[i].c = reinterpret_cast<std::uintptr_t>(c.address);
+        records[i].d = reinterpret_cast<std::uintptr_t>(outputs[i].address) + catalog_d_guard_bytes;
+        pointers[i] = {scale_base + 2*i*sizeof(float), scale_base + (2*i + 1)*sizeof(float)};
+        const float alpha = (input.args.alpha * scalar_values[2*i]) * scalar_values[2*i + 1];
+        for (const auto& point : input.output)
+            expected[i][point.slot] = k0_bench::encode_narrow(alpha * point.dot + point.c*input.args.beta,
+                                                             fp8_fixture_inputs::half);
+    }
+
+    const auto [m, n, k, batches] = shape;
+    for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        const std::string_view name = route == k1_bench::route::packed ? "packed" : "external";
+        const k1_bench::grouped_launch layout(records, route, {geometry.launch.rows, geometry.launch.columns},
+                                               k1_bench::argument_packet::scaled_fp8, pointers);
+        grouped_kernel dispatch(layout);
+        dispatch.args.mapping = 0x4c010001u;
+        for (std::size_t arm = 0; arm < functions.size(); ++arm) {
+            for (auto& d : outputs)
+                d.upload(pristine.data());
+            const auto label = gridbased_names[arm];
+            launch_catalog_kernel(stream, functions[arm], geometry.launch.threads, label, name, dispatch);
+            dispatch.verify_records(layout.records);
+            for (std::size_t i = 0; i < outputs.size(); ++i)
+                verify_catalog_output_record(label, name, i, outputs[i], std::as_writable_bytes(std::span(observed)),
+                                             std::as_bytes(std::span(expected[i])));
+            receipts << "verified\t" << m << 'x' << n << 'x' << k << '\t' << batches << '\t'
+                     << name << '\t' << label << '\t' << dispatch.dispatch_groups << '\t'
+                     << 2 * input.output.size() << '\n';
+        }
+    }
+}
+
+int run_fp8_row35(int argc, char** argv, k1_bench::fp8_operand operand) {
+    if (argc != 7 || std::string_view(argv[2]) != "verify" ||
+        std::string_view(argv[3]).empty() || std::string_view(argv[4]).empty() ||
+        std::string_view(argv[5]).empty() || std::string_view(argv[6]).empty())
+        throw std::invalid_argument(
+            "expected " + std::string(argv[1]) + " verify NATIVE NATIVE_SYMBOL LLVM LLVM_SYMBOL");
+
+    check(hipSetDevice(0), "select gfx942 FP8 device");
+    hipDeviceProp_t props{};
+    check(hipGetDeviceProperties(&props, 0), "read gfx942 FP8 device");
+    const std::string_view arch = props.gcnArchName;
+    if (arch.substr(0, arch.find(':')) != "gfx942" ||
+        props.multiProcessorCount != static_cast<int>(k1_bench::gfx942_mi300x_compute_units))
+        throw std::runtime_error(operand == k1_bench::fp8_operand::a
+            ? "FP8-A row 35 verification requires a 304-CU gfx942 device"
+            : "FP8-B row 35 verification requires a 304-CU gfx942 device");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << props.name << '\t' << arch << '\t'
+              << props.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create gfx942 FP8 stream");
+    const std::array functions{
+        load_grouped_comparison(hip, "native", argv[3], argv[4], true),
+        load_grouped_comparison(hip, "llvm", argv[5], argv[6], true),
+    };
+    std::ostringstream receipts;
+    for (const auto shape : k1_bench::fp8_row35_cases)
+        verify_fp8_row35_case(hip.stream, functions, operand, shape, receipts);
+    std::cout << receipts.str() << "verification_complete\n";
+    return 0;
+}
+
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-fp8-a-row35")
+        return run_fp8_row35(argc, argv, k1_bench::fp8_operand::a);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-fp8-b-row35")
+        return run_fp8_row35(argc, argv, k1_bench::fp8_operand::b);
     if (argc > 1)
         if (const auto* experiment = k1_bench::find_gfx1250_row0_hhs(argv[1]))
             return run_register128(argc, argv, *experiment, gfx1250_row0_hhs_comparison);

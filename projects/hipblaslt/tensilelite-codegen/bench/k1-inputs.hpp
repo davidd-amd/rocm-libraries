@@ -113,7 +113,7 @@ inline auto ordered_skewed_workloads(std::string_view order) {
 }
 
 enum class route : std::uint32_t { packed = 1, external = 2 };
-enum class argument_packet { full, compact, release_v2 };
+enum class argument_packet { full, compact, release_v2, scaled_fp8 };
 
 inline constexpr auto compact_layout = tensilelite::app::k1_hss_compact_layout;
 inline constexpr auto compact_packed_bytes = compact_layout.payload_bytes - launch_header_bytes;
@@ -121,7 +121,22 @@ static_assert(compact_packed_bytes == 88);
 static_assert(compact_layout.segment_bytes == 104);
 static_assert(external_layout.stride == 196);
 
+inline constexpr auto scaled_fp8_layout = tensilelite::codegen::k1::scaled_fp8_b_layout;
+inline constexpr auto scaled_fp8_packed_bytes = scaled_fp8_layout.payload_bytes - launch_header_bytes;
+
+struct scalar_ab_addresses {
+    std::uint64_t a, b;
+};
+
+inline constexpr auto packed_scale_a_offset = scaled_fp8_layout.find("AddressScaleA").offset - launch_header_bytes;
+inline constexpr auto external_scale_a_offset = tensilelite::codegen::k1::scalar_ab_external_slots[0].offset;
+static_assert(scaled_fp8_layout.segment_bytes == 160 && scaled_fp8_packed_bytes == 140);
+static_assert(packed_scale_a_offset == 88 && external_scale_a_offset == 112);
+static_assert(sizeof(scalar_ab_addresses) == 16 && offsetof(scalar_ab_addresses, b) == 8);
+
 constexpr auto packet_bytes(argument_packet packet) {
+    if (packet == argument_packet::scaled_fp8)
+        return scaled_fp8_layout.segment_bytes;
     return packet == argument_packet::compact ? compact_layout.segment_bytes : layout.segment_bytes;
 }
 
@@ -134,6 +149,13 @@ struct alignas(8) launch_args {
 static_assert(sizeof(launch_args) == layout.segment_bytes);
 static_assert(offsetof(launch_args, records) == launch_header_bytes);
 
+struct scaled_fp8_launch_args {
+    launch_args grouped;
+    std::array<std::byte, scaled_fp8_layout.segment_bytes - sizeof(launch_args)> unused{};
+};
+
+static_assert(sizeof(scaled_fp8_launch_args) == 160 && alignof(scaled_fp8_launch_args) == 8);
+
 struct grouped_launch {
     std::vector<std::byte> records;
     std::uint32_t count = 0;
@@ -143,12 +165,17 @@ struct grouped_launch {
 
     grouped_launch(std::span<const k0_bench::launch_args> inputs, route argument_route,
                    std::array<unsigned, 2> tile = config.macro_tile,
-                   argument_packet packet = argument_packet::full)
+                   argument_packet packet = argument_packet::full,
+                   std::span<const scalar_ab_addresses> scales = {})
         : count(static_cast<std::uint32_t>(inputs.size())), argument_route(argument_route), packet_format(packet) {
         using field = tensilelite::codegen::ExternalField;
+        const bool scaled = packet == argument_packet::scaled_fp8;
+        if (scaled ? scales.size() != inputs.size() : !scales.empty())
+            throw std::invalid_argument("scaled FP8 requires one A/B scalar pointer pair per grouped record");
         const bool packed = argument_route == route::packed;
         const auto prefix = packed ? inputs.size() * packed_layout.table_entry_bytes : 0;
-        const auto packed_stride = packet == argument_packet::compact ? compact_packed_bytes : packed_layout.size;
+        const auto packed_stride = scaled ? scaled_fp8_packed_bytes :
+            packet == argument_packet::compact ? compact_packed_bytes : packed_layout.size;
         const auto stride = packed ? packed_stride : external_layout.stride;
         records.resize(prefix + stride * inputs.size());
         for (std::size_t i = 0; i < inputs.size(); ++i) {
@@ -174,6 +201,11 @@ struct grouped_launch {
                     auto output = k0_bench::read_epilogue(input);
                     output.bias_stride = 0;
                     std::memcpy(record + 88, &output, k0_bench::epilogue_bytes);
+                } else if (scaled) {
+                    std::memcpy(record, payload, packed_scale_a_offset);
+                    std::memcpy(record + packed_scale_a_offset, &scales[i], sizeof(scales[i]));
+                    std::memcpy(record + packed_scale_a_offset + sizeof(scales[i]), payload + packed_scale_a_offset,
+                                packed_layout.size - packed_scale_a_offset);
                 } else {
                     std::memcpy(record, payload, packed_stride);
                 }
@@ -199,7 +231,11 @@ struct grouped_launch {
                 put(field::scale_alpha_vector, output.scale);
                 put(field::bias, output.bias);
                 put(field::bias_type, output.bias_type);
+                if (scaled && output.bias_stride != 0)
+                    throw std::invalid_argument("external scaled FP8 bias must be shared across batches");
                 put(field::stride_bias, packet == argument_packet::release_v2 ? 0u : output.bias_stride);
+                if (scaled)
+                    std::memcpy(record + external_scale_a_offset, &scales[i], sizeof(scales[i]));
                 put(field::activation_alpha, output.activation_alpha);
                 put(field::activation_beta, output.activation_beta);
                 put(field::activation_type, output.activation_type);

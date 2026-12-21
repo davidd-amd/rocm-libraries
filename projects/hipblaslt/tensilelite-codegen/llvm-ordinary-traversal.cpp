@@ -173,11 +173,15 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     const bool wave32 = uses_wave32(instruction);
     const unsigned wave_size = wave32 ? 32 : 64;
     const auto [fragment_rows, fragment_columns] = config.wave_fragments;
-    const bool grouped_256x128 = instruction == matrix_instruction::wmma_32
-        && config.launch == kernel::launch_restriction::grouped_single_split && tile_m == 256 && tile_n == 128;
+    const bool wmma_256x128 = instruction == matrix_instruction::wmma_32 && tile_m == 256 && tile_n == 128;
+    const bool grouped_256x128 = wmma_256x128 && config.launch == kernel::launch_restriction::grouped_single_split;
+    const bool ordinary_256x128 = wmma_256x128 && config.launch == kernel::launch_restriction::unrestricted
+        && config.schedule == kernel::tile_schedule::ordinary && config.depth_u == 64
+        && config.ab == kernel::ab_format::f16 && config.cd == kernel::cd_format::f32
+        && config.operands == kernel::operand_layout{};
     const unsigned axis_limit = instruction == matrix_instruction::mfma_32
         ? kernel::fragment_grid::mfma32_axis_limit : 4;
-    const bool fragments_fit = grouped_256x128 ? config.wave_fragments == kernel::fragment_grid{8, 4}
+    const bool fragments_fit = (grouped_256x128 || ordinary_256x128) ? config.wave_fragments == kernel::fragment_grid{8, 4}
                                              : config.wave_fragments.fits(axis_limit);
     if (config.mfma != std::array{matrix_extent(instruction), matrix_extent(instruction), reduction_width(instruction)} ||
         !fragments_fit ||

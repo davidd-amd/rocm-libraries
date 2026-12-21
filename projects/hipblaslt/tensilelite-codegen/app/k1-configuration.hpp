@@ -980,10 +980,10 @@ inline constexpr std::array k1_gfx942_typed_requests{
 };
 
 constexpr auto k1_gfx942_scaled_fp8_request(std::string_view name, unsigned index, matrix_launch_field operand,
-                                            std::array<unsigned, 2> tile = {32, 16}, unsigned depth = 64) {
+    std::array<unsigned, 2> tile = {32, 16}, unsigned depth = 64,
+    kernel::contiguous_axis b_axis = kernel::contiguous_axis::reduction) {
     auto profile = k1_gfx942_typed_request(name, index, tile, kernel::cd_format::f16,
-        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction},
-        depth, {}, kernel::launch_restriction::grouped_single_split);
+        {kernel::contiguous_axis::free, b_axis}, depth, {}, kernel::launch_restriction::grouped_single_split);
     auto& config = *profile.request.options;
     const bool fp8_a = operand == matrix_launch_field::a;
     config.operands.encodings[fp8_a ? 0 : 1] = kernel::operand_encoding::fp8_fnuz;
@@ -1014,11 +1014,20 @@ inline constexpr auto k1_gfx942_scaled_fp8_64x16_a_depth128_request =
 inline constexpr auto k1_gfx942_scaled_fp8_64x16_b_depth128_request =
     k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-b-scaled-depth128", 225, matrix_launch_field::b, {64, 16}, 128);
 
+inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_a_request =
+    k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-a-scaled-a-m-b-n", 226, matrix_launch_field::a,
+                                {16, 16}, 32, kernel::contiguous_axis::free);
+
+inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_b_request =
+    k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-b-scaled-a-m-b-n", 227, matrix_launch_field::b,
+                                {16, 16}, 32, kernel::contiguous_axis::free);
+
 inline constexpr std::array k1_gfx942_scaled_fp8_requests{
     &k1_gfx942_scaled_fp8_b_request, &k1_gfx942_scaled_fp8_a_request,
     &k1_gfx942_scaled_fp8_64x16_a_request, &k1_gfx942_scaled_fp8_64x16_b_request,
     &k1_gfx942_scaled_fp8_64x16_a_depth32_request, &k1_gfx942_scaled_fp8_64x16_b_depth32_request,
     &k1_gfx942_scaled_fp8_64x16_a_depth128_request, &k1_gfx942_scaled_fp8_64x16_b_depth128_request,
+    &k1_gfx942_scaled_fp8_16x16_mn_a_request, &k1_gfx942_scaled_fp8_16x16_mn_b_request,
 };
 
 constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {
