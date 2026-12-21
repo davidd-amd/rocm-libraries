@@ -124,6 +124,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     if output_encoding == "bf16":
         bbs_axes = {"": "kn", "b-k": "kk", "a-free-b-k": "mk", "a-free": "mn"}[operand_layout]
         configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-bbs-{bbs_axes}"
+    elif tile_rows == 32 and output_encoding == "f16":
+        configuration += "-kn"
     elif tile_columns == 64:
         configuration += "-hss-kn"
     if experiment:
@@ -229,7 +231,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
                                panel_depth=panel_depth, pad_a32=pad_a32)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
-        if tile_columns == 64:
+        if tile_columns == 64 and output_encoding == "f32":
             subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
             return assembly
         if output_encoding == "bf16":
@@ -250,7 +252,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
                 if negative_zero.returncode == 0 or "outside uploaded buffers at 0" not in negative_zero.stderr:
                     raise ValueError("BBS raw negative-zero beta must attempt the C read")
             return assembly
-        geometry = [] if tile_rows == 160 else [str(tile_rows)]
+        geometry = ([f"{tile_rows}x{tile_columns}"] if tile_columns != 32 else
+                    [] if tile_rows == 160 else [str(tile_rows)])
         subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}", *geometry], check=True, env=env)
         if depth128 or profile in ("dynamic", "split2", "mixed-split2"):
             subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile_name, *geometry], check=True, env=env)
@@ -259,9 +262,11 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
                                check=True, env=env)
         if depth128 or profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-rejections", *geometry], check=True, env=env)
-        if tile_rows in (64, 128):
+        if tile_rows in (64, 128) or (tile_rows == 32 and output_encoding == "f16"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-workspace-markers", *geometry],
                            check=True, env=env)
+        if tile_rows == 32 and output_encoding == "f16":
+            subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-null-c", *geometry], check=True, env=env)
         if experiment == "workspace-vector" or quad_workspace:
             subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-misaligned-workspace", *geometry],
                            check=True, env=env)
@@ -934,6 +939,8 @@ def main():
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
         verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=64)
+        for columns in (32, 64):
+            verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=columns, output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=128, output_encoding="f16")
         vector_workspace = verify_named_profile(args, work, "split4-depth128", "workspace-vector",
                                                 tile_rows=128, output_encoding="f16")

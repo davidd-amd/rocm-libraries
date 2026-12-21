@@ -869,7 +869,11 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     const bool clipped_k = staging.tensor_clip_k;
     auto* complete_k = clipped_k ? ir.CreateICmpULT(panel_k, ir.CreateZExt(size.k, word))
                                  : ir.CreateAnd(full_depth, full(panel_k, depth, size.k));
-    auto* complete = ir.CreateAnd(full_tile, complete_k);
+    const bool clip_spatial = staging.tensor_clip_spatial;
+    auto* nonempty_tile = clip_spatial
+        ? ir.CreateAnd(ir.CreateICmpULT(tile_row, ir.CreateZExt(size.m, word)),
+                       ir.CreateICmpULT(tile_column, ir.CreateZExt(size.n, word))) : full_tile;
+    auto* complete = ir.CreateAnd(nonempty_tile, complete_k);
     ir.CreateCondBr(ir.CreateAnd(complete, ir.CreateAnd(eligible(a_panel, a_min_stride), eligible(b_panel, b_min_stride))),
                     dma, scalar);
 
@@ -879,11 +883,18 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     emit_workgroup_barrier(ir, workgroup_memory::lds);
     std::array panels{tensor_copy_to(ir, a_panel, staging.tensor_a_storage),
                       tensor_copy_to(ir, b_panel, staging.b.panel.storage)};
+    const auto valid_extent = [&](llvm::Value* extent, llvm::Value* origin, unsigned tile) {
+        auto* remaining = ir.CreateSub(extent, ir.CreateTrunc(origin, ir.getInt32Ty()));
+        return ir.CreateIntrinsic(llvm::Intrinsic::umin, {ir.getInt32Ty()}, {remaining, ir.getInt32(tile)});
+    };
     if (clipped_k) {
-        auto* remaining = ir.CreateSub(size.k, ir.CreateTrunc(panel_k, ir.getInt32Ty()));
-        auto* valid_depth = ir.CreateIntrinsic(llvm::Intrinsic::umin, {ir.getInt32Ty()}, {remaining, ir.getInt32(depth)});
+        auto* valid_depth = valid_extent(size.k, panel_k, depth);
         panels[0].clipped_width = valid_depth;
         panels[1].clipped_height = valid_depth;
+    }
+    if (clip_spatial) {
+        panels[0].clipped_height = valid_extent(size.m, tile_row, staging.a_rows);
+        panels[1].clipped_width = valid_extent(size.n, tile_column, staging.b.panel.columns);
     }
     publish_tensor_wmma(ir, panels, staging);
     ir.CreateBr(consume);

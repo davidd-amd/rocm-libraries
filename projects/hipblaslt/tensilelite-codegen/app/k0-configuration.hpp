@@ -522,6 +522,10 @@ constexpr auto stream_k_hhs_output(kernel::configuration config) {
     config.launch_layout = stream_k_hhs_launch_argument_layout;
     return config;
 }
+inline constexpr kernel::request k0_stream_k_split4_32x32_hhs_request{
+    kernel::target::gfx950,138,stream_k_hhs_output(k0_stream_k_split4_32x32_configuration)};
+inline constexpr kernel::request k0_stream_k_split4_32x64_hhs_request{
+    kernel::target::gfx950,139,stream_k_hhs_output(k0_stream_k_split4_32x64_hss_configuration)};
 inline constexpr auto k0_stream_k_split4_128x32_hhs_configuration =
     stream_k_hhs_output(k0_stream_k_split4_128x32_configuration);
 inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_request{

@@ -5,8 +5,8 @@ set -euo pipefail
 
 mode=${1:-verify}
 cohort=${2:-paired}
-if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets && $cohort != row245 && $cohort != row399 && $cohort != row399-hss) ]]; then
-  printf 'Usage: %s [verify|time] [paired|offsets|row245|row399|row399-hss]\n' "$0" >&2
+if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets && $cohort != row245 && $cohort != row399 && $cohort != row399-hss && $cohort != row93-bbs) ]]; then
+  printf 'Usage: %s [verify|time] [paired|offsets|row245|row399|row399-hss|row93-bbs]\n' "$0" >&2
   exit 2
 fi
 arms=(default paired-read128)
@@ -57,6 +57,19 @@ elif [[ $cohort == row399 || $cohort == row399-hss ]]; then
   else
     native_request=${ORIGINAL_ROW399:?Set ORIGINAL_ROW399 to the pinned native gfx942 HHS row-399 code object}
   fi
+elif [[ $cohort == row93-bbs ]]; then
+  row=93
+  precision=bbs
+  uid=0uR2vqiVXVLw
+  tile=64x48
+  depth=128
+  catalog_sha=166d784c1bab8de58e64f1effb8930285be6efb8d34d20ca8bfe26495312f4fc
+  native_sha=a0ecc2188f5113a7d1a0983b6a698b37f1232ee46d0709866ecb5185481ebad3
+  verify_mode=--gfx942-row93-bbs-paired-read128
+  arms=(paired-read128)
+  timed_arms=("${arms[@]}")
+  rounds=20
+  native_request=${ORIGINAL_ROW93_BBS:?Set ORIGINAL_ROW93_BBS to the pinned native gfx942 BBS row-93 code object}
 else
   native_request=${ORIGINAL_ROW281:?Set ORIGINAL_ROW281 to the pinned native gfx942 HHS row-281 code object}
 fi

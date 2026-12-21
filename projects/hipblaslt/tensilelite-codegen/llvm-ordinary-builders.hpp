@@ -172,6 +172,7 @@ struct wmma_staging {
     llvm::Value* tensor_a_storage = nullptr;
     tensor_depth_schedule tensor_schedule = tensor_depth_schedule::guarded_steps;
     bool tensor_clip_k = false;
+    bool tensor_clip_spatial = false;
 };
 
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads,

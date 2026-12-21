@@ -46,6 +46,14 @@ struct catalog_profile {
     unsigned wgm = 0, xcc = 0;
     bool use_epilogue = true;
     unsigned stagger_word = 0;
+    bool bf16_matrices = false;
+
+    constexpr tensilelite::codegen::k0_output_format output_format() const {
+        using format = tensilelite::codegen::k0_output_format;
+        if (bf16_matrices)
+            return format::bf16;
+        return half_cd ? format::f16 : format::f32;
+    }
 
     constexpr std::uint32_t workgroup_word(unsigned compute_units) const {
         return wgm | (xcc << 16) | ((xcc ? compute_units : 0) << 22);
@@ -274,6 +282,23 @@ inline constexpr std::array gfx1250_gridbased_clipped_k_cases{
 inline constexpr auto gfx1250_gridbased_clipped_k = [] {
     auto experiment = gfx1250_gridbased_host_alpha({}, true, false);
     experiment.cases = gfx1250_gridbased_clipped_k_cases;
+    return experiment;
+}();
+inline constexpr std::array gfx1250_gridbased_spatial_n_edge{
+    k0_bench::workload{"spatial-n-edge", 64, 33, 256, 1, 0, 4, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_spatial_mn_corner{
+    k0_bench::workload{"spatial-mn-corner", 33, 33, 257, 1, 4, 4, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_clipped_spatial_cases{
+    gfx1250_gridbased_cases[0],
+    register128_case{"spatial-n-edge", gfx1250_gridbased_spatial_n_edge, true},
+    register128_case{"spatial-mn-corner", gfx1250_gridbased_spatial_mn_corner, true},
+    gfx1250_gridbased_host_alpha_mixed_case,
+};
+inline constexpr auto gfx1250_gridbased_clipped_spatial = [] {
+    auto experiment = gfx1250_gridbased_host_alpha({}, true, false);
+    experiment.cases = gfx1250_gridbased_clipped_spatial_cases;
     return experiment;
 }();
 inline constexpr std::array gfx1250_gridbased_row0_aligned{
@@ -519,6 +544,14 @@ inline constexpr auto gfx942_row399_hss_paired = [] {
     auto experiment = gfx942_row399_paired;
     experiment.kernel.half_cd = false;
     experiment.profile_label = "row399-hss-paired-profile";
+    return experiment;
+}();
+
+inline constexpr auto gfx942_row93_bbs_paired = [] {
+    auto experiment = gfx942_row399_hss_paired;
+    experiment.source_row = 93;
+    experiment.kernel.bf16_matrices = true;
+    experiment.profile_label = "row93-bbs-paired-profile";
     return experiment;
 }();
 

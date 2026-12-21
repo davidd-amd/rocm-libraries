@@ -1,0 +1,5 @@
+lto	source_row	tile_columns	native_hsaco_sha256	llvm_hsaco_sha256	native_scalar_spill	native_vector_spill	native_sgprs	native_vgprs	native_lds_bytes	native_private_bytes	llvm_scalar_spill	llvm_vector_spill	llvm_sgprs	llvm_vgprs	llvm_lds_bytes	llvm_private_bytes
+OFF	180	32	319ac2ee0ab6de622a6d787fb3d49613cc368fe06cd6493daab6323ce549501e	4ba80142356e91a0ed3a650177b1b9589012a027a3183a49eada895de5f823a4	0	0	86	73	17920	0	0	0	106	88	4484	0
+OFF	179	64	276c83d68ba31ff7553c6e2c27b47a1f69b876b118ffaf77aae84751f355f45c	7fe74b19b08445ec898a8394da1185baee1beda960ad9b29c2680ecc809202cc	0	0	88	91	26624	0	0	0	106	140	6788	0
+ON	180	32	319ac2ee0ab6de622a6d787fb3d49613cc368fe06cd6493daab6323ce549501e	33fdca9297ccbd8a225775b67004eef81b8ab7262c8e16bed984d84278d93e86	0	0	86	73	17920	0	0	0	106	92	4484	0
+ON	179	64	276c83d68ba31ff7553c6e2c27b47a1f69b876b118ffaf77aae84751f355f45c	76b200678f034a5fb4d9e4d827bc92c96fe8eabe206a7df9138576ae10b7363e	0	0	88	91	26624	0	2	0	105	140	6788	0

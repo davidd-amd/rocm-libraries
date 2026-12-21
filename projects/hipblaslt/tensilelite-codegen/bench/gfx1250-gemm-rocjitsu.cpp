@@ -1167,9 +1167,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     constexpr std::array<float, 8> d_guard{-51, 14, 123, -2, -24, -32, 4, 19};
     const auto guard_bytes = output == matrix_storage::f32 ? 0 : d_guard.size() * output_bytes;
     const unsigned elements = geometry.rows * geometry.columns;
-    const unsigned m_fragments = geometry.rows / 32;
     const unsigned workspace_width = geometry.rows == 128 ? 4 : geometry.rows == 64 ? 2 : 1;
-    const unsigned m_groups = m_fragments / workspace_width;
+    const k0_bench::stream_k::workspace_layout workspace_layout{geometry, workspace_width};
     constexpr std::uint64_t workspace_allocation = 0x900000;
     const unsigned front_guard = partials == 4 ? 32 + misaligned_workspace : 0;
     const auto workspace_address = workspace_allocation + front_guard * sizeof(float);
@@ -1281,8 +1280,12 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     constexpr fixture bf16_marker_profile[]{
         {{"bf16-vector-workspace-markers", 193, 35, 512, 1, 0, 4, 0, 0, 2, 0.5f}, 11},
     };
-    const auto marker_cases = input == matrix_storage::bf16 ? std::span<const fixture>(bf16_marker_profile)
-                                                           : std::span<const fixture>(marker_profile);
+    constexpr fixture wide_marker_profile[]{
+        {{"32x64-workspace-markers", 32, 128, 512, 1, 0, 4, 0, 0, 2, 0.5f}, 8},
+    };
+    const auto marker_cases = geometry.columns == 64 ? std::span<const fixture>(wide_marker_profile)
+        : input == matrix_storage::bf16 ? std::span<const fixture>(bf16_marker_profile)
+                                       : std::span<const fixture>(marker_profile);
     constexpr fixture four_part_mixed_cases[]{
         {{"mixed-four-part-batched-edges", 65, 35, 513, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true,
          change::none, 5, stream_k::dynamic_words{5, 27, 0x40000005, 4, 1, 9}},
@@ -1527,14 +1530,9 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                 const auto tile_row = tile % rows * geometry.rows;
                 const auto tile_col = tile / rows % columns * geometry.columns;
                 for (unsigned index = 0; index < elements; ++index) {
-                    const auto serial = index / workspace_width % geometry.threads;
-                    const auto ordinal = index / (geometry.threads * workspace_width);
-                    const auto wave = serial / 64;
-                    const auto lane = serial % 64;
-                    const auto row = tile_row +
-                        ((wave % 2 + 2 * (ordinal % m_groups)) * 16 + lane % 16) * workspace_width +
-                        index % workspace_width;
-                    const auto col = tile_col + (wave / 2) * 16 + (lane / 16) * 4 + ordinal / m_groups;
+                    const auto [local_row, local_col] = workspace_layout.cell(index);
+                    const auto row = tile_row + local_row;
+                    const auto col = tile_col + local_col;
                     if (!rejected && (row >= args.m || col >= args.n))
                         continue;
                     for (unsigned part = 0; part < partials; ++part) {
@@ -2990,6 +2988,7 @@ struct grouped_replay_options {
     bool tensor_pair = false;
     bool tensor_double_bank = false;
     bool clipped_k_panel = false;
+    bool clipped_spatial_panel = false;
     tensilelite::kernel::fragment_grid wave_fragments{};
     std::size_t matrix_allocation_bytes = 0;
     bool expect_no_memory = false;
@@ -3164,9 +3163,13 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 const auto b = input.b + 2ull * batch * input.batch_b;
                 if (b % 16 || (tensor.pair && (a % 16 || input.stride_a % 8)))
                     continue;
-                for (unsigned m = 0; m + 32 <= input.m; m += 32)
-                    for (unsigned n = 0; n + 32 <= input.n; n += 32)
+                for (unsigned m = 0; m < input.m; m += 32)
+                    for (unsigned n = 0; n < input.n; n += 32)
                         for (unsigned k = 0; k < input.k; k += tensor.rows) {
+                            const auto valid_m = std::min(input.m - m, 32u);
+                            const auto valid_n = std::min(input.n - n, 32u);
+                            if (!options.clipped_spatial_panel && (valid_m != 32 || valid_n != 32))
+                                continue;
                             const auto valid_k = std::min(input.k - k, tensor.rows);
                             for (unsigned slice = 0; slice * 32 < valid_k; ++slice)
                                 ++expected_slices[slice];
@@ -3175,7 +3178,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                 add_panel(origin_b, input.stride_b, tensor.rows, 32);
                             } else {
                                 const auto origin_b = b + 2ull * (std::uint64_t{k} * input.stride_b + n);
-                                add_panel(origin_b, input.stride_b, 32, tensor.rows, 32, valid_k);
+                                add_panel(origin_b, input.stride_b, 32, tensor.rows, valid_n, valid_k);
                             }
                             if (tensor.pair) {
                                 if (tensor.a_contiguous_m) {
@@ -3183,7 +3186,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                     add_panel(origin_a, input.stride_a, 32, tensor.rows);
                                 } else {
                                     const auto origin_a = a + 2ull * (std::uint64_t{m} * input.stride_a + k);
-                                    add_panel(origin_a, input.stride_a, tensor.rows, 32, valid_k, 32);
+                                    add_panel(origin_a, input.stride_a, tensor.rows, 32, valid_k, valid_m);
                                 }
                             }
                             ++expected_panels;
@@ -4704,6 +4707,40 @@ int main(int argc, char** argv)
             });
             return 0;
         }
+        if (command == "--gfx1250-tdm-clipped-spatial" && argc == 9) {
+            const std::string_view route_name(argv[5]), dimensions(argv[6]), kind(argv[7]), mixture(argv[8]);
+            if ((route_name != "packed" && route_name != "external") || (dimensions != "n" && dimensions != "mn") ||
+                (kind != "spatial" && kind != "clipped-k" && kind != "stock" && kind != "native") ||
+                (mixture != "exact" && mixture != "mixed"))
+                throw std::invalid_argument("expected a grouped route, n/mn, spatial/clipped-k/stock/native and exact/mixed");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            const bool corner = dimensions == "mn";
+            const bool mixed = mixture == "mixed";
+            const bool spatial = kind == "spatial";
+            const auto first = corner
+                ? k1_bench::gfx1250_gridbased_spatial_mn_corner.front()
+                : k1_bench::gfx1250_gridbased_spatial_n_edge.front();
+            const std::array fixtures{
+                first,
+                k0_bench::workload{"edge-odd-b", 32, 33, 256, 1, 0, 3, 0, 0, 0.25f, 0.5f},
+                k0_bench::workload{"edge-shifted-a", 32, 33, 256, 1, 0, 4, 1, 0, 0.25f, 0.5f},
+                k0_bench::workload{"edge-null-abc", 33, 33, 257, 1, 4, 4, 0, 0, 0.0f, 0.0f},
+            };
+            const auto inputs = std::span<const k0_bench::workload>(fixtures).first(mixed ? fixtures.size() : 1);
+            constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
+            check_grouped(argv[1], argv[2], argv[3], inputs, route, {
+                .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .high_addresses = true, .collect_metrics = true, .tile = profile.tile, .output = matrix_storage::f16,
+                .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
+                .verify_record_workspace = true,
+                .operand_padding = kind == "native" ? profile.writer_slack : k1_bench::operand_slack{},
+                .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
+                .expect_tensor_b = kind == "native" ? std::nullopt : std::optional<bool>{true},
+                .tensor_panel_rows = 256, .tensor_pair = true,
+                .clipped_k_panel = spatial || kind == "clipped-k", .clipped_spatial_panel = spatial,
+            });
+            return 0;
+        }
         const bool half_throughput = command == "--gfx1250-gridbased-hhs-throughput";
         if ((command == "--gfx1250-gridbased-throughput" || half_throughput) && (argc == 6 || argc == 7 || argc == 8)) {
             const std::string_view route_name(argv[5]);
@@ -5088,13 +5125,16 @@ int main(int argc, char** argv)
             check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], argv[5]);
             return 0;
         }
-        const auto stream_k_geometry = [](std::string_view rows) {
+        const auto stream_k_geometry = [](std::string_view tile) {
             auto geometry = k0_bench::stream_k::geometry;
-            if (rows == "32") geometry.rows = 32;
-            else if (rows == "64") geometry.rows = 64;
-            else if (rows == "96") geometry.rows = 96;
-            else if (rows == "128") geometry.rows = 128;
-            else throw std::invalid_argument("expected Stream-K tile rows 32, 64, 96 or 128");
+            if (tile == "32x64") {
+                geometry.rows = 32;
+                geometry.columns = 64;
+            } else if (tile == "32") geometry.rows = 32;
+            else if (tile == "64") geometry.rows = 64;
+            else if (tile == "96") geometry.rows = 96;
+            else if (tile == "128") geometry.rows = 128;
+            else throw std::invalid_argument("expected 32, 64, 96 or 128 Stream-K rows, or a 32x64 tile");
             return geometry;
         };
         if ((argc == 6 && mode == "--gfx950-stream-k-bbs-row181") ||
@@ -5181,7 +5221,8 @@ int main(int argc, char** argv)
             mode == "--gfx950-stream-k-split4-depth128-bf16" || mode == "--gfx950-stream-k-split4-depth128-bf16-rejections";
         const bool hhs_misaligned = mode == "--gfx950-stream-k-split4-depth128-hhs-misaligned-workspace";
         const bool misaligned_workspace = hhs_misaligned || bf16_misaligned;
-        const bool hhs = hhs_misaligned || hhs_workspace_markers ||
+        const bool hhs_null_c = mode == "--gfx950-stream-k-split4-depth128-hhs-null-c";
+        const bool hhs = hhs_misaligned || hhs_workspace_markers || hhs_null_c ||
             mode == "--gfx950-stream-k-split4-depth128-hhs" ||
             mode == "--gfx950-stream-k-split4-depth128-hhs-rejections";
         const bool a_free = mode == "--gfx950-stream-k-split4-depth128-a-free-b-k" ||
@@ -5211,7 +5252,7 @@ int main(int argc, char** argv)
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
                 mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"),
                 geometry, workspace_markers, bf16 ? matrix_storage::bf16 : matrix_storage::f16,
-                hhs ? matrix_storage::f16 : matrix_storage::f32, operands, misaligned_workspace);
+                hhs ? matrix_storage::f16 : matrix_storage::f32, operands, misaligned_workspace, hhs_null_c);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||
@@ -5426,9 +5467,11 @@ int main(int argc, char** argv)
             return 0;
         }
         if ((mode == "--gfx942-row399-paired-read128" || mode == "--gfx942-row399-hss-paired-read128" ||
+             mode == "--gfx942-row93-bbs-paired-read128" ||
              mode == "--gfx942-row245-paired-read128" || mode == "--gfx942-row281-paired-read128" ||
              mode == "--gfx942-row281-paired-offsets") && argc == 5) {
-            const auto& experiment = mode == "--gfx942-row399-hss-paired-read128" ? k1_bench::gfx942_row399_hss_paired
+            const auto& experiment = mode == "--gfx942-row93-bbs-paired-read128" ? k1_bench::gfx942_row93_bbs_paired
+                : mode == "--gfx942-row399-hss-paired-read128" ? k1_bench::gfx942_row399_hss_paired
                 : mode == "--gfx942-row399-paired-read128" ? k1_bench::gfx942_row399_paired
                 : mode == "--gfx942-row245-paired-read128" ? k1_bench::gfx942_row245_paired
                 : mode == "--gfx942-row281-paired-offsets" ? k1_bench::gfx942_row281_offsets : k1_bench::gfx942_row281_paired;
@@ -5437,9 +5480,10 @@ int main(int argc, char** argv)
             const grouped_replay_options options{
                 .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,
                 .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("b-k"),
-                .output = kernel.half_cd ? matrix_storage::f16 : matrix_storage::f32,
+                .output = kernel.output_format(), .bf16_inputs = kernel.bf16_matrices,
                 .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
                 .verify_record_workspace = true, .verify_output_bytes = true, .packet = kernel.packet,
+                .narrow_bias = kernel.bf16_matrices ? matrix_storage::bf16 : matrix_storage::f16,
                 .preserve_workgroup_word = true, .threads = 256, .wave_fragments = {1, three_fragments ? 3u : 2u},
                 .matrix_allocation_bytes = three_fragments ? 0x200000u : 0x100000u,
             };
@@ -5511,8 +5555,9 @@ int main(int argc, char** argv)
                                       parse_operand_layout(axes == "kk" ? "b-k" : "default"));
             return 0;
         }
-        if (mode == "--gfx942-k1-grouped-single-split" && (argc == 6 || argc == 7)) {
-            const std::string_view axes = argv[5], shape = argc == 7 ? argv[6] : "16x192";
+        if (mode == "--gfx942-k1-grouped-single-split" && argc >= 6 && argc <= 8) {
+            const std::string_view axes = argv[5], shape = argc >= 7 ? argv[6] : "16x192";
+            const bool bbs = argc == 8 && std::string_view(argv[7]) == "bbs" && shape == "64x48";
             struct shape_option {
                 std::string_view name;
                 std::array<unsigned, 2> tile;
@@ -5526,14 +5571,17 @@ int main(int argc, char** argv)
                 shape_option{"96x32", {96, 32}, {3, 1}, 64},
                 shape_option{"64x48", {64, 48}, {1, 3}, 128}};
             const auto geometry = std::ranges::find(shapes, shape, &shape_option::name);
-            if ((axes != "kn" && axes != "kk") || geometry == shapes.end() || (shape == "64x48" && axes != "kk"))
-                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk [16x192|192x16|96x96|96x32] or kk 64x48");
+            if ((axes != "kn" && axes != "kk") || geometry == shapes.end() || (shape == "64x48" && axes != "kk")
+                || (argc == 8 && !bbs))
+                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk [16x192|192x16|96x96|96x32] or kk 64x48 [bbs]");
             const auto tile = geometry->tile;
             constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
             const grouped_replay_options options{.mode = grouped_case::unsupported_ordinary,
                 .high_addresses = true, .tile = tile, .target = ROCJITSU_CODE_TARGET_GFX942,
                 .operands = parse_operand_layout(axes == "kk" ? "b-k" : "default"),
+                .output = bbs ? matrix_storage::bf16 : matrix_storage::f32, .bf16_inputs = bbs,
                 .workgroup_word = mapping, .verify_record_workspace = true, .verify_output_bytes = true,
+                .narrow_bias = bbs ? matrix_storage::bf16 : matrix_storage::f16,
                 .preserve_workgroup_word = true, .threads = 256,
                 .wave_fragments = geometry->fragments,
                 .expect_no_memory = true};

@@ -1065,7 +1065,11 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
             const bool gfx942_paired_depth128 = processor == kernel::target::gfx942 && paired_lds_reads(config)
                 && config.depth_u == 128 && config.macro_tile == std::array{64u, 48u}
                 && config.wave_fragments == kernel::fragment_grid{1, 3};
-            if (config.operands != kernel::operand_layout{k, k} || config.ab != kernel::ab_format::f16
+            const bool gfx942_grouped_bbs = gfx942_paired_depth128 && config.ab == kernel::ab_format::bf16
+                && config.cd == kernel::cd_format::bf16 && config.enable_bf16_bias
+                && config.launch == kernel::launch_restriction::grouped_single_split;
+            if (config.operands != kernel::operand_layout{k, k}
+                || (config.ab != kernel::ab_format::f16 && !gfx942_grouped_bbs)
                 || split.matrix_k != 16 || (config.depth_u != 64 && !gfx942_paired_depth128) || layout.banks != 1
                 || mode != kernel::global_read_prefetch::two_blocks_ahead || publication != lds_publication::normal
                 || layout.b_xor_shift || !aligned(layout.tensor_stride_bytes)

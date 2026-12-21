@@ -230,15 +230,17 @@ std::size_t sample_index(std::size_t round, std::size_t position, std::size_t co
 using k1_bench::catalog_d_guard_bytes;
 constexpr std::byte catalog_d_guard{0xa5};
 
-std::vector<std::byte> catalog_output_values(std::span<const float> values, bool half) {
-    if (!half) {
+using catalog_output_format = tensilelite::codegen::k0_output_format;
+
+std::vector<std::byte> catalog_output_values(std::span<const float> values, catalog_output_format format) {
+    if (format == catalog_output_format::f32) {
         const auto bytes = std::as_bytes(values);
         return {bytes.begin(), bytes.end()};
     }
 
-    std::vector<std::byte> bytes(values.size() * sizeof(_Float16));
+    std::vector<std::byte> bytes(values.size() * sizeof(std::uint16_t));
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const auto value = static_cast<_Float16>(values[i]);
+        const auto value = k0_bench::encode_narrow(values[i], format);
         std::memcpy(bytes.data() + i * sizeof(value), &value, sizeof(value));
     }
     return bytes;
@@ -257,31 +259,36 @@ struct catalog_record {
         : problem([&] {
             k0_bench::problem data(workload);
             k0_bench::pack_operands(data, workload, selection.operands);
+            if (selection.bf16_matrices)
+                k0_bench::encode_bf16_inputs(data);
             return data;
           }()),
           output(selection.packet == k1_bench::argument_packet::full && selection.use_epilogue
               ? std::optional<k0_bench::epilogue_fixture>(
                     std::in_place, problem,
                     k1_bench::grouped_activations[index % k1_bench::grouped_activations.size()],
-                    index % 2 != 0, 0, 0, index)
+                    index % 2 == 0 ? catalog_output_format::f32 :
+                        selection.bf16_matrices ? catalog_output_format::bf16 : catalog_output_format::f16,
+                    0, 0, index)
               : std::nullopt),
           args(problem.args),
           offset_a(workload.shift_a * sizeof(std::uint16_t) + (writer ? selection.writer_slack.prefix : 0)),
           offset_b(workload.shift_b * sizeof(std::uint16_t) + (writer ? selection.writer_slack.prefix : 0)),
-          expected(guard_output(output ? output->expected : problem.expected, selection.half_cd)),
-          pristine(guard_output(std::vector<float>(problem.expected.size(), k0_bench::unwritten), selection.half_cd)),
+          expected(guard_output(output ? output->expected : problem.expected, selection.output_format())),
+          pristine(guard_output(std::vector<float>(problem.expected.size(), k0_bench::unwritten), selection.output_format())),
           observed(expected.size()),
           a(problem.a.size() * sizeof(problem.a[0]) + offset_a + (writer ? selection.writer_slack.suffix : 0)),
           b(problem.b.size() * sizeof(problem.b[0]) + offset_b + (writer ? selection.writer_slack.suffix : 0)),
-          c(problem.c.size() * (selection.half_cd ? sizeof(_Float16) : sizeof(float))),
+          c(problem.c.size() * (selection.output_format() == catalog_output_format::f32
+              ? sizeof(float) : sizeof(std::uint16_t))),
           d(expected.size()),
           scale(device_alpha ? sizeof(float) : output ? output->scale.size() * sizeof(output->scale[0]) : 0),
-          bias(!output ? 0 : output->args.bias_type == 4 ? output->half_bias.size() * sizeof(output->half_bias[0])
+          bias(!output ? 0 : output->args.bias_type != 0 ? output->half_bias.size() * sizeof(output->half_bias[0])
                                                         : output->bias.size() * sizeof(output->bias[0])) {
         upload_operand(a, problem.a, offset_a);
         upload_operand(b, problem.b, offset_b);
-        const auto narrow_c = catalog_output_values(problem.c, selection.half_cd);
-        c.upload(narrow_c.data());
+        const auto c_values = catalog_output_values(problem.c, selection.output_format());
+        c.upload(c_values.data());
         const bool reads_operands = args.k && args.alpha != 0;
         args.a = reads_operands ? reinterpret_cast<std::uintptr_t>(a.address) + offset_a : 0;
         args.b = reads_operands ? reinterpret_cast<std::uintptr_t>(b.address) + offset_b : 0;
@@ -297,7 +304,7 @@ struct catalog_record {
         } else if (output) {
             if (scale.address)
                 scale.upload(output->scale.data());
-            if (output->args.bias_type == 4)
+            if (output->args.bias_type != 0)
                 bias.upload(output->half_bias.data());
             else
                 bias.upload(output->bias.data());
@@ -317,8 +324,8 @@ struct catalog_record {
         device.upload(storage.data());
     }
 
-    static std::vector<std::byte> guard_output(std::span<const float> values, bool half) {
-        const auto payload = catalog_output_values(values, half);
+    static std::vector<std::byte> guard_output(std::span<const float> values, catalog_output_format format) {
+        const auto payload = catalog_output_values(values, format);
         std::vector<std::byte> bytes(payload.size() + 2 * catalog_d_guard_bytes, catalog_d_guard);
         std::ranges::copy(payload, bytes.begin() + catalog_d_guard_bytes);
         return bytes;
@@ -801,6 +808,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx942_row399_paired, gfx942_row399_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row399-hss-paired-read128")
         return run_register128(argc, argv, k1_bench::gfx942_row399_hss_paired, gfx942_row399_paired_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row93-bbs-paired-read128")
+        return run_register128(argc, argv, k1_bench::gfx942_row93_bbs_paired, gfx942_row399_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row245-paired-read128")
         return run_register128(argc, argv, k1_bench::gfx942_row245_paired, gfx942_row245_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-offsets")
@@ -857,6 +866,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0_vector_output, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-k-grouped")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_k, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-hhs-clipped-spatial-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial, gridbased_comparison);
     if (argc > 1) {
         const std::string_view command = argv[1];
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"

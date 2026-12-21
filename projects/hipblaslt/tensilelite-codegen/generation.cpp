@@ -174,6 +174,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_wide128_prefetch2_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_32x32_hhs_request.solution_index)
+            wide_tile = &*app::k0_stream_k_split4_32x32_hhs_request.options;
+        else if (selection.solution_index == app::k0_stream_k_split4_32x64_hhs_request.solution_index)
+            wide_tile = &*app::k0_stream_k_split4_32x64_hhs_request.options;
         else if (selection.solution_index == app::k0_stream_k_split4_32x64_hss_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_32x64_hss_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_96x32_request.solution_index)
@@ -320,11 +324,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
     if (gfx942_bbs &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          !config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
-         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
+         config.operand_copy != expected->operand_copy || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
                           expected->operands.b == contiguous_axis::reduction
-                              ? "gfx942 K1 BBS requires BF16 A/B/C/D, K/K operands, prefetch 2 and scalar staging"
+                              ? "gfx942 K1 BBS requires BF16 A/B/C/D, K/K operands, prefetch 2 and the named staging mode"
                               : "gfx942 K1 BBS requires BF16 A/B/C/D, K/N operands, prefetch 2 and scalar staging"};
     if (selection.processor == target::gfx942 && selection.id == configuration_id::k0 &&
         app::is_gfx942_hhs_depth128_solution(selection.solution_index) &&
@@ -522,7 +526,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
          selection.solution_index == app::k1_gfx942_row245_bounded_request.request.solution_index ||
          selection.solution_index == app::k1_gfx942_row399_paired_request.request.solution_index ||
          selection.solution_index == app::k1_gfx942_row399_hss_paired_request.request.solution_index);
-    const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_paired) && lds_store_64(expected->operand_copy);
+    const bool gfx942_bbs_paired = gfx942_bbs &&
+        selection.solution_index == app::k1_gfx942_row93_bbs_paired_request.request.solution_index;
+    const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_paired || gfx942_bbs_paired)
+        && lds_store_64(expected->operand_copy);
 #else
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;
@@ -743,7 +750,9 @@ result<generated> generate(const request& selection) {
 #endif
 #ifdef TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_kn_hhs_solution) {
-#ifdef TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K
+#if defined(TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_SPATIAL)
+                tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
+#elif defined(TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K)
                 tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_k;
 #else
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;

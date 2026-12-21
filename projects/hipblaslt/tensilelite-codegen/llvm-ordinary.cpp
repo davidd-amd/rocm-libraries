@@ -1267,7 +1267,8 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         constexpr auto reduction = kernel::contiguous_axis::reduction;
         const bool b_contiguous_k = config.operands == kernel::operand_layout{reduction, reduction};
         const bool overlap = tensor_dma == grouped_tensor_dma::ab_depth_overlap;
-        const bool clip_k = tensor_dma == grouped_tensor_dma::ab_depth_loop_clipped_k;
+        const bool clip_spatial = tensor_dma == grouped_tensor_dma::ab_depth_loop_clipped_spatial;
+        const bool clip_k = tensor_dma == grouped_tensor_dma::ab_depth_loop_clipped_k || clip_spatial;
         const bool single_bank_depth_loop = tensor_dma == grouped_tensor_dma::ab_depth_loop || clip_k;
         const bool depth_loop = overlap || single_bank_depth_loop;
         const bool host_alpha = config.epilogue == kernel::epilogue_fields::scale_bias_activation;
@@ -1306,6 +1307,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         wave32_staging.tensor_b_depth = config.depth_u;
         wave32_staging.tensor_b_panel_k = panel_k;
         wave32_staging.tensor_clip_k = clip_k;
+        wave32_staging.tensor_clip_spatial = clip_spatial;
         if (depth_loop)
             wave32_staging.tensor_schedule = overlap ? tensor_depth_schedule::two_banks : tensor_depth_schedule::one_bank;
         if (pair)

@@ -288,6 +288,30 @@ Each run verifies exact FP16 D bytes, guards, and packed and external records fo
 
 The CPU replay verifies all 8,192 D elements and 944 untouched padding slots on the K257 fixture. The clipped path issues 16 transfers and eight waits and has 65,792 exact FP16 global element requests. The 65,280 remaining LDS slots are zero-filled. Stock LLVM uses the scalar fallback for the same input. The mixed seven-record check also covers K31, K289, odd or shifted source addresses, spatial edges, active epilogue fields and null inputs. Physical GPU timing remains pending.
 
+## Compare spatially clipped Tensor DMA on the K/N HHS row
+
+The spatial arm uses Tensor DMA for aligned tiles that cross the end of M or N. It describes the in-range rows and columns to the tensor unit, which zero-fills the rest of the fixed LDS panels. A panel origin at or past the end of M, N or K takes the scalar path. Misaligned pitches and operand bases also take the scalar path. Launch arguments, the 32 KiB LDS layout and the FP16 output stay the same.
+
+Use the same six builds and pinned original image as in the K-tail comparison. Prepare a separate matrix so that those commands can still run. Add two builds with both `TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA=ON` and `TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K=ON`, then set `TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_SPATIAL=ON` only in those two builds.
+
+```bash
+cp clipped-k-builds.tsv clipped-spatial-builds.tsv
+printf '%s\t%s\t%s\n' \
+  kn-hhs-tensor-ab-depth-loop-clipped-spatial off /absolute/build/spatial-off \
+  kn-hhs-tensor-ab-depth-loop-clipped-spatial on /absolute/build/spatial-on >> clipped-spatial-builds.tsv
+RUN_TIMING=0 bash "$comparison" --hhs --clipped-spatial --staging-matrix clipped-spatial-builds.tsv
+RUN_TIMING=1 bash "$comparison" --hhs --clipped-spatial --staging-matrix clipped-spatial-builds.tsv
+```
+
+The runner verifies the full, aligned N-edge and aligned M/N-corner cases, and a mixed epilogue with odd pitches and null A/B/C. It checks packed and external records, exact FP16 D and padding for each candidate and the pinned writer. It times the two spatial cases only after all eight builds pass and publishes the campaign's timing files after their postchecks.
+
+| Bounds-checked CPU fixture | Stock DMA wave instructions, LTO off/on | K-only wave instructions, off/on | Spatial wave instructions, off/on | Spatial in-range FP16 reads / zero-filled slots |
+| --- | ---: | ---: | ---: | ---: |
+| M64×N33×K256, aligned N edge | 38,892 / 38,860 | 38,724 / 38,500 | 19,782 / 19,674 | 49,664 / 15,872 |
+| M33×N33×K257, aligned M/N corner | 69,127 / 69,179 | 57,184 / 56,883 | 25,615 / 25,555 | 33,924 / 97,148 |
+
+The CPU replay observes 2 of 8 clipped A/B transfers at the N edge and 12 of 16 at the M/N corner. In both cases every recorded source element belongs to the intended matrix record. On the earlier full-spatial K257 fixture the count and footprint of the transfers are unchanged. A local boundary control that substitutes M, M+32, N and N+32 into the actual generated eligibility comparison observes zero tensor transfers, exact scalar output and unchanged D padding on both routes with both LTO settings. The spatial arm uses 110/109 VGPRs, 107/106 SGPRs and no private scratch. The device commands above collect hardware results.
+
 ## Compare the M/K and M/N HHS rows
 
 Use the same four builds for both layouts. Set `TL_LLVM_GFX1250_K1_STAGING=scalar`, `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_BACKEND_OPT_LEVEL=2` in each build. Set `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=OFF` for the scalar pair and `ON` for the Tensor DMA pair. Build each pair with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.

@@ -485,7 +485,17 @@ inline constexpr auto k1_gfx942_96x32_bbs_kn_request =
     k1_gfx942_bbs_profile("k1-96x32-mfma16-bbs-k-n-depth64", 176, {96, 32}, 64,
         kernel::contiguous_axis::free, {3, 1});
 
+inline constexpr auto k1_gfx942_row93_bbs_paired_request = [] {
+    auto selection = k1_gfx942_bbs_profile("k1-64x48-mfma16-bbs-k-k-depth128-paired-read128",
+        213, {64, 48}, 128, kernel::contiguous_axis::reduction, {1, 3});
+    auto& config = *selection.request.options;
+    config = k1_paired_lds_configuration(config);
+    config.launch = kernel::launch_restriction::grouped_single_split;
+    return selection;
+}();
+
 inline constexpr std::array k1_gfx942_bbs_requests{
+    k1_gfx942_row93_bbs_paired_request,
     k1_gfx942_96x32_bbs_kn_request,
     k1_gfx942_48x128_bbs_kn_request,
     k1_gfx942_16x192_bbs_kn_request,

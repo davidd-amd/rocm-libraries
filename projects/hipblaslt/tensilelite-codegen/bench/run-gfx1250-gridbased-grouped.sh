@@ -34,18 +34,21 @@ if [[ ${1-} == --hhs ]]; then
     shift
 fi
 clipped_k=0
-if [[ ${1-} == --clipped-k ]]; then
-    [[ $layout == kn && $precision == hhs ]] || fail "The clipped K comparison requires the pinned K/N HHS row"
-    clipped_k=1
-    benchmark+=-clipped-k
-    shift
-fi
+clipped_spatial=0
+case ${1-} in
+    --clipped-k|--clipped-spatial)
+        [[ $layout == kn && $precision == hhs ]] || fail "The clipped Tensor DMA comparison requires the pinned K/N HHS row"
+        clipped_k=1
+        if [[ $1 == --clipped-spatial ]]; then clipped_spatial=1; fi
+        benchmark+=${1#-}
+        shift ;;
+esac
 check_mixed_epilogue=$m_contiguous_a
 if [[ $precision == hhs ]]; then check_mixed_epilogue=1; fi
 throughput=0
 if [[ ${1-} == --throughput ]]; then
     (( ! row0 )) || fail "The 256x128 comparison uses the row-0 grouped fixtures"
-    (( ! clipped_k )) || fail "The clipped K comparison uses its grouped fixtures"
+    (( ! clipped_k )) || fail "The clipped Tensor DMA comparison uses its grouped fixtures"
     benchmark+=-throughput
     throughput=1
     shift
@@ -69,6 +72,8 @@ declare -Ar hhs_images=(
     [kn-hhs-tensor-ab-depth-loop/on]=5312c4387d20e68164e253d16f802a0d6c6881fd108508bf5bbce0cc25efbcae
     [kn-hhs-tensor-ab-depth-loop-clipped-k/off]=9b40d256435af2073a95ebe3fcc9a40d56e8cf903436196df3d2f9db31258769
     [kn-hhs-tensor-ab-depth-loop-clipped-k/on]=07568d18447b6db331401a63fd5c5d1aabd7682e878477a62ccdf88990eeac04
+    [kn-hhs-tensor-ab-depth-loop-clipped-spatial/off]=502ef1dec8f492b339816541ae021cb72abc0d51cbe094c2c01af1c5ebdac6f6
+    [kn-hhs-tensor-ab-depth-loop-clipped-spatial/on]=ad295e28833c8cb5ac58fa140dbed8151a4241cfa256a06d88e8854a7713224f
     [kk-hhs-scalar/off]=466aa98b96470ea3e7c95d963fb85dcc368d8ad615d11537e26f6671f2eea1cf
     [kk-hhs-scalar/on]=491efd45d46a1cfe472c2446f110acb21fd609b9e2119a922aeda6032c1e8d07
     [kk-hhs-tensor-ab-depth-loop/off]=99c56f64eeab5d2e69b1034c0976c28cb7204e7ef55ee3fca383de87eb86fdb7
@@ -135,7 +140,9 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             mn/hhs/mn-hhs-scalar|mn/hhs/mn-hhs-tensor-ab-depth-loop|\
             mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
             kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-k)
-                (( clipped_k )) || fail "Select --clipped-k for the clipped K profile" ;;
+                (( clipped_k )) || fail "Select --clipped-k or --clipped-spatial for the clipped K profile" ;;
+            kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-spatial)
+                (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
             *) fail "Unknown staging profile: $arm for $layout" ;;
@@ -157,6 +164,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         if [[ $precision == hhs ]]; then profile_prefix+=-hhs; fi
         arms=("$profile_prefix-scalar" "$profile_prefix-tensor-ab-depth-loop")
         if (( clipped_k )); then arms+=(kn-hhs-tensor-ab-depth-loop-clipped-k); fi
+        if (( clipped_spatial )); then arms+=(kn-hhs-tensor-ab-depth-loop-clipped-spatial); fi
         optional_arms=()
         if (( m_contiguous_a )); then
             tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
@@ -208,9 +216,15 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                 fail "$key has the wrong $tensor_option"
             if [[ $layout == kn && $precision == hhs ]]; then
                 clip=OFF
-                if [[ $arm == kn-hhs-tensor-ab-depth-loop-clipped-k ]]; then clip=ON; fi
+                spatial=OFF
+                case $arm in
+                    kn-hhs-tensor-ab-depth-loop-clipped-k) clip=ON ;;
+                    kn-hhs-tensor-ab-depth-loop-clipped-spatial) clip=ON; spatial=ON ;;
+                esac
                 [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K OFF) == "$clip" ]] ||
                     fail "$key has the wrong TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_K"
+                [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_SPATIAL OFF) == "$spatial" ]] ||
+                    fail "$key has the wrong TL_LLVM_GFX1250_K1_KN_HHS_CLIPPED_SPATIAL"
             fi
             if (( row0 )); then
                 vector=OFF
@@ -236,7 +250,7 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output] [--hhs] [--clipped-k|--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output] [--hhs] [--clipped-k|--clipped-spatial|--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
@@ -349,7 +363,7 @@ for key in "${runs[@]}"; do
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
             kn-row0-tensor-ab-depth-loop|kn-row0-tensor-vector-output) fixed_lds=98304 ;;
-            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|kn-hhs-tensor-ab-depth-loop-clipped-k) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|kn-hhs-tensor-ab-depth-loop-clipped-*) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
@@ -376,7 +390,7 @@ done
 
 verify_rows() {
     awk -F '\t' -v phase="$2" -v throughput="$throughput" -v layout="$layout" -v precision="$precision" \
-        -v mixed_epilogue="$check_mixed_epilogue" -v row0_vector_output="$row0_vector_output" -v clipped_k="$clipped_k" '
+        -v mixed_epilogue="$check_mixed_epilogue" -v row0_vector_output="$row0_vector_output" -v clipped_k="$clipped_k" -v clipped_spatial="$clipped_spatial" '
         $1 == phase {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
@@ -398,6 +412,11 @@ verify_rows() {
             } else if ($2 == "device-alpha-k256") {
                 if (layout != "kk" || precision != "hss" || $5 != 2 || $6 != 2 || $7 != 2048)
                     bad=1
+            } else if (clipped_spatial) {
+                if ($2 == "spatial-n-edge") { if ($5 != 1 || $6 != 4 || $7 != 2112) bad=1 }
+                else if ($2 == "spatial-mn-corner") { if ($5 != 1 || $6 != 4 || $7 != 1089) bad=1 }
+                else if ($2 == "exact-k256") { if ($5 != 2 || $6 != 2 || $7 != 2048) bad=1 }
+                else bad=1
             } else if ($2 == "aligned-tail-k257") {
                 if (!clipped_k || $5 != 1 || $6 != 8 || $7 != 8192)
                     bad=1
@@ -414,9 +433,11 @@ verify_rows() {
 }
 
 verify_throughput_samples() {
-    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" -v row0_vector_output="$row0_vector_output" -v clipped_k="$clipped_k" '
+    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" -v row0_vector_output="$row0_vector_output" -v clipped_k="$clipped_k" -v clipped_spatial="$clipped_spatial" '
         $1 == "sample" {
-            if (clipped_k)
+            if (clipped_spatial)
+                valid_fixture = $2 ~ /^(spatial-n-edge|spatial-mn-corner)$/
+            else if (clipped_k)
                 valid_fixture = $2 ~ /^(aligned-tail-k257|strided-edge-k513)$/
             else if (row0_vector_output)
                 valid_fixture = $2 ~ /^(row0-aligned-cd|row0-aligned|row0-edge)$/
