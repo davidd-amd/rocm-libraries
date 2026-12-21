@@ -1,0 +1,6 @@
+image	wave instructions	matrix	LDS bytes	private bytes	SGPR	VGPR	VGPR spills
+pinned writer	11088	512	114688	0	72	894	0
+scalar OFF	106760	512	0	0	90	695	0
+scalar ON	116840	512	0	0	88	695	0
+DMA OFF	56612	512	49152	0	107	712	0
+DMA ON	64696	512	49152	0	107	711	0

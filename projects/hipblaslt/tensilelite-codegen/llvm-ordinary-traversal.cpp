@@ -178,7 +178,10 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     const bool ordinary_256x128 = wmma_256x128 && config.launch == kernel::launch_restriction::unrestricted
         && config.schedule == kernel::tile_schedule::ordinary && config.depth_u == 64
         && config.ab == kernel::ab_format::f16 && config.cd == kernel::cd_format::f32
-        && config.operands == kernel::operand_layout{};
+        && config.epilogue == kernel::epilogue_fields::scale_bias_activation
+        && !config.operands.preshuffled() && !config.operands.mixed_fp8()
+        && (config.operands.a == kernel::contiguous_axis::free ||
+            config.operands.b == kernel::contiguous_axis::free);
     const unsigned axis_limit = instruction == matrix_instruction::mfma_32
         ? kernel::fragment_grid::mfma32_axis_limit : 4;
     const bool fragments_fit = (grouped_256x128 || ordinary_256x128) ? config.wave_fragments == kernel::fragment_grid{8, 4}

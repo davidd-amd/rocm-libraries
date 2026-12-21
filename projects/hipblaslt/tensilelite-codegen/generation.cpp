@@ -216,12 +216,22 @@ result<const configuration*> resolve_configuration(const request& selection) {
                 selection.solution_index - app::k0_origami_solution_base];
     }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx1250) {
+#ifndef TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA
+        if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_dma_request.solution_index)
+            return diagnostic{error_code::invalid_configuration,
+                "gfx1250 ordinary 256x128 Tensor DMA requires TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA"};
+#endif
         if (selection.solution_index == app::k0_16x16_depth64_wmma32_request.solution_index)
             wide_tile = &app::k0_16x16_depth64_wmma32_configuration;
         else if (selection.solution_index == app::k0_16x16_kk_device_alpha_request.solution_index)
             wide_tile = &app::k0_16x16_kk_device_alpha_configuration;
-        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_request.solution_index)
+        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_request.solution_index
+                 || selection.solution_index == app::k0_gfx1250_ordinary_256x128_dma_request.solution_index)
             wide_tile = &app::k0_gfx1250_ordinary_256x128_configuration;
+        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_mn_request.solution_index)
+            wide_tile = &app::k0_gfx1250_ordinary_256x128_mn_configuration;
+        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_mk_request.solution_index)
+            wide_tile = &app::k0_gfx1250_ordinary_256x128_mk_configuration;
         else if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
             wide_tile = &app::k0_64x32_wmma32_configuration;
         else if (selection.solution_index == app::k0_32x64_wmma32_request.solution_index)
@@ -515,12 +525,19 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.enable_bf16_bias))
         return diagnostic{error_code::invalid_configuration,
             "gfx1250 16x16 DepthU64 requires prefetch 2, FP16 A/B, FP32 C/D and FP16 or FP32 bias"};
-    if (expected == &app::k0_gfx1250_ordinary_256x128_configuration &&
-        (config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.operands != operand_layout{}
+    const bool gfx1250_ordinary_256x128 = expected == &app::k0_gfx1250_ordinary_256x128_configuration
+        || expected == &app::k0_gfx1250_ordinary_256x128_mn_configuration
+        || expected == &app::k0_gfx1250_ordinary_256x128_mk_configuration;
+    if (gfx1250_ordinary_256x128 &&
+        (config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.operands != expected->operands
          || config.enable_bf16_bias || config.epilogue != epilogue_fields::scale_bias_activation
-         || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead))
+         || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)) {
+        const auto* layout = expected->operands.a == contiguous_axis::reduction ? "K/N"
+            : expected->operands.b == contiguous_axis::reduction ? "M/K" : "M/N";
         return diagnostic{error_code::invalid_configuration,
-            "gfx1250 ordinary 256x128 DepthU64 requires K/N HSS, host alpha and prefetch 2"};
+            "gfx1250 ordinary 256x128 DepthU64 requires " + std::string(layout) +
+            " HSS, host alpha and prefetch 2"};
+    }
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
     if (selection.id == configuration_id::k0 && wide_tile && !wmma_variant && !wide_mfma &&
@@ -787,6 +804,11 @@ result<generated> generate(const request& selection) {
             config.launch_layout = gfx942_mfma16_layout(config.ab, config.cd);
         using codegen::llvm_ordinary::grouped_tensor_dma;
         auto tensor_dma = grouped_tensor_dma::off;
+#ifdef TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA
+        if (selection.processor == target::gfx1250 && selection.id == configuration_id::k0
+            && selection.solution_index == app::k0_gfx1250_ordinary_256x128_dma_request.solution_index)
+            tensor_dma = grouped_tensor_dma::ab_depth_loop;
+#endif
 #if defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) || defined(TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE) \
     || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA) \
     || defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA)

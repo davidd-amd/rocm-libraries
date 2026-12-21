@@ -405,6 +405,12 @@ int main(int argc,char** argv) {
             if (config == "k0-16x16-depth64-wmma32-kk-device-alpha") return app::k0_16x16_kk_device_alpha_request;
             if (config == "k0-256x128-depth64-wmma32")
                 return app::k0_gfx1250_ordinary_256x128_request;
+            if (config == "k0-256x128-depth64-wmma32-tensor-dma")
+                return app::k0_gfx1250_ordinary_256x128_dma_request;
+            if (config == "k0-256x128-depth64-wmma32-mn")
+                return app::k0_gfx1250_ordinary_256x128_mn_request;
+            if (config == "k0-256x128-depth64-wmma32-mk")
+                return app::k0_gfx1250_ordinary_256x128_mk_request;
             if (config == "k0-64x32-wmma32") return app::k0_64x32_wmma32_request;
             if (config == "k0-32x64-wmma32") return app::k0_32x64_wmma32_request;
             if (config == "k0-64x64-wmma32") return app::k0_64x64_wmma32_request;

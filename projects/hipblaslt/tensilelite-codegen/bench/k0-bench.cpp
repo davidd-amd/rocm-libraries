@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "epilogue-inputs.hpp"
+#include "gfx1250-ordinary-row0-inputs.hpp"
 #include "gfx1250-row30-inputs.hpp"
 #include "gfx1250-row39-inputs.hpp"
 #include "gfx1250-row246-inputs.hpp"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -1469,8 +1471,134 @@ int run_gfx1250_static_pair(int argc, char** argv, unsigned row) {
     return 0;
 }
 
+int verify_gfx1250_ordinary_row0(int argc, char** argv) {
+    namespace row = k0_bench::gfx1250_ordinary_row0;
+    if (argc != 9 || std::string_view(argv[2]) != "verify")
+        throw std::invalid_argument("expected --gfx1250-ordinary-kn-hss-row0 verify "
+                                    "ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL DMA DMA_SYMBOL");
+    for (int i = 3; i < argc; ++i)
+        if (std::string_view(argv[i]).empty())
+            throw std::invalid_argument("row 0 requires all three images and symbols");
+
+    check(hipSetDevice(0), "select gfx1250 device");
+    hipDeviceProp_t properties{};
+    check(hipGetDeviceProperties(&properties, 0), "read gfx1250 device properties");
+    const std::string_view arch(properties.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx1250"
+        || properties.multiProcessorCount != static_cast<int>(row::compute_units)
+        || properties.warpSize != 32 || properties.maxThreadsPerBlock < static_cast<int>(row::geometry.threads))
+        throw std::runtime_error("row 0 requires gfx1250 with 96 CUs, wave32 and 128-thread workgroups");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::ostringstream receipt;
+    receipt << "device\t" << properties.name << '\t' << arch << '\t'
+            << properties.multiProcessorCount << '\t' << driver << '\t' << runtime
+            << '\t' << properties.sharedMemPerBlock << '\n';
+    receipt << "row0_profile\t" << sizeof(k0_bench::launch_args) << '\t' << row::geometry.threads
+            << '\t' << row::workgroup_word << '\t' << (1u | (row::stagger_word << 16)) << '\n';
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row 0 stream");
+    const auto load = [&](std::string_view label, int i) {
+        const auto operation = "row 0 " + std::string(label);
+        return kernel{label, load_kernel(hip, argv[i], argv[i + 1],
+                       (operation + " load code object").c_str(), (operation + " look up symbol").c_str())};
+    };
+    const std::array arms{load("native", 3), load("scalar", 5), load("dma", 7)};
+
+    using bias_format = k0_bench::epilogue_fixture::bias_storage;
+    const auto verify_work = [&](std::string_view name, const k0_bench::workload& work,
+                                 std::optional<bias_format> bias = {}) {
+        const k0_bench::problem data(work);
+        auto packet = data.args;
+        row::set_shape(packet, work);
+        packet.gsu |= row::stagger_word << 16;
+        const auto marker = std::bit_cast<std::uint32_t>(k0_bench::unwritten);
+        stream_k_guarded_u16 a(data.a.size(), 0xa5a5), b(data.b.size(), 0xa5a5);
+        stream_k_guarded_u32 c(data.c.size(), marker), d(data.expected.size(), marker);
+        const auto upload = [](auto& allocation, const auto& values, const auto& encode) {
+            std::ranges::transform(values, allocation.pristine.begin() + allocation.front_guard, encode);
+            allocation.reset();
+        };
+        const auto f32_bits = [](float value) { return std::bit_cast<std::uint32_t>(value); };
+        upload(a, data.a, std::identity{});
+        upload(b, data.b, std::identity{});
+        upload(c, data.c, f32_bits);
+        packet.a = a.address();
+        packet.b = b.address();
+        packet.c = c.address();
+        packet.d = d.address();
+        if (name == row::full.name && ((packet.a | packet.b) % 16 != 0
+            || (packet.stride_a | packet.stride_b) % 8 != 0))
+            throw std::runtime_error("row 0 full tile requires aligned A/B bases and pitches");
+
+        std::optional<k0_bench::epilogue_fixture> epilogue;
+        std::optional<stream_k_guarded_u32> scale, f32_bias;
+        std::optional<stream_k_guarded_u16> f16_bias;
+        if (bias) {
+            epilogue.emplace(data, k0_bench::Activation::Relu, *bias, 0, 0);
+            scale.emplace(epilogue->scale.size(), marker);
+            upload(*scale, epilogue->scale, f32_bits);
+            epilogue->args.scale = scale->address();
+            if (*bias == bias_format::f16) {
+                f16_bias.emplace(epilogue->half_bias.size(), 0xa5a5);
+                upload(*f16_bias, epilogue->half_bias, std::identity{});
+                epilogue->args.bias = f16_bias->address();
+            } else {
+                f32_bias.emplace(epilogue->bias.size(), marker);
+                upload(*f32_bias, epilogue->bias, f32_bits);
+                epilogue->args.bias = f32_bias->address();
+            }
+            k0_bench::store_epilogue(packet, epilogue->args);
+        }
+
+        const auto& expected = epilogue ? epilogue->expected : data.expected;
+        for (const auto& arm : arms) {
+            const auto context = "row 0 " + std::string(name) + " " + std::string(arm.label);
+            d.reset();
+            submit_raw_kernel(hip, arm.function, &packet, sizeof(packet), packet.groups, row::geometry.threads,
+                              (context + " launch GEMM").c_str());
+            check(hipStreamSynchronize(hip.stream), (context + " synchronize").c_str());
+            const auto verify_input = [&](auto& allocation, std::string_view label) {
+                const auto field = context + " " + std::string(label);
+                const auto observed = allocation.read(field);
+                const auto original = std::span(allocation.pristine).subspan(allocation.front_guard,
+                                                                            observed.size());
+                if (!std::ranges::equal(original, observed))
+                    throw std::runtime_error(field + " input changed");
+            };
+            verify_input(a, "A");
+            verify_input(b, "B");
+            verify_input(c, "C");
+            if (scale)
+                verify_input(*scale, "scale");
+            if (f32_bias)
+                verify_input(*f32_bias, "FP32 bias");
+            if (f16_bias)
+                verify_input(*f16_bias, "FP16 bias");
+            const auto output = d.read(context + " D");
+            for (std::size_t i = 0; i < output.size(); ++i)
+                if (std::bit_cast<float>(output[i]) != expected[i])
+                    throw std::runtime_error(context + " D mismatch at slot " + std::to_string(i));
+            const auto active = work.m * work.n * work.batches;
+            receipt << "row0_verified\t" << name << '\t' << arm.label << '\t'
+                    << packet.groups << '\t' << active << '\t' << output.size() - active << '\n';
+        }
+    };
+
+    for (const auto& work : {row::exact, row::full, row::partial_k, row::edge})
+        verify_work(work.name, work);
+    verify_work("epilogue-f32", k0_bench::optional_epilogue_workload, bias_format::f32);
+    verify_work("epilogue-f16", k0_bench::optional_epilogue_workload, bias_format::f16);
+    std::cout << receipt.str() << "verification_complete\n";
+    return 0;
+}
+
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-ordinary-kn-hss-row0")
+        return verify_gfx1250_ordinary_row0(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-row30")
         return run_gfx1250_static_pair(argc, argv, 30);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-row39")

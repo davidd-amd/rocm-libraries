@@ -13,6 +13,8 @@ namespace k0_bench {
 
 using tensilelite::codegen::Activation;
 
+inline constexpr workload optional_epilogue_workload{"optional-epilogue", 19, 17, 7, 2, 1, 1, 0, 0, 1, 0.125f};
+
 inline float reference_activation(Activation activation, float input)
 {
     switch (activation) {

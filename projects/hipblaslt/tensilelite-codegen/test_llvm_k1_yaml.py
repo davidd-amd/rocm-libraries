@@ -2327,8 +2327,12 @@ FP8_NATIVE_HASHES = {
 
 
 FP8_MN_NATIVE_IMAGES = {
-    "a": ("mn-row3-a.hsaco", "43fc391cbf84b9b7f08354f173a87a900afea72a63e1ab90aafd8a0874118c20"),
-    "b": ("mn-row84-b.hsaco", "476a45b1c56e9300cf760faf6d8de1da60d1116fdf297430f8deaa23a1811e33"),
+    (32, "a"): ("mn-row3-a.hsaco", "43fc391cbf84b9b7f08354f173a87a900afea72a63e1ab90aafd8a0874118c20"),
+    (32, "b"): ("mn-row84-b.hsaco", "476a45b1c56e9300cf760faf6d8de1da60d1116fdf297430f8deaa23a1811e33"),
+    (64, "a"): ("mn-row34-a.hsaco", "7323a452ad935fd4ea784ad288bedf467c948d7dee09c20e43a6c31dca70c9b0"),
+    (64, "b"): ("mn-row34-b.hsaco", "d534ce208f7477676af60d8edc89bdd91cb0ad3508e1c7a78482294f2e757fce"),
+    (128, "a"): ("mn-row401-a.hsaco", "423fa6d6e2eacf595200e36e67314472a87c56baf0192cb6a25942f4ae9e3b04"),
+    (128, "b"): ("mn-row401-b.hsaco", "bb26ced6ad0aba0b7f065a952b242c31310909941ee1976bcc6693a61431da0e"),
 }
 
 
@@ -2348,7 +2352,7 @@ def verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, depth):
     native_images = []
     if args.fp8_native_dir:
         if rows == 16:
-            native_references = (FP8_MN_NATIVE_IMAGES[side],)
+            native_references = (FP8_MN_NATIVE_IMAGES[depth, side],)
         else:
             native_rows = {(32, 64): (35, 258), (64, 32): (3,), (64, 128): (69,)}[rows, depth]
             native_references = tuple((f"row{row}-{side}.hsaco", FP8_NATIVE_HASHES[side][row])
@@ -2369,7 +2373,8 @@ def verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, depth):
         fixture, depth_option = "--gfx942-k1-fp8-row35-native", []
         samples += ("epilogue-tail", "epilogue-late-fault")
     elif rows == 16:
-        fixture, depth_option = "--gfx942-k1-fp8-16x16-am-bn-native", []
+        fixture = "--gfx942-k1-fp8-16x16-am-bn-native"
+        depth_option = [] if depth == 32 else [str(depth)]
         samples += ("epilogue-tail",)
     else:
         fixture, depth_option = "--gfx942-k1-fp8-64x16-native", [str(depth)]
@@ -2402,16 +2407,17 @@ def verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, depth):
 def verify_grouped_fp8(args, work, side, rows=32, depth=64):
     reference = metadata_contract(assemble(args, args.reference, work / "fp8-reference.o"))
     workgroup_size = rows * 4
-    lds_bytes = {(16, 32): 6528, (32, 64): 15104, (64, 32): 13824,
-                 (64, 64): 27648, (64, 128): 55296}[rows, depth]
+    lds_bytes = {(16, 32): 6528, (16, 64): 12928, (16, 128): 25856,
+                 (32, 64): 15104, (64, 32): 13824, (64, 64): 27648, (64, 128): 55296}[rows, depth]
     expected = gfx942_fp8_metadata(reference, side, 160, workgroup_size, scaled=True)
     if expected["version"] != 3 or len(expected["args"]) != 31:
         raise ValueError("gfx942 grouped scaled FP8 requires 31 v3 launch fields")
 
     profile = f"k1-{rows}x16-mfma16-fp8-{side}-scaled"
+    default_depth = 32 if rows == 16 else 64
     if rows == 16:
         profile += "-a-m-b-n"
-    elif depth != 64:
+    if depth != default_depth:
         profile += f"-depth{depth}"
     command = [args.program, "--emit-config", profile, "--target"]
     first, repeat = (work / f"gfx942-grouped-fp8-{attempt}.s" for attempt in ("first", "repeat"))
@@ -2456,12 +2462,14 @@ def main():
     mode.add_argument("--grouped-fp8-a", action="store_true")
     mode.add_argument("--grouped-fp8-16x16-mn", choices=("a", "b"))
     mode.add_argument("--grouped-fp8-64x16", choices=("a", "b"))
-    parser.add_argument("--fp8-depth", choices=(32, 128), type=int)
+    parser.add_argument("--fp8-depth", choices=(32, 64, 128), type=int)
     add_gfx90a_replay_arguments(parser)
     parser.add_argument("--fp8-native-dir", type=lambda value: Path(value).resolve())
     args = parser.parse_args()
-    if args.fp8_depth is not None and not args.grouped_fp8_64x16:
-        parser.error("--fp8-depth requires --grouped-fp8-64x16")
+    if args.fp8_depth is not None and not (args.grouped_fp8_16x16_mn or args.grouped_fp8_64x16):
+        parser.error("--fp8-depth requires a 16x16 M/N or 64x16 grouped FP8 profile")
+    if args.grouped_fp8_64x16 and args.fp8_depth == 64:
+        parser.error("--grouped-fp8-64x16 uses DepthU64 by default")
     fp8_replay = args.grouped_fp8 or args.grouped_fp8_a or args.grouped_fp8_16x16_mn or args.fp8_depth is not None
     if fp8_replay:
         replay_inputs = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
@@ -2475,7 +2483,7 @@ def main():
         if args.grouped_mfma32:
             verify_grouped_mfma32(args, Path(work))
         elif args.grouped_fp8_16x16_mn:
-            verify_grouped_fp8(args, Path(work), args.grouped_fp8_16x16_mn, rows=16, depth=32)
+            verify_grouped_fp8(args, Path(work), args.grouped_fp8_16x16_mn, rows=16, depth=args.fp8_depth or 32)
         elif args.grouped_fp8_64x16:
             verify_grouped_fp8(args, Path(work), args.grouped_fp8_64x16, rows=64, depth=args.fp8_depth or 64)
         elif args.grouped_fp8 or args.grouped_fp8_a:

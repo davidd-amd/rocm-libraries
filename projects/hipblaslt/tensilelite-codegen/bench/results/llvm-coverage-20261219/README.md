@@ -434,6 +434,16 @@ four-wave WMMA tile with DepthU64 and scalar operand staging. Its
 176-byte launch and exact, batched edge, and epilogue results match
 the pinned native kernel in CPU replay. [Ordinary K/N row 0](gfx1250-k0-ordinary-kn-row0.md)
 
+The same scalar builder accepts M/N and M/K ordinary layouts at that
+geometry and depth. Both match the corresponding pinned writer for full
+tiles, edges, K tails, and zero-alpha and zero-beta launches.
+[Ordinary M/N and M/K row 0](gfx1250-k0-ordinary-mn-mk-hss-row0.md)
+
+The opt-in ordinary K/N Tensor DMA profile uses the existing paired
+publisher on full aligned tiles and scalar staging for tails, edges,
+or incompatible alignment. Both LTO builds match the pinned writer.
+[DMA address checks and CPU model counts](gfx1250-k0-kn-hss-row0-tensor-dma.md) · [Verify all three images on gfx1250](gfx1250-k0-kn-hss-row0-tensor-dma.md#verify-the-three-images-on-gfx1250)
+
 The original writer and standalone generator both emit version 3 for
 gfx942 HSS solution 6. All 29 launch argument records match. Both linked
 kernels passed the same 12 positive and four deliberately invalid
@@ -473,6 +483,10 @@ The same FP8 builders also generate 16×16 DepthU32 kernels with B
 contiguous along N. Both FP8 placements match their pinned originals
 with packed and external records, including active epilogue fields.
 [16×16 M/N comparison](gfx942-k1-fp8-16x16-mn.md)
+
+The same 16×16 M/N profiles support DepthU64 and DepthU128 on both
+FP8 sides. Both grouped routes also match the native active epilogue
+at each depth. [Deeper 16×16 M/N cases](gfx942-k1-fp8-16x16-mn-deep.md)
 The same builder also covers pinned DepthU32 and DepthU128 solutions
 on both operand sides. The DepthU128 code uses scalar register spills
 through vector lanes and has zero private scratch. [DepthU32 and DepthU128](gfx942-k1-fp8-64x16-depths.md)

@@ -1173,6 +1173,16 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
     const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
+    const bool ordinary_tensor_dma = id == kernel::configuration_id::k0 && tensor_dma != grouped_tensor_dma::off;
+    if (ordinary_tensor_dma) {
+        auto* strided = region(ir, "launch.tensor.dma.strided.single.split");
+        auto* route = ir.CreateLShr(entry->getArg(0), ir.getInt32(launch_route_shift));
+        auto* ordinary = ir.CreateICmpEQ(route, ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));
+        auto* split = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
+        auto* one_split = ir.CreateICmpEQ(split, ir.getInt32(1));
+        ir.CreateCondBr(ir.CreateAnd(ordinary, one_split), strided, done);
+        ir.SetInsertPoint(strided);
+    }
     auto routes = is_k1 ? k1_routes : k0_routes;
     routes.compact_grouped = is_k1 && config.epilogue == kernel::epilogue_fields::alpha_beta;
     routes.abi = abi;
@@ -1329,13 +1339,18 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);
         const bool clipped_request = (gridbased_row1 || full_depth_row0) && single_bank_depth_loop;
-        if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
+        const bool grouped_request = is_k1 && config.launch == kernel::launch_restriction::grouped_single_split
+            && (gridbased_row1 || full_depth_row0) && (!clip_k || clipped_request);
+        const bool ordinary_request = ordinary_tensor_dma && kn_hss
+            && tensor_dma == grouped_tensor_dma::ab_depth_loop && !stream_k_launch
+            && config.launch == kernel::launch_restriction::unrestricted
+            && config.depth_u == 64 && config.macro_tile == std::array{256u, 128u}
+            && config.wave_fragments == kernel::fragment_grid{8, 4};
+        if (processor != kernel::target::gfx1250 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
-            || config.launch != kernel::launch_restriction::grouped_single_split
-            || config.max_workgroup_size != 128 || (!gridbased_row1 && !full_depth_row0)
-            || config.ab != kernel::ab_format::f16 || (clip_k && !clipped_request)
-            || wave32_staging.wide_a || wave32_staging.b.active())
-            throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped request");
+            || config.max_workgroup_size != 128 || config.ab != kernel::ab_format::f16
+            || (!grouped_request && !ordinary_request) || wave32_staging.wide_a || wave32_staging.b.active())
+            throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 request");
 
         const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
         const bool pair = depth_loop || tensor_dma == grouped_tensor_dma::ab_depth;

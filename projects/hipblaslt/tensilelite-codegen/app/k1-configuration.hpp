@@ -1022,12 +1022,30 @@ inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_b_request =
     k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-b-scaled-a-m-b-n", 227, matrix_launch_field::b,
                                 {16, 16}, 32, kernel::contiguous_axis::free);
 
+inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_a_depth64_request =
+    k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-a-scaled-a-m-b-n-depth64", 228, matrix_launch_field::a,
+                                {16, 16}, 64, kernel::contiguous_axis::free);
+
+inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_b_depth64_request =
+    k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-b-scaled-a-m-b-n-depth64", 229, matrix_launch_field::b,
+                                {16, 16}, 64, kernel::contiguous_axis::free);
+
+inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_a_depth128_request =
+    k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-a-scaled-a-m-b-n-depth128", 230, matrix_launch_field::a,
+                                {16, 16}, 128, kernel::contiguous_axis::free);
+
+inline constexpr auto k1_gfx942_scaled_fp8_16x16_mn_b_depth128_request =
+    k1_gfx942_scaled_fp8_request("k1-16x16-mfma16-fp8-b-scaled-a-m-b-n-depth128", 231, matrix_launch_field::b,
+                                {16, 16}, 128, kernel::contiguous_axis::free);
+
 inline constexpr std::array k1_gfx942_scaled_fp8_requests{
     &k1_gfx942_scaled_fp8_b_request, &k1_gfx942_scaled_fp8_a_request,
     &k1_gfx942_scaled_fp8_64x16_a_request, &k1_gfx942_scaled_fp8_64x16_b_request,
     &k1_gfx942_scaled_fp8_64x16_a_depth32_request, &k1_gfx942_scaled_fp8_64x16_b_depth32_request,
     &k1_gfx942_scaled_fp8_64x16_a_depth128_request, &k1_gfx942_scaled_fp8_64x16_b_depth128_request,
     &k1_gfx942_scaled_fp8_16x16_mn_a_request, &k1_gfx942_scaled_fp8_16x16_mn_b_request,
+    &k1_gfx942_scaled_fp8_16x16_mn_a_depth64_request, &k1_gfx942_scaled_fp8_16x16_mn_b_depth64_request,
+    &k1_gfx942_scaled_fp8_16x16_mn_a_depth128_request, &k1_gfx942_scaled_fp8_16x16_mn_b_depth128_request,
 };
 
 constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {

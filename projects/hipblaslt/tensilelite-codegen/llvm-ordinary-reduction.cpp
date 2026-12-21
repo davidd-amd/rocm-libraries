@@ -436,7 +436,8 @@ void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm:
 {
 #if (defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) || defined(TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE) \
      || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA) \
-     || defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA)) && LLVM_VERSION_MAJOR >= 22
+     || defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA)) \
+    && LLVM_VERSION_MAJOR >= 22
     auto* function = ir.GetInsertBlock()->getParent();
     auto& context = ir.getContext();
     auto* producer = llvm::BasicBlock::Create(context, "operand.b.tensor.producer", function);
