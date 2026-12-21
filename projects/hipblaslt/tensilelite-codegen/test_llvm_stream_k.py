@@ -755,36 +755,94 @@ Solutions:
   GlobalWriteVectorWidth: 2
   StoreVectorWidth: 2
   VectorWidthA: 2
+- SolutionIndex: 180
+  SolutionUID: 0uR2gHqaPdee
+  MacroTile0: 32
+  MIWaveTile: [1, 1]
+  DepthU: 128
+  StaggerUStride: 256
+  VectorWidthB: 1
+- SolutionIndex: 179
+  SolutionUID: 0uR2gHqaNaSz
+  MacroTile0: 32
+  MacroTile1: 64
+  MIWaveTile: [1, 2]
+  DepthU: 128
+  StaggerUStride: 256
+  VectorWidthB: 2
 """
     catalog = work / "origami-hhs.yaml"
     catalog.write_text(source)
     schedule = ["--stream-k-parts", "4"]
     inspected = json.loads(subprocess.check_output(
         [args.program, "--inspect-k0-yaml", catalog, *schedule], text=True))
-    for row, expected_index, tile in zip(inspected["solutions"], (161, 165, 174), (160, 128, 64), strict=True):
-        if (row["status"], row["solution_index"], row["ab_format"], row["cd_format"],
-            row["argument_fields"], row["kernarg_bytes"]) != ("accepted", expected_index, "f16", "f16", 41, 216):
+    profiles = {
+        161: "k0-160x32-sk5-split4-depth128-hhs",
+        165: "k0-128x32-sk5-split4-depth128-hhs",
+        174: "k0-64x32-sk5-split4-depth128-hhs",
+        180: "k0-32x32-sk5-split4-depth128-hhs-kn",
+    }
+    accepted = {row["solution_index"]: row for row in inspected["solutions"] if row["status"] == "accepted"}
+    if accepted.keys() != profiles.keys():
+        raise ValueError(f"Stream-K HHS admitted {sorted(accepted)}, expected {sorted(profiles)}")
+    for expected_index, configuration in profiles.items():
+        row = accepted[expected_index]
+        if (row["configuration"], row["ab_format"], row["cd_format"], row["launch_abi"],
+            row["argument_fields"], row["kernarg_bytes"], row["stream_k_parts"], row["stream_k_schedule"]) != (
+                configuration, "f16", "f16", "standalone-v3-216", 41, 216, 4, "all-split"
+        ):
             raise ValueError(f"Stream-K HHS row {expected_index} reported {row}")
         output = work / f"catalog-hhs-{expected_index}.s"
         emit = [args.program, "--emit-k0-yaml", catalog, "--output", output,
                 "--solution-index", str(expected_index), *schedule]
         subprocess.run(emit, check=True)
-        named = work / f"k0-{tile}x32-sk5-split4-depth128-hhs-0.s"
+        named = work / f"{configuration}-0.s"
         require_equal_bytes(named.read_bytes(), output.read_bytes(), f"Stream-K HHS catalog row {expected_index}")
         output.unlink()
         mutations = (("DestDataType: 4", "DestDataType: 0"),
                      ("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]"))
         if expected_index == 161:
             mutations += (("SolutionUID: 0uR2gHqZED0p", "SolutionUID: 0uR2gHotteih"),)
-        else:
+        elif expected_index in (165, 174):
             packing = 4 if expected_index == 165 else 2
             mutations += ((f"VectorWidthA: {packing}", "VectorWidthA: 1"),)
+        else:
+            mutations += (
+                ("SolutionUID: 0uR2gHqaPdee", "SolutionUID: unverified"),
+                ("UseUniversalArgs: true", "UseUniversalArgs: true\n    KernArgsVersion: 2"),
+                ("VectorWidthB: 1", "VectorWidthB: 2"),
+                ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
+                ("StoreVectorWidth: 1", "StoreVectorWidth: 2"),
+            )
         for old, new in mutations:
             catalog.write_text(source.replace(old, new))
             result = subprocess.run(emit, capture_output=True, text=True)
             if result.returncode == 0 or output.exists():
                 raise ValueError(f"Stream-K HHS row {expected_index} accepted {new}")
         catalog.write_text(source)
+
+    bbs = work / "origami-bbs-held.yaml"
+    bbs.write_text(defaults.replace("  DataType: 4\n", "  DataType: 7\n")
+                   .replace("  DestDataType: 0\n", "  DestDataType: 7\n")
+                   .replace("  BiasDataTypeList: [0]\n", "  BiasDataTypeList: [0, 7]\n") + """\
+Solutions:
+- SolutionIndex: 181
+  SolutionUID: 0uR2gHomdzRs
+  MacroTile0: 32
+  MIWaveTile: [1, 1]
+  DepthU: 128
+  StaggerUStride: 256
+""")
+    refused = work / "held-stream-k-catalog.s"
+    for fixture, index, options in (
+        (catalog, 179, schedule), (bbs, 181, schedule), (catalog, 180, []),
+        (catalog, 180, ["--stream-k-parts", "2"]), (catalog, 180, ["--stream-k-parts", "3"]),
+        (catalog, 180, [*schedule, "--launch-abi", "standalone-v3-216"]),
+    ):
+        result = subprocess.run([args.program, "--emit-k0-yaml", fixture, "--output", refused,
+                                 "--solution-index", str(index), *options], capture_output=True, text=True)
+        if result.returncode == 0 or refused.exists():
+            raise ValueError(f"Stream-K catalog {fixture.name} row {index} accepted {options}")
 
 
 def verify_stream_k_operand_catalog(args, work, *, a_free=False):

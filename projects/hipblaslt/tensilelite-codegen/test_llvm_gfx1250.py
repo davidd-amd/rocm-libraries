@@ -671,7 +671,16 @@ def check_gridbased_grouped(args, work):
                 for route in ('packed', 'external'):
                     for fixture in fixtures:
                         subprocess.run([*command, route, fixture], check=True)
-                    if axes == 'kn' and precision == 'hss':
+                    hss_spatial = precision == 'hss' and tensor_mode == 'ab-depth-loop' and args.hss_clipped_spatial
+                    if hss_spatial:
+                        for shape in ('n', 'mn'):
+                            subprocess.run([*command[:4], '--gfx1250-tdm-clipped-spatial', route, shape,
+                                            'spatial', 'mixed', operand_layout, 'f32'], check=True)
+                        if axes == 'kk':
+                            for fixture in ('device-alpha', 'device-zero', 'device-null'):
+                                subprocess.run([*command[:4], '--gfx1250-tdm-clipped-spatial', route, 'mn',
+                                                'spatial', fixture, operand_layout, 'f32'], check=True)
+                    if axes == 'kn' and precision == 'hss' and not hss_spatial:
                         for holdout in ('k-tail', 'unaligned-a', 'unaligned-b', 'far-tiles'):
                             if tensor_mode == 'ab-depth-overlap' and holdout == 'k-tail':
                                 continue
@@ -687,7 +696,7 @@ def check_gridbased_grouped(args, work):
                         if tensor_mode == 'ab-depth-loop':
                             subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair'],
                                            check=True)
-                    if precision == 'hss' and axes == 'kk' and tensor_mode == 'ab-depth-loop':
+                    if precision == 'hss' and axes == 'kk' and tensor_mode == 'ab-depth-loop' and not hss_spatial:
                         for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-device'):
                             subprocess.run([*command, route, fixture], check=True)
                         subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair', 'b-k'],
@@ -710,7 +719,7 @@ def check_gridbased_grouped(args, work):
                                 subprocess.run([*command[:4], '--gfx1250-tdm-clipped-k', route, 'real'], check=True)
                             for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-mixed', 'hhs-device-mixed'):
                                 subprocess.run([*command, route, fixture], check=True)
-                    if precision == 'hss' and axes in ('mk', 'mn') and tensor_mode == 'ab-depth-loop':
+                    if precision == 'hss' and axes in ('mk', 'mn') and tensor_mode == 'ab-depth-loop' and not hss_spatial:
                         for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-mixed', 'm-contiguous-device-mixed'):
                             subprocess.run([*command, route, fixture], check=True)
 
@@ -727,6 +736,7 @@ def main():
                         default='off')
     parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
     parser.add_argument('--hhs-tensor-dma', action='store_true')
+    parser.add_argument('--hss-clipped-spatial', action='store_true')
     parser.add_argument('--hhs-clipped-k', action='store_true')
     parser.add_argument('--hhs-clipped-spatial', action='store_true')
     parser.add_argument('--kk-hhs-clipped-spatial', action='store_true')
@@ -758,6 +768,10 @@ def main():
     if args.m_contiguous_a_hhs_clipped_spatial and not (args.gridbased_grouped and args.m_contiguous_a_tensor_dma
                                                         and args.staging == 'scalar'):
         parser.error('M-contiguous HHS clipping checking requires the grouped M-contiguous Tensor DMA profile')
+    if args.hss_clipped_spatial and not (args.gridbased_grouped and args.staging == 'scalar' and (
+            args.tensor_dma == 'ab-depth-loop' or args.kk_tensor_dma == 'ab-depth-loop'
+            or args.m_contiguous_a_tensor_dma)):
+        parser.error('HSS clipping requires a grouped single-bank paired Tensor DMA profile')
     if (args.tensor_dma != 'off' or args.kk_tensor_dma != 'off') and (not args.gridbased_grouped or args.staging != 'scalar'):
         parser.error('Tensor DMA checking requires the grouped K1 profile with scalar staging')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:

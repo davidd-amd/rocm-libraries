@@ -387,6 +387,49 @@ The shared suite verifies exact FP16 D, padding, and packed and external argumen
 
 The guarded CPU replay confirms the source rectangles and zero-filled LDS slots for both layouts, and scalar fallback on odd pitches and shifted operands. The 32 KiB LDS allocation stays the same. M/K uses 92/91 VGPRs and M/N uses 111/110, matching their stock profiles in both LTO settings. Device correctness and timing can be collected with the commands above.
 
+## Compare spatially clipped Tensor DMA on the four HSS layouts
+
+The same paired Tensor DMA publisher and edge fixtures also cover the pinned K/N, K/K, M/K and M/N 32×32 HSS rows. All four use FP16 A/B and FP32 C/D. The C and D pointer types match their corresponding writer images. Clipping adjusts the valid source dimensions and retains the fixed 32 KiB LDS layout. The scalar fallback remains available for odd or shifted operands.
+
+Build scalar, stock single-bank and clipped single-bank profiles with device LTO off and on. Set scalar staging and backend optimization 2 for all six builds. Leave the Tensor DMA switches at their defaults in the scalar pair. Set the single-bank switches in the stock and clipped pairs as shown below. Set `TL_LLVM_GFX1250_K1_HSS_CLIPPED_SPATIAL=ON` only in the clipped pair.
+
+| Layout | Single-bank setting |
+| --- | --- |
+| K/N | `TL_LLVM_GFX1250_K1_TENSOR_DMA=ab-depth-loop` |
+| K/K | `TL_LLVM_GFX1250_K1_KK_TENSOR_DMA=ab-depth-loop` |
+| M/K and M/N | `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=ON` |
+
+Use the pinned HSS original for the chosen layout. Set `layout` to `kn`, `kk`, `mk` or `mn`. The same six build directories can cover all four layouts when the stock and clipped pairs have all three listed switches enabled.
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+layout=kk
+export ORIGINAL_HSACO=/absolute/path/to/kk-hss/original.hsaco
+stem=
+args=()
+if [[ $layout != kn ]]; then stem="$layout-"; args=("--$layout"); fi
+printf '%s\t%s\t%s\n' \
+  "${stem}scalar" off /absolute/build/scalar-off \
+  "${stem}scalar" on /absolute/build/scalar-on \
+  "${stem}tensor-ab-depth-loop" off /absolute/build/stock-off \
+  "${stem}tensor-ab-depth-loop" on /absolute/build/stock-on \
+  "${stem}tensor-ab-depth-loop-clipped-spatial" off /absolute/build/clipped-off \
+  "${stem}tensor-ab-depth-loop-clipped-spatial" on /absolute/build/clipped-on > hss-builds.tsv
+RUN_TIMING=0 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${args[@]}" --clipped-spatial --staging-matrix hss-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${args[@]}" --clipped-spatial --staging-matrix hss-builds.tsv
+```
+
+Each comparison checks exact FP32 D, padding, and packed and external records before and after the timed N-edge and M/N-corner cases. K/K adds a correctness case with the device scalar overriding the inline alpha and a valid zero scalar with null A/B/C. The malformed null scalar case is checked only in the LLVM CPU replay. Physical GPU results are pending.
+
+| Packed CPU corner, M33×N33×K257 | Original wave instructions | Stock LLVM off/on | Clipped LLVM off/on |
+| --- | ---: | ---: | ---: |
+| K/N | 16,748 | 68,974 / 69,026 | 25,462 / 25,402 |
+| K/K | 15,476 | 64,870 / 64,982 | 25,072 / 24,762 |
+| M/K | 16,748 | 68,926 / 68,930 | 25,122 / 25,534 |
+| M/N | 16,468 | 73,242 / 73,246 | 25,638 / 25,546 |
+
+The aligned corner checks 1,089 FP32 D outputs and 255 padding slots per launch. The new profiles issue 16 tensor transfers, of which 12 are clipped. They request 33,924 in-range FP16 elements and zero-fill the other 97,148 LDS slots. The device runner publishes samples only after every participating build passes its output and guard postcheck.
+
 ## Compare the M/K and M/N HHS rows
 
 Use the same four builds for both layouts. Set `TL_LLVM_GFX1250_K1_STAGING=scalar`, `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_BACKEND_OPT_LEVEL=2` in each build. Set `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=OFF` for the scalar pair and `ON` for the Tensor DMA pair. Build each pair with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.

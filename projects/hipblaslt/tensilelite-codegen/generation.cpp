@@ -780,6 +780,15 @@ result<generated> generate(const request& selection) {
 #endif
             }
 #endif
+#ifdef TL_LLVM_GFX1250_K1_HSS_CLIPPED_SPATIAL
+            const auto index = selection.solution_index;
+            const bool small_hss = index == app::k1_gfx1250_gridbased_kn_hss_solution
+                || index == app::k1_gfx1250_gridbased_kk_hss_solution
+                || index == app::k1_gfx1250_gridbased_mk_hss_solution
+                || index == app::k1_gfx1250_gridbased_mn_hss_solution;
+            if (small_hss && tensor_dma == grouped_tensor_dma::ab_depth_loop)
+                tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
+#endif
 #ifdef TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hss.request.solution_index)
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;

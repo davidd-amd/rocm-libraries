@@ -2950,7 +2950,8 @@ void check_gfx942_depth128_hhs(const char* profile, const char* image, const cha
 }
 
 enum class grouped_case {
-    gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride, unsupported_split, unsupported_ordinary
+    gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride,
+    unsupported_split, unsupported_ordinary, null_device_alpha, zero_device_alpha
 };
 
 struct grouped_mapping {
@@ -3017,6 +3018,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const auto mode = options.mode;
     const bool wrong_second_a = mode == grouped_case::wrong_second_a;
     const bool wrong_second_bias = mode == grouped_case::wrong_second_bias;
+    const bool null_device_alpha = mode == grouped_case::null_device_alpha;
     const bool mixed_epilogues = mode == grouped_case::mixed_epilogues || wrong_second_bias;
     constexpr auto& activations = k1_bench::grouped_activations;
     std::vector<epilogue_fixture> outputs;
@@ -3058,7 +3060,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         }
         if (options.device_scalar_alpha) {
             auto arguments = k0_bench::read_epilogue(packet);
-            arguments.scale = address(i, 4);
+            arguments.scale = null_device_alpha ? 0 : address(i, 4);
             k0_bench::store_epilogue(packet, arguments);
             packet.alpha = 55.0f;
         }
@@ -3220,7 +3222,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             };
             put(data[i].a, 0);
             put(data[i].b, 1);
-            if (options.device_scalar_alpha) {
+            if (options.device_scalar_alpha && !null_device_alpha) {
                 const std::array<float, 3> scalars{data[i].args.alpha, 37.0f, -14.0f};
                 put(scalars, 4);
             }
@@ -3258,8 +3260,11 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             const bool exact_half = options.verify_output_bytes && options.output == matrix_storage::f16;
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
-                if (unsupported_split || unsupported_ordinary)
+                if (unsupported_split || unsupported_ordinary || null_device_alpha)
                     expected = k0_bench::unwritten;
+                // Null operands and C make both products absent, including C's sign.
+                if (mode == grouped_case::zero_device_alpha && expected != k0_bench::unwritten)
+                    expected = 0.0f;
                 if (options.mapping && expected != k0_bench::unwritten) {
                     const auto tile = options.tile;
                     const auto& input = inputs[i];
@@ -3360,6 +3365,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         if (!second_record_failed)
             throw std::runtime_error(std::string(mutated) + " did not fail the second record");
         std::cout << mutated << " rejected in the second record only\n";
+        return {cells, padding};
+    }
+    if (null_device_alpha) {
+        std::cout << "null K1 device alpha preserved " << padding << " D slots and allocation guards\n";
         return {cells, padding};
     }
     if (unsupported_ordinary) {
@@ -4712,21 +4721,28 @@ int main(int argc, char** argv)
             });
             return 0;
         }
-        if (command == "--gfx1250-tdm-clipped-spatial" && (argc == 9 || argc == 10)) {
-            const auto operands = parse_operand_layout(argc == 10 ? argv[9] : "default");
-            const bool b_k = operands.b == contiguous_axis::reduction;
+        if (command == "--gfx1250-tdm-clipped-spatial" && (argc >= 9 && argc <= 11)) {
+            const auto operands = parse_operand_layout(argc >= 10 ? argv[9] : "default");
             const std::string_view route_name(argv[5]), dimensions(argv[6]), kind(argv[7]), mixture(argv[8]);
+            const bool fp32 = argc == 11 && std::string_view(argv[10]) == "f32";
+            const bool b_k = operands.b == contiguous_axis::reduction;
+            const bool device_alpha = mixture.starts_with("device-");
+            const bool zero = mixture == "device-zero";
+            const bool null = mixture == "device-null";
+            const bool mixed = mixture == "mixed";
             if ((route_name != "packed" && route_name != "external") || (dimensions != "n" && dimensions != "mn") ||
                 (kind != "spatial" && kind != "clipped-k" && kind != "stock" && kind != "native") ||
-                (mixture != "exact" && mixture != "mixed"))
-                throw std::invalid_argument("expected a grouped route, n/mn, spatial/clipped-k/stock/native and exact/mixed");
+                (mixture != "exact" && !mixed && mixture != "device-alpha" && !zero && !null) ||
+                (argc == 11 && !fp32) || (device_alpha && (!fp32 ||
+                    operands != parse_operand_layout("b-k") || dimensions != "mn")) ||
+                (null && kind == "native"))
+                throw std::invalid_argument("invalid grouped clipped Tensor DMA fixture");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
-            const bool corner = dimensions == "mn";
-            const bool mixed = mixture == "mixed";
             const bool spatial = kind == "spatial";
             const auto& n_edge = b_k ? k1_bench::gfx1250_gridbased_spatial_kk_n_edge
                                     : k1_bench::gfx1250_gridbased_spatial_n_edge;
-            const auto first = corner ? k1_bench::gfx1250_gridbased_spatial_mn_corner.front() : n_edge.front();
+            const auto first = zero || null ? k1_bench::gfx1250_gridbased_host_alpha_mixed.back()
+                : dimensions == "mn" ? k1_bench::gfx1250_gridbased_spatial_mn_corner.front() : n_edge.front();
             const std::array fixtures{
                 first,
                 k0_bench::workload{"edge-odd-b", 32, 33, 256, 1, 0, 3, 0, 0, 0.25f, 0.5f},
@@ -4736,13 +4752,15 @@ int main(int argc, char** argv)
             const auto inputs = std::span<const k0_bench::workload>(fixtures).first(mixed ? fixtures.size() : 1);
             constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
             check_grouped(argv[1], argv[2], argv[3], inputs, route, {
-                .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .mode = null ? grouped_case::null_device_alpha : zero ? grouped_case::zero_device_alpha
+                    : mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
                 .high_addresses = true, .collect_metrics = true, .tile = profile.tile,
-                .operands = operands, .output = matrix_storage::f16,
+                .operands = operands, .output = fp32 ? matrix_storage::f32 : matrix_storage::f16,
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true,
                 .operand_padding = kind == "native" ? profile.writer_slack : k1_bench::operand_slack{},
                 .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
+                .device_scalar_alpha = device_alpha,
                 .expect_tensor_b = kind == "native" ? std::nullopt : std::optional<bool>{true},
                 .tensor_panel_rows = 256, .tensor_pair = true,
                 .clipped_k_panel = spatial || kind == "clipped-k", .clipped_spatial_panel = spatial,

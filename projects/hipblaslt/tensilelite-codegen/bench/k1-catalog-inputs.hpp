@@ -306,11 +306,24 @@ inline constexpr auto gfx1250_gridbased_clipped_spatial_kk_cases = [] {
     cases[1].workloads = gfx1250_gridbased_spatial_kk_n_edge;
     return cases;
 }();
-constexpr auto gfx1250_gridbased_clipped_spatial(tensilelite::kernel::operand_layout operands) {
-    const bool b_contiguous_k = operands.b == tensilelite::kernel::contiguous_axis::reduction;
-    auto experiment = gfx1250_gridbased_host_alpha(operands, true, false);
-    experiment.cases = b_contiguous_k ? gfx1250_gridbased_clipped_spatial_kk_cases
-                                      : gfx1250_gridbased_clipped_spatial_cases;
+inline constexpr std::array gfx1250_gridbased_device_alpha_edge{
+    gfx1250_gridbased_spatial_mn_corner.front(), gfx1250_gridbased_host_alpha_mixed.back(),
+};
+inline constexpr auto gfx1250_gridbased_clipped_spatial_kk_hss_cases = [] {
+    const auto& cases = gfx1250_gridbased_clipped_spatial_kk_cases;
+    return std::array{cases[0], cases[1], cases[2], cases[3],
+        register128_case{.name = "device-alpha-edge", .workloads = gfx1250_gridbased_device_alpha_edge,
+                         .device_alpha = true}};
+}();
+constexpr auto gfx1250_gridbased_clipped_spatial(tensilelite::kernel::operand_layout operands, bool half_cd) {
+    using tensilelite::kernel::contiguous_axis;
+    const bool b_contiguous_k = operands.b == contiguous_axis::reduction;
+    auto experiment = gfx1250_gridbased_host_alpha(operands, half_cd, false);
+    if (!half_cd && operands == tensilelite::kernel::operand_layout{contiguous_axis::reduction, contiguous_axis::reduction})
+        experiment.cases = gfx1250_gridbased_clipped_spatial_kk_hss_cases;
+    else
+        experiment.cases = b_contiguous_k ? gfx1250_gridbased_clipped_spatial_kk_cases
+                                          : gfx1250_gridbased_clipped_spatial_cases;
     return experiment;
 }
 inline constexpr std::array gfx1250_gridbased_row0_aligned{

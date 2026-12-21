@@ -42,14 +42,14 @@ case ${1-} in
         benchmark+=-clipped-k
         shift ;;
     --clipped-spatial)
-        [[ $precision == hhs ]] || fail "The spatially clipped comparison requires a pinned HHS row"
+        (( ! row0 )) || fail "The spatially clipped comparison requires a pinned 32x32 grouped row"
         clipped_spatial=1
-        if [[ $layout == kn ]]; then clipped_k=1; fi
+        if [[ $layout == kn && $precision == hhs ]]; then clipped_k=1; fi
         benchmark+=-clipped-spatial
         shift ;;
 esac
 check_mixed_epilogue=$m_contiguous_a
-if [[ $precision == hhs ]]; then check_mixed_epilogue=1; fi
+if [[ $precision == hhs ]] || (( clipped_spatial )); then check_mixed_epilogue=1; fi
 throughput=0
 if [[ ${1-} == --throughput ]]; then
     (( ! row0 )) || fail "The 256x128 comparison uses the row-0 grouped fixtures"
@@ -62,7 +62,17 @@ elif (( row0_vector_output )); then
 else
     benchmark+=-grouped
 fi
+declare -Ar kn_clipped_images=(
+    [scalar/off]=878192488e5d7ed5804ae058aa25d58f8c5e9dac796f767d71479577ff1311da
+    [scalar/on]=77e95b1d0b680b7720aa8146e95e751ac1b6b0152cf16fa46c6fb7a4b0c6e0ff
+    [tensor-ab-depth-loop/off]=a93d3cfa415f2b6f90d38260054656963d61688ee257333194b40007d6720656
+    [tensor-ab-depth-loop/on]=56eda7fc6fd58463caf243b61ac76ea0bea22d68002290a533cc50f50123ccba
+    [tensor-ab-depth-loop-clipped-spatial/off]=921d337c314799ffd5777acf83592f012c1e630b8ea6a30eb244af4f65d2ba68
+    [tensor-ab-depth-loop-clipped-spatial/on]=d96e0973eecf213aa8419c96974b1f61b8041858ed78031297dca834e67f49f5
+)
 declare -Ar kk_images=(
+    [kk-tensor-ab-depth-loop-clipped-spatial/off]=7a16f31b4a1cf1151c2ac86033a3ef729f17fc2654dd19a1476c9e44136ba293
+    [kk-tensor-ab-depth-loop-clipped-spatial/on]=dc6a6c5f9642e2abf72f5f9e18113ae52f81905a9378d1803877cf66d8cd9dd3
     [kk-scalar/off]=a994d8d31e8243558229e5ed67a1f22f5921f393c51f66b4ec629f70508c3e25
     [kk-scalar/on]=d2a726ca848f0ff2b0dd251c218376b353d386dd5470e3fcd9747450e41bfd7f
     [kk-tensor-ab-depth-loop/off]=7a27e53738cd2875c8e0c8512f5205ecee883b4d03fef7bfb0209a2b23593dab
@@ -99,6 +109,10 @@ declare -Ar hhs_images=(
     [mn-hhs-tensor-ab-depth-loop/on]=15ba3038c75080fb2984bbf28f1d86368cca4f96d57596adf7b4ff4e0d55f45c
 )
 declare -Ar m_contiguous_images=(
+    [mk-tensor-ab-depth-loop-clipped-spatial/off]=dc0902cbe920b8d36e939f8acdfd60561c8deeb0ae531b7753dda29b11c9d703
+    [mk-tensor-ab-depth-loop-clipped-spatial/on]=65f5f3a6621ad414203a66b29e5af0c88c4d9e51ee99c66bcc344291504f909c
+    [mn-tensor-ab-depth-loop-clipped-spatial/off]=0b75b96fe0f245572b9398f5151ecbafe0fdff09bb0ff084908f1dad584730b0
+    [mn-tensor-ab-depth-loop-clipped-spatial/on]=57a2f55adc35ad356dc021e4a79e9746416cdfe0721936b385099fb0b308699e
     [mk-scalar/off]=2d888ff894dd2fffd76a8f958f3997e12ebb79dc398ad4e1dc7267bb126941e1
     [mk-scalar/on]=b28decfd767a067b70d77c6c71008742b4ff3983299ef0d522307c5b6302e104
     [mk-tensor-ab-depth-loop/off]=75919e56aed9e237bf4918c5016d865699ed06cec2a040ec3a127e07bf103bd8
@@ -155,6 +169,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-spatial|kk/hhs/kk-hhs-tensor-ab-depth-loop-clipped-spatial|\
             mk/hhs/mk-hhs-tensor-ab-depth-loop-clipped-spatial|mn/hhs/mn-hhs-tensor-ab-depth-loop-clipped-spatial)
                 (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
+            kn/hss/tensor-ab-depth-loop-clipped-spatial|kk/hss/kk-tensor-ab-depth-loop-clipped-spatial|mk/hss/mk-tensor-ab-depth-loop-clipped-spatial|mn/hss/mn-tensor-ab-depth-loop-clipped-spatial)
+                (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
             *) fail "Unknown staging profile: $arm for $layout" ;;
@@ -170,6 +186,19 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         optional_arms=()
         tensor_option=TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
         tensor_prefix=kn-row0-tensor-
+        for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
+    elif [[ $precision == hss ]] && (( clipped_spatial )); then
+        stem=
+        if [[ $layout != kn ]]; then stem="$layout-"; fi
+        tensor_prefix="${stem}tensor-"
+        arms=("${stem}scalar" "${stem}tensor-ab-depth-loop" "${stem}tensor-ab-depth-loop-clipped-spatial")
+        optional_arms=()
+        case $layout in
+            kn) tensor_option=TL_LLVM_GFX1250_K1_TENSOR_DMA ;;
+            kk) tensor_option=TL_LLVM_GFX1250_K1_KK_TENSOR_DMA ;;
+            mk|mn) tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA ;;
+        esac
+        [[ ${#builds[@]} == 6 ]] || fail "The HSS clipped comparison requires six builds"
         for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
     elif [[ $precision == hhs ]] || (( m_contiguous_a )); then
         profile_prefix=$layout
@@ -223,9 +252,16 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                 if [[ $arm == "$tensor_prefix"* ]]; then tensor=ON; fi
             elif [[ $arm == "$tensor_prefix"* ]]; then
                 tensor=${arm#"$tensor_prefix"}
+                tensor=${tensor%-clipped-spatial}
             fi
             [[ $(cache_value "$cache" "$tensor_option" "$default_tensor") == "$tensor" ]] ||
                 fail "$key has the wrong $tensor_option"
+            if [[ $precision == hss ]] && (( ! row0 )); then
+                spatial=OFF
+                if [[ $arm == *-clipped-spatial ]]; then spatial=ON; fi
+                [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_HSS_CLIPPED_SPATIAL OFF) == "$spatial" ]] ||
+                    fail "$key has the wrong TL_LLVM_GFX1250_K1_HSS_CLIPPED_SPATIAL"
+            fi
             if [[ $layout == kn && $precision == hhs ]]; then
                 clip=OFF
                 spatial=OFF
@@ -269,6 +305,7 @@ elif [[ $# == 0 ]]; then
     (( ! m_contiguous_a )) || fail "The M-contiguous A comparison requires --staging-matrix with labeled LTO builds"
     [[ $precision == hss ]] || fail "The HHS comparison requires --staging-matrix with labeled LTO builds"
     [[ $layout == kn ]] || fail "The K/K comparison requires --staging-matrix with labeled LTO builds"
+    (( ! clipped_spatial )) || fail "Spatial clipping requires --staging-matrix with labeled LTO builds"
     : "${GENERATOR_LTO_OFF:?Set GENERATOR_LTO_OFF to the LTO-off generator-llvm-ordinary}"
     : "${GENERATOR_LTO_ON:?Set GENERATOR_LTO_ON to the LTO-on generator-llvm-ordinary}"
     runs=(off on)
@@ -365,6 +402,8 @@ for key in "${runs[@]}"; do
             fail "$key does not match the verified $layout HSS image"
     elif [[ $layout == kk ]]; then
         [[ $image_digest == "${kk_images[$key]}" ]] || fail "$key does not match the verified K/K image"
+    elif (( clipped_spatial )); then
+        [[ $image_digest == "${kn_clipped_images[$key]}" ]] || fail "$key does not match the verified K/N HSS image"
     else
         for digest in "${kk_images[@]}"; do
             [[ $image_digest != "$digest" ]] || fail "$key generated a K/K image for the K/N campaign"
@@ -387,7 +426,7 @@ for key in "${runs[@]}"; do
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
             kn-row0-tensor-ab-depth-loop|kn-row0-tensor-vector-output) fixed_lds=98304 ;;
-            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|*-hhs-tensor-ab-depth-loop-clipped-*) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|*-hhs-tensor-ab-depth-loop-clipped-*|*tensor-ab-depth-loop-clipped-spatial) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
@@ -405,7 +444,7 @@ for key in "${runs[@]}"; do
             copies=$(grep -Ec '^[[:space:]]*tensor_load_to_lds[[:space:]]' "$directory/first.s" || true)
             waits=$(grep -Ec '^[[:space:]]*s_wait_tensorcnt[[:space:]]' "$directory/first.s" || true)
             expected_copies=1
-            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*|tensor-ab-depth-overlap/*|*-tensor-*/*) expected_copies=2 ;; esac
+            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*|tensor-ab-depth-loop-clipped-spatial/*|tensor-ab-depth-overlap/*|*-tensor-*/*) expected_copies=2 ;; esac
             (( waits > 0 && copies == waits * expected_copies )) ||
                 fail "$key generated without the expected Tensor DMA copies and waits"
         fi
@@ -433,8 +472,11 @@ verify_rows() {
             } else if (throughput) {
                 if ($2 != "throughput-k1024-192-wg" || $5 != 2 || $6 != 192 || $7 != 196608)
                     bad=1
+            } else if ($2 == "device-alpha-edge") {
+                if (!clipped_spatial || layout != "kk" || precision != "hss" || $5 != 2 || $6 != 5 || $7 != 2113)
+                    bad=1
             } else if ($2 == "device-alpha-k256") {
-                if (layout != "kk" || precision != "hss" || $5 != 2 || $6 != 2 || $7 != 2048)
+                if (clipped_spatial || layout != "kk" || precision != "hss" || $5 != 2 || $6 != 2 || $7 != 2048)
                     bad=1
             } else if (clipped_spatial) {
                 if ($2 == "spatial-n-edge") { if ($5 != 1 || $6 != 4 || $7 != 2112) bad=1 }
@@ -450,7 +492,7 @@ verify_rows() {
         }
         END {
             expected = throughput ? (mixed_epilogue ? 8 : 4) : (mixed_epilogue || layout == "kk" ? 16 : 12)
-            if (row0_vector_output) expected = 20
+            if (row0_vector_output || (clipped_spatial && layout == "kk" && precision == "hss")) expected = 20
             if (bad || n != expected) exit 1
         }
     ' "$1"

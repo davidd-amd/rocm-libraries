@@ -261,6 +261,10 @@ struct catalog_record {
             k0_bench::pack_operands(data, workload, selection.operands);
             if (selection.bf16_matrices)
                 k0_bench::encode_bf16_inputs(data);
+            // Null A/B and C make both products absent. The fixture expects +0.
+            if (device_alpha && workload.alpha == 0 && workload.beta == 0)
+                for (auto& value : data.expected)
+                    if (value != k0_bench::unwritten) value = 0.0f;
             return data;
           }()),
           output(selection.packet == k1_bench::argument_packet::full && selection.use_epilogue
@@ -868,16 +872,22 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_k, gridbased_comparison);
     if (argc > 1) {
         const std::string_view command = argv[1];
-        const bool kk_clipped = command == "--gfx1250-gridbased-kk-hhs-clipped-spatial-grouped";
-        const bool mk_clipped = command == "--gfx1250-gridbased-mk-hhs-clipped-spatial-grouped";
-        const bool mn_clipped = command == "--gfx1250-gridbased-mn-hhs-clipped-spatial-grouped";
-        if (kk_clipped || mk_clipped || mn_clipped || command == "--gfx1250-gridbased-hhs-clipped-spatial-grouped") {
-            using tensilelite::kernel::contiguous_axis;
-            const tensilelite::kernel::operand_layout operands{
-                mk_clipped || mn_clipped ? contiguous_axis::free : contiguous_axis::reduction,
-                kk_clipped || mk_clipped ? contiguous_axis::reduction : contiguous_axis::free,
-            };
-            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial(operands), gridbased_comparison);
+        constexpr std::string_view clip_prefix = "--gfx1250-gridbased";
+        constexpr std::string_view clip_suffix = "-clipped-spatial-grouped";
+        if (command.starts_with(clip_prefix) && command.ends_with(clip_suffix)) {
+            auto layout = command.substr(clip_prefix.size(), command.size() - clip_prefix.size() - clip_suffix.size());
+            const bool half_cd = layout.ends_with("-hhs");
+            if (half_cd) layout.remove_suffix(4);
+            const bool kk = layout == "-kk", mk = layout == "-mk", mn = layout == "-mn";
+            if (layout.empty() || kk || mk || mn) {
+                using tensilelite::kernel::contiguous_axis;
+                const tensilelite::kernel::operand_layout operands{
+                    mk || mn ? contiguous_axis::free : contiguous_axis::reduction,
+                    kk || mk ? contiguous_axis::reduction : contiguous_axis::free,
+                };
+                return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial(operands, half_cd),
+                                       gridbased_comparison);
+            }
         }
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"
             || command == "--gfx1250-gridbased-hhs-throughput";
