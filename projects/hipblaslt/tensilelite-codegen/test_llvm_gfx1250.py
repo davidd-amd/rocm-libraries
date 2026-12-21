@@ -636,20 +636,24 @@ def check_gridbased_row0(args, work, expected, layout='kn', half_cd=False, nativ
                                     '--gfx1250-gridbased-row0', route, fixture, arm], check=True)
 
 
+HHS_ROW0_NATIVE_DIGESTS = {
+    'kn': '6b5c43eefc7ec2c099302c29fe178ab0c94eedf66f314a3a5a9d744554d68f5e',
+    'mk': '4518760d6c79d6e2a47d5ab7f6fef737a6ed4f32595aa2109c8472427e4686e7',
+    'mn': 'f804d7b8eb2735b74fa8f6d6ea077fe6fd6b6006763f2820688ed90737a7b5cb',
+    'kk': '5ef3af859a0781f7cc71fdd7d7b2c3a8f130cbbd046fa032bb6656938c263661',
+}
+
+
 def hhs_row0_enabled(args, layout):
-    axis_dma = {'kn': args.hhs_tensor_dma, 'mk': args.m_contiguous_a_tensor_dma}
-    return axis_dma[layout] and args.row0_tensor_dma and args.row0_clipped_spatial
+    axis_dma = args.hhs_tensor_dma if layout in ('kn', 'kk') else args.m_contiguous_a_tensor_dma
+    return axis_dma and args.row0_tensor_dma and args.row0_clipped_spatial
 
 
 def check_hhs_row0(args, work):
     layout = args.hhs_row0
     native = args.hhs_row0_native
     if native:
-        digests = {
-            'kn': '6b5c43eefc7ec2c099302c29fe178ab0c94eedf66f314a3a5a9d744554d68f5e',
-            'mk': '4518760d6c79d6e2a47d5ab7f6fef737a6ed4f32595aa2109c8472427e4686e7',
-        }
-        if sha256(native.read_bytes()).hexdigest() != digests[layout]:
+        if sha256(native.read_bytes()).hexdigest() != HHS_ROW0_NATIVE_DIGESTS[layout]:
             raise ValueError(f'{layout.upper()} HHS row 0 requires its pinned native image')
         notes = subprocess.run([args.llvm_readobj, '--notes', native], check=True, text=True, capture_output=True).stdout
     else:
@@ -780,7 +784,8 @@ def check_gridbased_grouped(args, work):
 
 
     check_gridbased_row0(args, work, expected)
-    for layout, diagnostic in (('kn', 'K/N'), ('mk', 'M/K')):
+    for layout in ('kn', 'mk', 'mn', 'kk'):
+        diagnostic = '/'.join(layout.upper())
         if hhs_row0_enabled(args, layout):
             continue
         unexpected = work / f'unconfigured-{layout}-hhs-row0.s'
@@ -806,7 +811,7 @@ def main():
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
     hhs_row0 = parser.add_mutually_exclusive_group()
-    hhs_row0.add_argument('--hhs-row0', choices=('kn', 'mk'))
+    hhs_row0.add_argument('--hhs-row0', choices=('kn', 'mk', 'mn', 'kk'))
     hhs_row0.add_argument('--kn-hhs-row0', action='store_const', const='kn', dest='hhs_row0')
     parser.add_argument('--hhs-row0-native', '--kn-hhs-row0-native', type=Path)
     parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop', 'ab-depth-overlap'),

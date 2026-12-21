@@ -980,10 +980,10 @@ inline constexpr std::array k1_gfx942_typed_requests{
 };
 
 constexpr auto k1_gfx942_scaled_fp8_request(std::string_view name, unsigned index, matrix_launch_field operand,
-                                            std::array<unsigned, 2> tile = {32, 16}) {
+                                            std::array<unsigned, 2> tile = {32, 16}, unsigned depth = 64) {
     auto profile = k1_gfx942_typed_request(name, index, tile, kernel::cd_format::f16,
         {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction},
-        64, {}, kernel::launch_restriction::grouped_single_split);
+        depth, {}, kernel::launch_restriction::grouped_single_split);
     auto& config = *profile.request.options;
     const bool fp8_a = operand == matrix_launch_field::a;
     config.operands.encodings[fp8_a ? 0 : 1] = kernel::operand_encoding::fp8_fnuz;
@@ -1002,9 +1002,23 @@ inline constexpr auto k1_gfx942_scaled_fp8_64x16_a_request =
 inline constexpr auto k1_gfx942_scaled_fp8_64x16_b_request =
     k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-b-scaled", 221, matrix_launch_field::b, {64, 16});
 
+inline constexpr auto k1_gfx942_scaled_fp8_64x16_a_depth32_request =
+    k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-a-scaled-depth32", 222, matrix_launch_field::a, {64, 16}, 32);
+
+inline constexpr auto k1_gfx942_scaled_fp8_64x16_b_depth32_request =
+    k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-b-scaled-depth32", 223, matrix_launch_field::b, {64, 16}, 32);
+
+inline constexpr auto k1_gfx942_scaled_fp8_64x16_a_depth128_request =
+    k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-a-scaled-depth128", 224, matrix_launch_field::a, {64, 16}, 128);
+
+inline constexpr auto k1_gfx942_scaled_fp8_64x16_b_depth128_request =
+    k1_gfx942_scaled_fp8_request("k1-64x16-mfma16-fp8-b-scaled-depth128", 225, matrix_launch_field::b, {64, 16}, 128);
+
 inline constexpr std::array k1_gfx942_scaled_fp8_requests{
     &k1_gfx942_scaled_fp8_b_request, &k1_gfx942_scaled_fp8_a_request,
     &k1_gfx942_scaled_fp8_64x16_a_request, &k1_gfx942_scaled_fp8_64x16_b_request,
+    &k1_gfx942_scaled_fp8_64x16_a_depth32_request, &k1_gfx942_scaled_fp8_64x16_b_depth32_request,
+    &k1_gfx942_scaled_fp8_64x16_a_depth128_request, &k1_gfx942_scaled_fp8_64x16_b_depth128_request,
 };
 
 constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {
@@ -1113,6 +1127,12 @@ inline constexpr auto k1_gfx1250_gridbased_kn_row0_hhs = gfx1250_256x128_request
 inline constexpr auto k1_gfx1250_gridbased_mk_row0_hhs = gfx1250_256x128_request(
     "k1-gfx1250-gridbased-mk-256x128-hhs", 78,
     {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}, kernel::cd_format::f16);
+inline constexpr auto k1_gfx1250_gridbased_mn_row0_hhs = gfx1250_256x128_request(
+    "k1-gfx1250-gridbased-mn-256x128-hhs", 79,
+    {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, kernel::cd_format::f16);
+inline constexpr auto k1_gfx1250_gridbased_kk_row0_hhs = gfx1250_256x128_request(
+    "k1-gfx1250-gridbased-kk-256x128-hhs", 80,
+    {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, kernel::cd_format::f16);
 inline constexpr std::array k1_gfx1250_grid_requests{
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hss", k1_gfx1250_gridbased_kn_hss_solution, {}, kernel::cd_format::f32),
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hhs", k1_gfx1250_gridbased_kn_hhs_solution, {}, kernel::cd_format::f16),
@@ -1134,6 +1154,8 @@ inline constexpr std::array k1_gfx1250_grid_requests{
     k1_gfx1250_gridbased_kk_row0_hss,
     k1_gfx1250_gridbased_kn_row0_hhs,
     k1_gfx1250_gridbased_mk_row0_hhs,
+    k1_gfx1250_gridbased_mn_row0_hhs,
+    k1_gfx1250_gridbased_kk_row0_hhs,
 };
 
 static_assert(k1_launch_argument_layout.slots.size()==29);

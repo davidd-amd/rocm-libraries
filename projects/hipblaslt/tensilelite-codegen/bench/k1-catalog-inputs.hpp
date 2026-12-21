@@ -468,6 +468,76 @@ inline constexpr auto gfx1250_gridbased_row0_kk = [] {
     experiment.profile_label = "gfx1250-kk-row0-device-alpha-profile";
     return experiment;
 }();
+inline constexpr std::array gfx1250_row0_hhs_full{
+    k0_bench::workload{"pinned-256x256-k128", 256, 256, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f, 8, 16},
+};
+inline constexpr std::array gfx1250_row0_hhs_kn_edge{
+    k0_bench::workload{"n129-k129", 256, 129, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 8, 16},
+};
+inline constexpr std::array gfx1250_row0_hhs_mk_edge{
+    k0_bench::workload{"m257-k129", 257, 128, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 7, 15},
+};
+inline constexpr std::array gfx1250_row0_hhs_corner{
+    k0_bench::workload{"m257-n129-k129", 257, 129, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 7, 15},
+};
+inline constexpr std::array gfx1250_row0_hhs_odd_a{
+    k0_bench::workload{"odd-a-pitch", 256, 256, 128, 1, 1, 0, 0, 0, 0.25f, 0.5f, 8, 16},
+};
+
+constexpr auto gfx1250_row0_hhs_cases(std::span<const k0_bench::workload> edge) {
+    return std::array{
+        register128_case{"full", gfx1250_row0_hhs_full},
+        register128_case{"edge", edge},
+        register128_case{"odd-a", gfx1250_row0_hhs_odd_a},
+        register128_case{.name = "mixed", .workloads = gfx1250_gridbased_host_alpha_mixed,
+                         .mixed_epilogue = true},
+    };
+}
+
+inline constexpr auto gfx1250_row0_hhs_kn_cases = gfx1250_row0_hhs_cases(gfx1250_row0_hhs_kn_edge);
+inline constexpr auto gfx1250_row0_hhs_mk_cases = gfx1250_row0_hhs_cases(gfx1250_row0_hhs_mk_edge);
+inline constexpr auto gfx1250_row0_hhs_corner_cases = gfx1250_row0_hhs_cases(gfx1250_row0_hhs_corner);
+
+constexpr auto gfx1250_row0_hhs_experiment(register128_experiment experiment, std::string_view label,
+                                          std::span<const register128_case> cases) {
+    experiment.kernel.half_cd = true;
+    experiment.profile_label = label;
+    experiment.cases = cases;
+    return experiment;
+}
+
+inline constexpr std::array gfx1250_row0_hhs_experiments{
+    std::pair{"kn", gfx1250_row0_hhs_experiment(gfx1250_gridbased_row0,
+        "gfx1250-kn-row0-hhs-profile", gfx1250_row0_hhs_kn_cases)},
+    std::pair{"mk", gfx1250_row0_hhs_experiment(gfx1250_gridbased_row0_mk,
+        "gfx1250-mk-row0-hhs-profile", gfx1250_row0_hhs_mk_cases)},
+    std::pair{"mn", gfx1250_row0_hhs_experiment(gfx1250_gridbased_row0_mn,
+        "gfx1250-mn-row0-hhs-profile", gfx1250_row0_hhs_corner_cases)},
+    std::pair{"kk", gfx1250_row0_hhs_experiment(gfx1250_gridbased_row0_kk,
+        "gfx1250-kk-row0-hhs-profile", gfx1250_row0_hhs_corner_cases)},
+};
+
+constexpr const register128_experiment* find_gfx1250_row0_hhs(std::string_view command) {
+    constexpr std::string_view prefix = "--gfx1250-gridbased-";
+    constexpr std::string_view suffix = "-hhs-row0";
+    if (!command.starts_with(prefix) || !command.ends_with(suffix))
+        return nullptr;
+    const auto layout = command.substr(prefix.size(), command.size() - prefix.size() - suffix.size());
+    for (const auto& [name, experiment] : gfx1250_row0_hhs_experiments)
+        if (layout == name)
+            return &experiment;
+    throw std::invalid_argument("expected a K/N, M/K, M/N, or K/K HHS row-0 layout");
+}
+
+static_assert(std::ranges::all_of(gfx1250_row0_hhs_experiments, [](const auto& entry) {
+    const auto& experiment = entry.second;
+    return experiment.kernel.workgroup_word(gfx1250_gridbased_compute_units) == 0x18010008
+        && experiment.kernel.half_cd && experiment.kernel.packet == argument_packet::full
+        && std::ranges::none_of(experiment.cases, [](const auto& fixture) {
+               return fixture.time || fixture.device_alpha;
+           });
+}));
+
 inline constexpr std::array gfx1250_gridbased_row0_aligned_cd{
     aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[0]),
     aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[1]),

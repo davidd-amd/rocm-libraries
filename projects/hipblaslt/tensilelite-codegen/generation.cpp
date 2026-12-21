@@ -243,12 +243,18 @@ result<const configuration*> resolve_configuration(const request& selection) {
         if (selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hhs.request.solution_index)
             return diagnostic{error_code::invalid_configuration,
                 "256x128 M/K HHS requires M-contiguous Tensor DMA, paired 256x128 Tensor DMA and spatial clipping"};
+        if (selection.solution_index == app::k1_gfx1250_gridbased_mn_row0_hhs.request.solution_index)
+            return diagnostic{error_code::invalid_configuration,
+                "256x128 M/N HHS requires M-contiguous Tensor DMA, paired 256x128 Tensor DMA and spatial clipping"};
 #endif
 #if !defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || !defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA) \
     || !defined(TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL)
         if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hhs.request.solution_index)
             return diagnostic{error_code::invalid_configuration,
                 "256x128 K/N HHS requires HHS Tensor DMA, paired 256x128 Tensor DMA and spatial clipping"};
+        if (selection.solution_index == app::k1_gfx1250_gridbased_kk_row0_hhs.request.solution_index)
+            return diagnostic{error_code::invalid_configuration,
+                "256x128 K/K HHS requires HHS Tensor DMA, paired 256x128 Tensor DMA and spatial clipping"};
 #endif
 #if !defined(TL_LLVM_GFX1250_K1_256X128_KK_DEVICE_ALPHA) || !defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA) \
     || !defined(TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL) || !defined(TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT)
@@ -335,7 +341,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
     const bool fixed_depth = expected->depth_u != app::k1_configuration.depth_u ||
-        expected->wave_fragments.size() > 1;
+        expected->wave_fragments.size() > 1 || expected->operands.mixed_fp8();
     const bool gfx942_mfma32_64x64 = gfx942_typed && expected->mfma == std::array{32u, 32u, 8u}
         && expected->macro_tile == std::array{64u, 64u};
     if (gfx942_mfma32_64x64 && config.depth_u != 32 && config.depth_u != 64)
@@ -830,7 +836,9 @@ result<generated> generate(const request& selection) {
                 selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hss.request.solution_index ||
                 selection.solution_index == app::k1_gfx1250_gridbased_kk_row0_hss.request.solution_index ||
                 selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hhs.request.solution_index ||
-                selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hhs.request.solution_index) {
+                selection.solution_index == app::k1_gfx1250_gridbased_mk_row0_hhs.request.solution_index ||
+                selection.solution_index == app::k1_gfx1250_gridbased_mn_row0_hhs.request.solution_index ||
+                selection.solution_index == app::k1_gfx1250_gridbased_kk_row0_hhs.request.solution_index) {
 #ifdef TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL
                 tensor_dma = grouped_tensor_dma::ab_depth_loop_clipped_spatial;
 #else

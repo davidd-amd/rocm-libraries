@@ -1,0 +1,16 @@
+native	mn	packed	full	65536	4120
+native	mn	packed	edge	33153	1959
+native	mn	packed	odd-a	65536	4120
+native	mn	packed	mixed	3846	950
+native	mn	external	full	65536	4120
+native	mn	external	edge	33153	1959
+native	mn	external	odd-a	65536	4120
+native	mn	external	mixed	3846	950
+native	kk	packed	full	65536	4120
+native	kk	packed	edge	33153	1959
+native	kk	packed	odd-a	65536	4120
+native	kk	packed	mixed	3846	950
+native	kk	external	full	65536	4120
+native	kk	external	edge	33153	1959
+native	kk	external	odd-a	65536	4120
+native	kk	external	mixed	3846	950

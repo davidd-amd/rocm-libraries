@@ -562,6 +562,12 @@ constexpr register128_comparison gridbased_comparison{
     "alternating-native-llvm", 2, 20, nullptr, true,
 };
 
+constexpr auto gfx1250_row0_hhs_comparison = [] {
+    auto comparison = gridbased_comparison;
+    comparison.verify_only = true;
+    return comparison;
+}();
+
 constexpr auto gfx950_release_v2_comparison = [] {
     auto comparison = gridbased_comparison;
     comparison.verify_only = true;
@@ -850,6 +856,9 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1)
+        if (const auto* experiment = k1_bench::find_gfx1250_row0_hhs(argv[1]))
+            return run_register128(argc, argv, *experiment, gfx1250_row0_hhs_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx950-release-v2")
         return run_register128(argc, argv, k1_bench::gfx950_release_v2, gfx950_release_v2_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row399-paired-read128")

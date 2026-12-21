@@ -423,11 +423,11 @@ The K/N FP32-output case also has a device correctness command that checks
 the shipped and LLVM images with identical packed and external records.
 [Run the pinned v2 comparison](gfx950-grouped-release-v2.md). [Run the FP16-output v2 comparison](gfx950-grouped-release-v2-hhs.md). [Run the K/K, M/N and M/K v2 comparisons](gfx950-grouped-release-v2-layouts.md).
 
-The named gfx1250 K/N and M/K HHS 256×128 profiles combine the existing
-Tensor DMA loop with FP16 C/D and host alpha. Both LTO builds match each
-pinned original on packed and external CPU replay, including the
-256×256×128 catalog case, odd-pitch fallback and clipped K129.
-[K/N HHS row 0](gfx1250-k1-kn-hhs-row0.md) · [M/K HHS row 0](gfx1250-k1-mk-hhs-row0.md)
+All four named gfx1250 HHS 256×128 layouts share the Tensor DMA loop,
+FP16 C/D and host alpha. Both LTO builds match the pinned originals on
+packed and external CPU replay, including odd-pitch fallback and
+clipped K129.
+[K/N](gfx1250-k1-kn-hhs-row0.md) · [M/K](gfx1250-k1-mk-hhs-row0.md) · [M/N and K/K](gfx1250-k1-mn-kk-hhs-row0.md)
 
 The original writer and standalone generator both emit version 3 for
 gfx942 HSS solution 6. All 29 launch argument records match. Both linked
@@ -448,10 +448,18 @@ the two grouped routes. The native row changes SourceSwap and the store
 schedule. The generated profiles retain their row 35 assembly and
 launch fields. [Row 258 native and LLVM receipts](gfx942-k1-fp8-row258-native.tsv)
 
+The 32×16 comparisons also cover distinct record-level A/B and M-row
+scales, FP16 and FP32 bias, ReLU and Clamp. A late mutation changes the
+second record's activation and leaves the first record and guards intact.
+[Mixed epilogue fixtures and proof](gfx942-k1-fp8-epilogue.md)
+
 The same grouped FP8 launch and output code also builds 64×16 DepthU64
 profiles for FP8 on either side. Each compares against both native
 SourceSwap settings through packed and external records in both LTO modes.
-[64×16 FP8 comparison](gfx942-k1-fp8-64x16.md)
+[64×16 DepthU64 comparison](gfx942-k1-fp8-64x16.md)
+The same builder also covers pinned DepthU32 and DepthU128 solutions
+on both operand sides. The DepthU128 code uses scalar register spills
+through vector lanes and has zero private scratch. [DepthU32 and DepthU128](gfx942-k1-fp8-64x16-depths.md)
 
 ## Ordinary gfx950 tiles drawn from Origami geometry
 

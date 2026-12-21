@@ -582,9 +582,61 @@ The four timed fixtures use device alpha and K128. Each is verified before sampl
 
 The odd A pitch selects scalar staging in LLVM. All aligned cases use paired DMA and exact in-range accesses. The two generated images use 690 VGPRs, 107 SGPRs and 96 KiB LDS, with 26/38 reported SGPR spills and zero private scratch. Native uses 894 VGPRs, 72 SGPRs and 224 KiB LDS. GPU timings are pending.
 
+## Verify gfx1250 256×128 grouped FP16 output
+
+Run the paired native/LLVM verification on gfx1250 before any performance study. All four layouts use the original 144-byte v3 packet, host alpha, FP16 C/D and 128 threads. The K/K HHS request uses the same host-alpha contract as the other three layouts. The separate K/K HSS device-alpha comparison above uses different argument handling.
+
+The verification command checks both packed and external argument records, exact FP16 output bytes, D padding, allocation guards and record integrity. It checks a two-workgroup full problem, a clipped spatial edge with a K129 tail, an odd-A-pitch fallback and mixed scale/bias/activation with a null-input alpha-zero record. It checks all four exact writer images and eight LLVM images before launching and publishes the complete receipt only after all 128 checks succeed.
+
+| Layout | Source row-0 UID | Clipped fixture |
+|---|---|---|
+| K/N | `0uU7R8qF2vcH` | M256×N129×K129 |
+| M/K | `0uU7R8YD1yui` | M257×N128×K129 |
+| M/N | `0uU7R8GbxpjA` | M257×N129×K129 |
+| K/K | `0uU7R9Ctvxac` | M257×N129×K129 |
+
+Build `generator-llvm-ordinary` with pinned ROCm 7.2.4 LLVM 22, optimizer level 2 and scalar software staging in two build directories, using `TL_ENABLE_LLVM_LTO=OFF` and `ON`. Enable all four options below in both builds. Set `TL_LLVM_GFX1250_K1_TENSOR_DMA=off` and `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF`. The command below assumes you saved the next section's reference capture block as `capture-reference.sh`, set its `WRITER_TREE` and optional `WRITER_PYTHON`, and ran from the TensileLite codegen directory.
+
+- `TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA=ON`
+- `TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL=ON`
+- `TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA=ON`
+- `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=ON`
+
+```sh
+set -euo pipefail
+: "${BUILD_OFF:?Set BUILD_OFF to the LTO-off build directory}"
+: "${BUILD_ON:?Set BUILD_ON to the LTO-on build directory}"
+rocm=${ROCM_PATH:-/opt/rocm-7.2.4}
+llvm=${LLVM_BIN:-$rocm/lib/llvm/bin}
+images=$(mktemp -d)
+export LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+for layout in kn mk mn kk; do
+    WRITER_LAYOUT="$layout-row0" WRITER_PRECISION=hhs REFERENCE_DIR="$images/$layout" bash capture-reference.sh
+    for mode in off on; do
+        build=$BUILD_OFF
+        if [[ $mode == on ]]; then build=$BUILD_ON; fi
+        dir="$images/$layout/$mode"
+        mkdir -p "$dir"
+        "$build/generator-llvm-ordinary" --emit-config "k1-gfx1250-gridbased-$layout-256x128-hhs" \
+            --target gfx1250 --output "$dir/llvm.s"
+        "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj "$dir/llvm.s" -o "$dir/llvm.o"
+        "$llvm/ld.lld" -shared --no-undefined "$dir/llvm.o" -o "$dir/llvm.hsaco"
+    done
+done
+"${CXX:-/usr/bin/clang++-20}" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+    -isystem "$rocm/include" bench/k1-bench.cpp -L"$rocm/lib" -L"$rocm/lib64" \
+    -lhipblaslt -lamdhip64 -o "$images/k1-bench"
+HIP_VISIBLE_DEVICES="${HIP_DEVICE:-0}" python3 -B bench/verify-gfx1250-hhs-row0.py \
+    --bench "$images/k1-bench" --llvm-readobj "$llvm/llvm-readobj" --images "$images" \
+    > "$images/verification.tsv"
+tail -n 1 "$images/verification.tsv"
+```
+
+The final line must be `campaign_complete`. The receipt includes the device and both loaded ELF symbols for each layout and LTO combination. Successful host compilation and CPU model checks are recorded. Physical-device verification of these four HHS rows is pending.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or use `WRITER_LAYOUT=kn-row0`, `kk-row0`, `mn-row0` or `mk-row0` with HSS for a 256×128 source.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or use `WRITER_LAYOUT=kn-row0`, `kk-row0`, `mn-row0` or `mk-row0` with HSS or HHS for a 256×128 source.
 
 ```sh
 set -euo pipefail
@@ -664,7 +716,31 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0
         assembly_hash=31660862916f21e885883502dca2fe800dff510ff410442e9349bc20d5ec4dfb
         image_hash=d2c41242f6ab5b7cfd08c529bcb879d6c4fe9314254b5c57fe9e5e8caab50aa3 ;;
-    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|kk-row0|mn-row0|mk-row0 with hss\n' >&2; exit 1 ;;
+    kn-row0/hhs) operand_a=Alik; operand_b=Bjlk
+        source_index=0
+        uid=0uU7R8qF2vcH
+        catalog_hash=f611f8e04c9b688afecdd6bb8334b65ad660cebfc1e8674338f417a199bbba29
+        assembly_hash=e8e71a0f05dd159b2f794a3b0c59c0c98e11bd84ea636331588e1cfa0ddf73b0
+        image_hash=6b5c43eefc7ec2c099302c29fe178ab0c94eedf66f314a3a5a9d744554d68f5e ;;
+    mk-row0/hhs) operand_a=Ailk; operand_b=Bljk
+        source_index=0
+        uid=0uU7R8YD1yui
+        catalog_hash=8fba42b755e6ca3fc2c26fe23cbf85b6b911ac6af19656c9583ee1267415a00c
+        assembly_hash=0adb2b4739dafa657aa109e1accccbf4d4cd9bc4b8bfa6cf8860e4cf837b924f
+        image_hash=4518760d6c79d6e2a47d5ab7f6fef737a6ed4f32595aa2109c8472427e4686e7 ;;
+    mn-row0/hhs) operand_a=Ailk; operand_b=Bjlk
+        source_index=0
+        uid=0uU7R8GbxpjA
+        catalog_hash=0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0
+        assembly_hash=61b7c330d3ccd6f4ac712872056538c81e0a07b010f855183fc334228f8a4704
+        image_hash=f804d7b8eb2735b74fa8f6d6ea077fe6fd6b6006763f2820688ed90737a7b5cb ;;
+    kk-row0/hhs) operand_a=Alik; operand_b=Bljk
+        source_index=0
+        uid=0uU7R9Ctvxac
+        catalog_hash=f6835e36cede82bd1fea58215455d2854c340716dd82837e09d15df625c5a5d3
+        assembly_hash=fc9717e1a5b7c84db774df57d366ce6e588f89f93672e109e07c7cf13827b37d
+        image_hash=5ef3af859a0781f7cc71fdd7d7b2c3a8f130cbbd046fa032bb6656938c263661 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|kk-row0|mn-row0|mk-row0 with hss|hhs\n' >&2; exit 1 ;;
 esac
 catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
@@ -703,8 +779,14 @@ else:
     expected = 2
 normalized, count = re.subn(pattern, r'\1', assembly, flags=re.M)
 assert count == expected
-normalized, count = re.subn(r'^(v_cvt_f16_f32 +v\d+)\.l(?=,\s)', r'\1', normalized, flags=re.M)
-assert count == (16 if sys.argv[5] == 'hhs' else 0)
+if source_index == 0 and sys.argv[5] == 'hhs':
+    pattern = r'^(v_cvt_f16_f32 +v\[[0-9]+-256\])\.l(?=, v\[260-256\]\s+// convert C to fp16$)'
+    expected = 512
+else:
+    pattern = r'^(v_cvt_f16_f32 +v\d+)\.l(?=,\s)'
+    expected = 16 if sys.argv[5] == 'hhs' else 0
+normalized, count = re.subn(pattern, r'\1', normalized, flags=re.M)
+assert count == expected
 (work / 'normalized.s').write_text(normalized)
 PY
 assembly_file=original.s

@@ -4,6 +4,7 @@
 """Verify gfx942 and gfx90a grouped catalog intake and the standalone launch ABI."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -2309,35 +2310,121 @@ def verify_grouped_bf16_mfma32(args, work, reference):
             raise ValueError(f"gfx942 grouped BF16 MFMA32 accepted {qualifiers}")
 
 
-def verify_grouped_fp8(args, work, side, rows=32):
+FP8_NATIVE_HASHES = {
+    "a": {
+        3: "95d1b7080f13b96fc340a86f8d0eb089e7a436924441f10974a954bb9f8c6173",
+        35: "a509df6efc2f6d3cf7062bb66dfc258de67545b7f608bed5aea31c3d08312311",
+        69: "5958d783bf49b998a278336171616785d7bff8d53620cd53143324bcb0299f55",
+        258: "d2296dee79e2838c42828b285578bb8eb52a5d2861fab103b048f49495d65351",
+    },
+    "b": {
+        3: "f1bca6aab177251fcaa64f2037fce8f0c3d9e308e27a86817234436aa92ae8e0",
+        35: "25087bbac57ddf6322692a72046df91d22cf5c0414d916e126223c085de867c5",
+        69: "6ed8d3e216e9e115b7c4f55bf19eed8b0919f0a306614656aff2391b5f37d402",
+        258: "52e255812722748850ab09db5a40c379f0c01501e375b19b9396799ec55c881c",
+    },
+}
+
+
+def fp8_linked_symbol(args, image, expected):
+    dump = subprocess.check_output([args.llvm_readobj, "--notes", image], text=True)
+    linked = metadata_contract(dump)
+    fields = ("kernarg_segment_size", "kernarg_segment_align", "max_flat_workgroup_size", "wavefront_size")
+    if (linked["version"] != expected["version"] or linked["args"] != expected["args"]
+            or any(linked["kernel"][field] != expected["kernel"][field] for field in fields)):
+        raise ValueError(f"{image} changed the 160-byte gfx942 FP8 launch contract")
+    return linked["kernel"]["name"]
+
+
+def verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, depth):
+    objects = [source.with_suffix(".o") for source in (first, repeat)]
+    images = [obj.with_suffix(".hsaco") for obj in objects]
+    native_images = []
+    if args.fp8_native_dir:
+        native_rows = {(32, 64): (35, 258), (64, 32): (3,), (64, 128): (69,)}[rows, depth]
+        for row in native_rows:
+            pin = FP8_NATIVE_HASHES[side][row]
+            image = args.fp8_native_dir / f"row{row}-{side}.hsaco"
+            if sha256(image.read_bytes()).hexdigest() != pin:
+                raise ValueError(f"{image} is not the pinned gfx942 FP8 row {row}, operand {side.upper()}")
+            native_images.append(image)
+    for obj, image in zip(objects, images):
+        subprocess.run([args.ld_lld, "-shared", "--no-undefined", obj, "-o", image], check=True)
+    require_equal_bytes(images[0].read_bytes(), images[1].read_bytes(), "gfx942 FP8 linked code objects")
+
+    fault_counts = {"a": (1343, 1339), "b": (1302, 1295)}[side]
+    env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+    samples = ("aligned", "tail")
+    if rows == 32:
+        fixture, depth_option = "--gfx942-k1-fp8-row35-native", []
+        samples += ("epilogue-tail", "epilogue-late-fault")
+    else:
+        fixture, depth_option = "--gfx942-k1-fp8-64x16-native", [str(depth)]
+    for image in (images[0], *native_images):
+        symbol = fp8_linked_symbol(args, image, expected)
+        for sample in samples:
+            aligned = sample == "aligned"
+            m, n, k, batches = (rows, 16, depth, 1) if aligned else (rows + 8, 19, 2 * depth + 1, 2)
+            shape = f"{m}x{n}x{k}"
+            cells, padding = m * n * batches * 2, 288 if aligned else 672
+            for route, stride, altered in zip(("packed", "external"), (44, 0), fault_counts):
+                command = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol,
+                           fixture, sample, route, side, *depth_option]
+                output = subprocess.check_output(command, env=env, text=True)
+                receipts = [
+                    f"{route} FNUZ {side.upper()} {shape}, {batches} batches per record: "
+                    f"{cells} exact FP16 D, {padding} untouched padding slots, "
+                    "32 D guard slots, and both records with guards match",
+                ]
+                if sample.startswith("epilogue-"):
+                    receipts.append("M-row alpha vectors, FP32/FP16 D-row bias and ReLU/Clamp, "
+                                    f"bias batch stride {stride}")
+                if sample == "epilogue-late-fault":
+                    receipts.append(f"Dropped Clamp changed {altered} active D slots in the second record only")
+                if output.splitlines() != receipts:
+                    raise ValueError(f"{image} {sample} {route} returned unexpected replay results\n{output}")
+                print(output, end="")
+
+
+def verify_grouped_fp8(args, work, side, rows=32, depth=64):
     reference = metadata_contract(assemble(args, args.reference, work / "fp8-reference.o"))
     workgroup_size = rows * 4
-    lds_bytes = {32: 15104, 64: 27648}[rows]
+    lds_bytes = {(32, 64): 15104, (64, 32): 13824, (64, 64): 27648, (64, 128): 55296}[rows, depth]
     expected = gfx942_fp8_metadata(reference, side, 160, workgroup_size, scaled=True)
     if expected["version"] != 3 or len(expected["args"]) != 31:
         raise ValueError("gfx942 grouped scaled FP8 requires 31 v3 launch fields")
 
     profile = f"k1-{rows}x16-mfma16-fp8-{side}-scaled"
+    if depth != 64:
+        profile += f"-depth{depth}"
     command = [args.program, "--emit-config", profile, "--target"]
     first, repeat = (work / f"gfx942-grouped-fp8-{attempt}.s" for attempt in ("first", "repeat"))
     for output in (first, repeat):
         subprocess.run([*command, "gfx942", "--output", output], check=True)
     assembly = verify_cdna_pair(args, first, repeat, expected, 160, lds_bytes, target="gfx942",
-                                require_spill_free=True)
+                                require_spill_free=depth != 128)
+    if depth == 128:
+        observed = metadata_contract(subprocess.check_output(
+            [args.llvm_readobj, "--notes", first.with_suffix(".o")], text=True))
+        if any(int(observed["kernel"][field]) for field in ("private_segment_fixed_size", "vgpr_spill_count")):
+            raise ValueError("gfx942 grouped DepthU128 FP8 allocated private scratch or spilled vector registers")
     if b"global_load_ubyte" not in assembly or b"v_cvt_f32_fp8" not in assembly:
         raise ValueError(f"gfx942 grouped FP8 {side.upper()} must load one-byte values and widen FNUZ before MFMA")
 
     rejected = work / "gfx942-grouped-fp8-rejected.s"
     invalid_requests = (
         ("gfx90a", ()), ("gfx950", ()),
-        ("gfx942", ("--prefetch", "1")), ("gfx942", ("--depth-u", "128")),
+        ("gfx942", ("--prefetch", "1")),
         ("gfx942", ("--operand-layout", "b-k")), ("gfx942", ("--cd-format", "bf16")),
         ("gfx942", ("--narrow-split-workspace", "2")),
     )
-    for target, options in invalid_requests:
+    wrong_depths = tuple(("gfx942", ("--depth-u", str(other))) for other in (32, 64, 128) if other != depth)
+    for target, options in (*invalid_requests, *wrong_depths):
         result = subprocess.run([*command, target, "--output", rejected, *options], capture_output=True)
         if result.returncode == 0 or rejected.exists():
             raise ValueError(f"gfx942 grouped FP8 accepted {target} {options}")
+    if args.rocjitsu_runner:
+        verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, depth)
 
 
 def main():
@@ -2350,14 +2437,26 @@ def main():
     mode.add_argument("--grouped-fp8", action="store_true")
     mode.add_argument("--grouped-fp8-a", action="store_true")
     mode.add_argument("--grouped-fp8-64x16", choices=("a", "b"))
+    parser.add_argument("--fp8-depth", choices=(32, 128), type=int)
     add_gfx90a_replay_arguments(parser)
+    parser.add_argument("--fp8-native-dir", type=lambda value: Path(value).resolve())
     args = parser.parse_args()
-    validate_gfx90a_replay_arguments(parser, args)
+    if args.fp8_depth is not None and not args.grouped_fp8_64x16:
+        parser.error("--fp8-depth requires --grouped-fp8-64x16")
+    fp8_replay = args.grouped_fp8 or args.grouped_fp8_a or args.fp8_depth is not None
+    if fp8_replay:
+        replay_inputs = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
+        if (any(replay_inputs) or args.fp8_native_dir) and (not all(replay_inputs) or args.target != "gfx942"):
+            parser.error("gfx942 grouped FP8 replay requires --target gfx942, --rocjitsu-runner, --rocjitsu-config and --ld-lld")
+    else:
+        if args.fp8_native_dir or (args.grouped_fp8_64x16 and args.rocjitsu_runner):
+            parser.error("FP8 replay requires a 32x16 profile or a 64x16 profile with --fp8-depth 32 or 128")
+        validate_gfx90a_replay_arguments(parser, args)
     with TemporaryDirectory(prefix="tl-k1-yaml-") as work:
         if args.grouped_mfma32:
             verify_grouped_mfma32(args, Path(work))
         elif args.grouped_fp8_64x16:
-            verify_grouped_fp8(args, Path(work), args.grouped_fp8_64x16, rows=64)
+            verify_grouped_fp8(args, Path(work), args.grouped_fp8_64x16, rows=64, depth=args.fp8_depth or 64)
         elif args.grouped_fp8 or args.grouped_fp8_a:
             verify_grouped_fp8(args, Path(work), "a" if args.grouped_fp8_a else "b")
         elif args.target == "gfx90a":

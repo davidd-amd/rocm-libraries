@@ -23,6 +23,19 @@ if(TL_ROCJITSU_GFX90A_RUNNER OR TL_ROCJITSU_GFX90A_CONFIG)
         message(FATAL_ERROR "gfx90a rocJitsu tests require assembly checks, the LLVM SDK and LDS pilot, a runner, and a simulator configuration")
     endif()
 endif()
+set(TL_ROCJITSU_GFX942_RUNNER "" CACHE FILEPATH "Shared GEMM rocJitsu runner with the gfx942 grouped FP8 fixture")
+set(TL_ROCJITSU_GFX942_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx942")
+set(TL_ROCJITSU_GFX942_K1_FP8_REFERENCE_DIR "" CACHE PATH "Optional pinned gfx942 FP8 row35-a/b and row258-a/b HSACOs")
+if(TL_ROCJITSU_GFX942_RUNNER OR TL_ROCJITSU_GFX942_CONFIG OR TL_ROCJITSU_GFX942_K1_FP8_REFERENCE_DIR)
+    if(NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
+            AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
+            AND EXISTS "${TL_ROCJITSU_GFX942_RUNNER}" AND EXISTS "${TL_ROCJITSU_GFX942_CONFIG}"))
+        message(FATAL_ERROR "gfx942 grouped FP8 replay requires assembly checks, the LLVM SDK and LDS pilot, a runner, and a simulator configuration")
+    endif()
+    if(TL_ROCJITSU_GFX942_K1_FP8_REFERENCE_DIR AND NOT IS_DIRECTORY "${TL_ROCJITSU_GFX942_K1_FP8_REFERENCE_DIR}")
+        message(FATAL_ERROR "gfx942 grouped FP8 reference directory does not exist")
+    endif()
+endif()
 set(TL_ROCJITSU_GFX950_RUNNER "" CACHE FILEPATH "Optional shared GEMM rocJitsu runner for gfx950")
 set(TL_ROCJITSU_GFX950_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx950")
 set(TL_ROCJITSU_GFX950_K1_RELEASE_V2_IMAGE "" CACHE FILEPATH "Optional pinned ROCm 7.2.4 gfx950 K1 solution 478706 image")
@@ -58,6 +71,8 @@ set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay e
 set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
 set(TL_GFX1250_K1_KN_HHS_ROW0_NATIVE "" CACHE FILEPATH "Pinned gfx1250 K/N HHS row-0 native image")
 set(TL_GFX1250_K1_MK_HHS_ROW0_NATIVE "" CACHE FILEPATH "Pinned gfx1250 M/K HHS row-0 native image")
+set(TL_GFX1250_K1_MN_HHS_ROW0_NATIVE "" CACHE FILEPATH "Pinned gfx1250 M/N HHS row-0 native image")
+set(TL_GFX1250_K1_KK_HHS_ROW0_NATIVE "" CACHE FILEPATH "Pinned gfx1250 K/K HHS row-0 native image")
 set(TL_ROCJITSU_GFX1250_CONVERTER "" CACHE FILEPATH "Optional original gfx1250 split-K converter")
 set(TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER "" CACHE FILEPATH "Optional pinned gfx1250 row 246 converter")
 set(TL_ROCJITSU_GFX1250_ROW30_MAIN "" CACHE FILEPATH "Optional pinned gfx1250 row 30 main code object")
@@ -241,7 +256,9 @@ if(NOT TL_LLVM_GFX1250_K1_TENSOR_DMA STREQUAL "off" OR NOT TL_LLVM_GFX1250_K1_KK
 endif()
 set(tl_gfx1250_hhs_row0_kn ${TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA})
 set(tl_gfx1250_hhs_row0_mk ${TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA})
-foreach(layout kn mk)
+set(tl_gfx1250_hhs_row0_mn ${TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA})
+set(tl_gfx1250_hhs_row0_kk ${TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA})
+foreach(layout kn mk mn kk)
     string(TOUPPER "${layout}" upper)
     set(native "${TL_GFX1250_K1_${upper}_HHS_ROW0_NATIVE}")
     if(native AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND tl_gfx1250_hhs_row0_${layout}
@@ -888,7 +905,38 @@ if(BUILD_TESTING)
                 foreach(side a b)
                     add_test(NAME llvm-k1-gfx942-grouped-fp8-64x16-${side}
                         COMMAND ${grouped_fp8_test} --grouped-fp8-64x16 ${side})
+                    foreach(depth 32 128)
+                        set(fp8_test llvm-k1-gfx942-grouped-fp8-64x16-${side}-depth${depth})
+                        add_test(NAME ${fp8_test} COMMAND ${grouped_fp8_test}
+                            --grouped-fp8-64x16 ${side} --fp8-depth ${depth})
+                        set_tests_properties(${fp8_test} PROPERTIES LABELS "integration;cpu-assembly")
+                    endforeach()
                 endforeach()
+                if(TL_ROCJITSU_GFX942_RUNNER)
+                    find_program(TL_LLVM_GFX942_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
+                        NO_DEFAULT_PATH REQUIRED)
+                    set(gfx942_fp8_replay_args
+                        --rocjitsu-runner "${TL_ROCJITSU_GFX942_RUNNER}"
+                        --rocjitsu-config "${TL_ROCJITSU_GFX942_CONFIG}" --ld-lld "${TL_LLVM_GFX942_LLD}")
+                    foreach(side a b)
+                        foreach(depth 32 128)
+                            set(fp8_replay_test llvm-k1-gfx942-grouped-fp8-64x16-${side}-depth${depth}-replay)
+                            add_test(NAME ${fp8_replay_test} COMMAND ${grouped_fp8_test}
+                                --grouped-fp8-64x16 ${side} --fp8-depth ${depth} ${gfx942_fp8_replay_args})
+                            set_tests_properties(${fp8_replay_test} PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        endforeach()
+                    endforeach()
+                    if(TL_ROCJITSU_GFX942_K1_FP8_REFERENCE_DIR)
+                        list(APPEND gfx942_fp8_replay_args
+                            --fp8-native-dir "${TL_ROCJITSU_GFX942_K1_FP8_REFERENCE_DIR}")
+                    endif()
+                    add_test(NAME llvm-k1-gfx942-grouped-fp8-replay-a
+                        COMMAND ${grouped_fp8_test} --grouped-fp8-a ${gfx942_fp8_replay_args})
+                    add_test(NAME llvm-k1-gfx942-grouped-fp8-replay-b
+                        COMMAND ${grouped_fp8_test} --grouped-fp8 ${gfx942_fp8_replay_args})
+                    set_tests_properties(llvm-k1-gfx942-grouped-fp8-replay-a llvm-k1-gfx942-grouped-fp8-replay-b
+                        PROPERTIES LABELS "integration;cpu;rocjitsu")
+                endif()
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
                     llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel
                     llvm-k1-gfx90a-catalog llvm-k1-gfx942-catalog llvm-k1-grouped-mfma32
@@ -1121,7 +1169,7 @@ if(BUILD_TESTING)
                             if(TL_LLVM_GFX1250_K1_256X128_KK_DEVICE_ALPHA)
                                 list(APPEND gfx1250_grouped_args --row0-kk-device-alpha)
                             endif()
-                            foreach(layout kn mk)
+                            foreach(layout kn mk mn kk)
                                 if(NOT (tl_gfx1250_hhs_row0_${layout} AND TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
                                         AND TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL))
                                     continue()

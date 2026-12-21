@@ -676,10 +676,13 @@ struct mixed_fp8_geometry {
 inline constexpr mixed_fp8_geometry fp8_32x16{{32,16,128},64};
 inline constexpr mixed_fp8_geometry fp8_64x16{{64,16,256},128};
 
+enum class grouped_fp8_output { plain, mixed, late_activation_fault };
+
 struct fp8_epilogue_case {
     bool scalar_scales = false;
     std::optional<float> a, b;
     bool order_probe = false;
+    grouped_fp8_output grouped_output = grouped_fp8_output::plain;
 };
 
 std::vector<std::byte> fp8_grouped_records(
@@ -760,6 +763,42 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     auto second_expected = grouped_route ? d : std::vector<float>{};
     constexpr float second_scale_a = 0.5f, second_scale_b = 2.0f;
     const float second_alpha = (alpha * second_scale_a) * second_scale_b;
+    const bool mixed_output = epilogue.grouped_output != grouped_fp8_output::plain;
+    const bool late_fault = epilogue.grouped_output == grouped_fp8_output::late_activation_fault;
+    if (mixed_output && !grouped_route)
+        throw std::invalid_argument("mixed FP8 epilogues require grouped records");
+
+    constexpr std::array<std::uint64_t, 2> row_scale_addresses{0x580000, 0x581000};
+    constexpr std::array<std::uint64_t, 2> bias_addresses{0x590000, 0x591000};
+    constexpr std::array bias_formats{matrix_storage::f32, matrix_storage::f16};
+    constexpr float clamp_min = -0.75f, clamp_max = 1.5f;
+    // Public external byte 164 is reserved. Zero means this bias is shared across batches.
+    const unsigned bias_stride = grouped_route == k1_bench::route::packed ? m + 4 : 0;
+    std::array<std::vector<float>, 2> row_scales, biases;
+    if (mixed_output) {
+        for (unsigned record = 0; record < row_scales.size(); ++record) {
+            row_scales[record].resize(m);
+            biases[record].resize(bias_stride ? batches * bias_stride : m, guard);
+            for (unsigned row = 0; row < m; ++row) {
+                row_scales[record][row] = 0.25f * (1 + (row*3 + record*2) % 7);
+                for (unsigned batch = 0; batch < (bias_stride ? batches : 1u); ++batch) {
+                    const auto value = static_cast<int>((row*5 + batch*3 + record*4) % 13) - 6;
+                    biases[record][batch*bias_stride + row] = 0.125f * value;
+                }
+            }
+        }
+    }
+    const auto output = [&](unsigned record, unsigned batch, unsigned row, float product, float cv,
+                            bool apply_activation) {
+        if (!mixed_output)
+            return rounded_output(product + cv*beta, matrix_storage::f16);
+        const float scaled = product * row_scales[record][row];
+        const float result = std::fma(cv, beta, scaled) + biases[record][batch*bias_stride + row];
+        const float activated = !apply_activation ? result :
+            record == 0 ? std::max(result, 0.0f) : std::clamp(result, clamp_min, clamp_max);
+        return rounded_output(activated, matrix_storage::f16);
+    };
+    auto fault_expected = late_fault ? d : std::vector<float>{};
     for (unsigned batch = 0; batch < batches; ++batch)
         for (unsigned column = 0; column < n; ++column)
             for (unsigned row = 0; row < m; ++row) {
@@ -775,9 +814,11 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
                     ? 0.0f : k0_bench::c_value(batch, row, column);
                 c[batch*batch_c + row + column*ld_c] = cv;
                 const auto slot = padding + batch*batch_d + row + column*ld_d;
-                expected[slot] = rounded_output(effective_alpha * dot + cv*beta, matrix_storage::f16);
+                expected[slot] = output(0, batch, row, effective_alpha * dot, cv, true);
                 if (grouped_route)
-                    second_expected[slot] = rounded_output(second_alpha * dot + cv*beta, matrix_storage::f16);
+                    second_expected[slot] = output(1, batch, row, second_alpha * dot, cv, true);
+                if (late_fault)
+                    fault_expected[slot] = output(1, batch, row, second_alpha * dot, cv, false);
             }
     auto& narrow = fp8_a ? a_narrow : b_narrow;
     auto& half = fp8_a ? a_half : b_half;
@@ -815,11 +856,34 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
             throw std::invalid_argument("grouped FP8 replay requires both scale values and correct inputs");
         auto second = common;
         second.d = second_d_base + padding * sizeof(std::uint16_t);
-        const std::array inputs{common, second};
+        std::array inputs{common, second};
+        if (mixed_output) {
+            k0_bench::store_epilogue(inputs[0], {
+                .scale=row_scale_addresses[0], .bias=bias_addresses[0], .bias_type=0,
+                .bias_stride=bias_stride, .activation_type=static_cast<unsigned>(k0_bench::Activation::Relu)});
+            k0_bench::store_epilogue(inputs[1], {
+                .scale=row_scale_addresses[1], .bias=bias_addresses[1], .bias_type=4,
+                .bias_stride=bias_stride,
+                .activation_alpha=late_fault ? 0.0f : clamp_min,
+                .activation_beta=late_fault ? 0.0f : clamp_max,
+                .activation_type=static_cast<unsigned>(late_fault ? k0_bench::Activation::None : k0_bench::Activation::Clamp)});
+        }
         const k1_bench::grouped_launch grouped(inputs, *grouped_route, {rows, columns});
         const std::array scales{scale_pointers,
             std::array{scale_base + 2*sizeof(float), scale_base + 3*sizeof(float)}};
         const auto records = fp8_grouped_records(grouped, scales);
+        if (mixed_output && *grouped_route == k1_bench::route::external) {
+            using field = tensilelite::codegen::ExternalField;
+            constexpr auto stride_offset = k1_bench::external_layout.field(field::stride_bias).offset;
+            static_assert(stride_offset == 164);
+            for (unsigned record = 0; record < grouped.count; ++record) {
+                std::uint32_t reserved;
+                std::memcpy(&reserved, records.data() + record*k1_bench::external_layout.stride + stride_offset,
+                            sizeof(reserved));
+                if (reserved != 0)
+                    throw std::runtime_error("grouped FP8 external reserved field must be zero");
+            }
+        }
         guarded_records.resize(records.size() / sizeof(std::uint32_t) + 2 * records_guard.size());
         std::ranges::copy(records_guard, guarded_records.begin());
         std::memcpy(guarded_records.data() + records_guard.size(), records.data(), records.size());
@@ -844,6 +908,11 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
         if (grouped_route) {
             const std::array scales{scale_values[0], scale_values[1], second_scale_a, second_scale_b};
             upload(std::as_bytes(std::span(scales)), scale_base);
+            if (mixed_output)
+                for (unsigned record = 0; record < row_scales.size(); ++record) {
+                    upload_output(upload, row_scales[record], row_scale_addresses[record], matrix_storage::f32);
+                    upload_output(upload, biases[record], bias_addresses[record], bias_formats[record]);
+                }
             upload_output(upload, d, second_d_base, matrix_storage::f16);
             upload(std::as_bytes(std::span(guarded_records)), records_base - records_guard_bytes);
         } else if (epilogue.scalar_scales) {
@@ -863,10 +932,14 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
                     const auto address = output_addresses[record] + i * sizeof(std::uint16_t);
                     const auto observed = read_narrow_output_bits(read, address);
                     const auto want = encode_narrow(expected_outputs[record][i], matrix_storage::f16);
-                    if (observed != want)
+                    const auto submitted = late_fault && record == 1
+                        ? encode_narrow(fault_expected[i], matrix_storage::f16) : want;
+                    if (observed != submitted)
                         throw std::runtime_error("grouped FP8 record " + std::to_string(record)
                             + " D mismatch at slot " + std::to_string(i) + ": expected FP16 bits "
-                            + std::to_string(want) + ", observed " + std::to_string(observed));
+                            + std::to_string(submitted) + ", observed " + std::to_string(observed));
+                    if (submitted != want)
+                        ++differing;
                 }
             return;
         }
@@ -886,10 +959,17 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     if (grouped_route) {
         const std::size_t cells = m*n*batches;
         const auto route = *grouped_route == k1_bench::route::packed ? "packed" : "external";
+        if (late_fault && differing == 0)
+            throw std::runtime_error("dropping activation from the second grouped FP8 record changed no output");
         std::cout << route << " FNUZ " << (fp8_a ? 'A' : 'B') << " " << m << "x" << n << "x" << k << ", " << batches
                   << " batches per record: " << 2*cells << " exact FP16 D, "
                   << 2*(d.size()-cells-2*padding) << " untouched padding slots, "
                   << 4*padding << " D guard slots, and both records with guards match\n";
+        if (mixed_output)
+            std::cout << "M-row alpha vectors, FP32/FP16 D-row bias and ReLU/Clamp, bias batch stride "
+                      << bias_stride << "\n";
+        if (late_fault)
+            std::cout << "Dropped Clamp changed " << differing << " active D slots in the second record only\n";
         return;
     }
     if (control == fp8_control::correct) {
@@ -4990,36 +5070,20 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
-        if ((command == "--gfx1250-gridbased-kn-hhs-row0" ||
-             command == "--gfx1250-gridbased-mk-hhs-row0") && argc == 8) {
-            const bool mk = command == "--gfx1250-gridbased-mk-hhs-row0";
+        if (const auto* experiment = k1_bench::find_gfx1250_row0_hhs(command)) {
+            if (argc != 8)
+                throw std::invalid_argument("expected one HHS row-0 route, image role and fixture");
             const std::string_view route_name(argv[5]), role(argv[6]), shape(argv[7]);
+            const auto fixture = std::ranges::find(experiment->cases, shape, &k1_bench::register128_case::name);
             if ((route_name != "packed" && route_name != "external") ||
-                (role != "native" && role != "llvm") ||
-                (shape != "full" && shape != "edge" && shape != "odd-a" && shape != "mixed"))
+                (role != "native" && role != "llvm") || fixture == experiment->cases.end())
                 throw std::invalid_argument("expected one HHS row-0 route, image role and fixture");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
-            const auto& kernel = mk ? k1_bench::gfx1250_gridbased_row0_mk.kernel : k1_bench::gfx1250_gridbased_row0.kernel;
-            constexpr auto mapping = k1_bench::gfx1250_gridbased_row0.kernel.workgroup_word(k1_bench::gfx1250_gridbased_compute_units);
-            static_assert(mapping == 0x18010008 &&
-                          k1_bench::gfx1250_gridbased_row0_mk.kernel.workgroup_word(k1_bench::gfx1250_gridbased_compute_units) == mapping);
-            constexpr std::array full{
-                k0_bench::workload{"pinned-256x256-k128", 256, 256, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f, 8, 16},
-            };
-            const std::array edge{
-                mk ? k0_bench::workload{"m257-k129", 257, 128, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 7, 15}
-                   : k0_bench::workload{"n129-k129", 256, 129, 129, 1, 4, 4, 0, 0, 0.25f, 0.5f, 8, 16},
-            };
-            constexpr std::array odd_a{
-                k0_bench::workload{"odd-a-pitch", 256, 256, 128, 1, 1, 0, 0, 0, 0.25f, 0.5f, 8, 16},
-            };
-            std::span<const k0_bench::workload> fixtures = full;
-            if (shape == "edge") fixtures = edge;
-            if (shape == "odd-a") fixtures = odd_a;
-            if (shape == "mixed") fixtures = k1_bench::gfx1250_gridbased_host_alpha_mixed;
+            const auto& kernel = experiment->kernel;
+            const auto mapping = kernel.workgroup_word(experiment->replay_compute_units);
             const bool native = role == "native";
-            check_grouped(argv[1], argv[2], argv[3], fixtures, route, {
-                .mode = shape == "mixed" ? grouped_case::mixed_epilogues : grouped_case::gemm,
+            check_grouped(argv[1], argv[2], argv[3], fixture->workloads, route, {
+                .mode = fixture->mixed_epilogue ? grouped_case::mixed_epilogues : grouped_case::gemm,
                 .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,
                 .operands = kernel.operands, .output = matrix_storage::f16, .workgroup_word = mapping,
                 .verify_record_workspace = true,
@@ -5827,21 +5891,30 @@ int main(int argc, char** argv)
             return 0;
         }
         const bool grouped_fp8_wide = mode == "--gfx942-k1-fp8-64x16-native";
-        if ((argc == 7 || argc == 8) && (mode == "--gfx942-k1-fp8-row35-native" || grouped_fp8_wide)) {
-            const std::string_view sample = argv[5], route = argv[6], side = argc == 8 ? argv[7] : "b";
-            if ((sample != "aligned" && sample != "tail") || (route != "packed" && route != "external") ||
-                (side != "a" && side != "b"))
-                throw std::invalid_argument("expected " + std::string(mode) + " aligned|tail packed|external [a|b]");
+        if ((argc == 7 || argc == 8 || (grouped_fp8_wide && argc == 9)) &&
+            (mode == "--gfx942-k1-fp8-row35-native" || grouped_fp8_wide)) {
+            const std::string_view sample = argv[5], route = argv[6], side = argc >= 8 ? argv[7] : "b";
+            const std::string_view requested_depth = argc == 9 ? argv[8] : "64";
+            const auto output = sample == "epilogue-tail" ? grouped_fp8_output::mixed :
+                sample == "epilogue-late-fault" ? grouped_fp8_output::late_activation_fault : grouped_fp8_output::plain;
+            const bool optional_epilogue = output != grouped_fp8_output::plain && !grouped_fp8_wide;
+            if ((sample != "aligned" && sample != "tail" && !optional_epilogue) ||
+                (route != "packed" && route != "external") || (side != "a" && side != "b") ||
+                (requested_depth != "32" && requested_depth != "64" && requested_depth != "128"))
+                throw std::invalid_argument("expected " + std::string(mode) +
+                    (grouped_fp8_wide ? " aligned|tail" : " aligned|tail|epilogue-tail|epilogue-late-fault") +
+                    " packed|external [a|b]" + (grouped_fp8_wide ? " [32|64|128]" : ""));
             const auto grouped_route = route == "packed" ? k1_bench::route::packed : k1_bench::route::external;
-            constexpr mixed_fp8_geometry fp8_64x16_depth64{fp8_64x16.launch, 64};
-            const auto geometry = grouped_fp8_wide ? fp8_64x16_depth64 : fp8_32x16;
+            const unsigned reduction_depth = requested_depth == "32" ? 32 : requested_depth == "64" ? 64 : 128;
+            const auto geometry = grouped_fp8_wide ? mixed_fp8_geometry{fp8_64x16.launch, reduction_depth} : fp8_32x16;
             const auto [rows, columns, threads] = geometry.launch;
             const auto depth = geometry.depth;
             const auto dimensions = sample == "aligned" ? std::array{rows, columns, depth, 1u}
                                                          : std::array{rows+8, columns+3, depth*2+1, 2u};
             const auto [m, n, k, batches] = dimensions;
             check_shared_mixed_fp8(argv[1], argv[2], argv[3], side == "a", m, n, k, batches,
-                fp8_control::correct, {.scalar_scales=true, .a=0.75f, .b=-0.5f}, geometry, grouped_route);
+                fp8_control::correct, {.scalar_scales=true, .a=0.75f, .b=-0.5f, .grouped_output=output},
+                geometry, grouped_route);
             return 0;
         }
         if (argc == 6 && mode == "--gfx942-scaled-fp8") {
