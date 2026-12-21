@@ -662,6 +662,7 @@ def verify_gfx942_full_deep_catalog(args, work):
 
     verify_gfx942_bbs_catalog(args, work, common, reference)
     verify_gfx942_typed_catalog(args, work, common, reference)
+    verify_gfx942_typed_catalog(args, work, common, reference, source_swapped=True)
     verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True)
     verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, source_swapped=True)
     verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, source_swapped=True,
@@ -804,7 +805,7 @@ def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=Fals
             (16, 64, 64): ((4, 8), (1, 8)),
             (16, 64, 128): ((8, 8), (1, 8)),
         }
-    if source_swapped:
+    if source_swapped and b_reduction:
         suffix = "am-bk-source-swap"
         common = common.replace("SourceSwap: false", "SourceSwap: true")
         rows = (
@@ -820,6 +821,19 @@ def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=Fals
             (32, 32, 128): ((8, 8),),
             (16, 64, 128): ((1, 8),),
         }
+    elif source_swapped:
+        suffix = "am-bn-source-swap"
+        common = common.replace("SourceSwap: false", "SourceSwap: true")
+        rows = (
+            ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-n", (
+                (32, 81, 6528, ("0uR2vq6xFItL", "0uR2vq6xtQRf", "0uR2vq6xL9yG", "0uR2vq6xdlmN")),
+                (64, 259, 12928, ("0uR2vq6sdeD7", "0uR2vq6ryd6o", "0uR2vq6sUbKX", "0uR2vq6rnvAD")),
+            )),
+            ((16, 16), "f16", "k1-16x16-mfma16-hhs-a-m-b-n", (
+                (32, 81, 6528, ("0uR2vq5nfhky", "0uR2vq5o8DRM", "0uR2vq5nx0EN", "0uR2vq5oMt55")),
+                (64, 259, 12928, ("0uR2vq5eX8p9", "0uR2vq5dTP8M", "0uR2vq5cb40f", "0uR2vq5d6Gup")),
+            )),
+        )
     if scheduled_swap:
         suffix = "am-bk-source-swap-wgm8"
         common = common.replace("WorkGroupMapping: 1", "WorkGroupMapping: 8").replace(
@@ -939,6 +953,12 @@ def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=Fals
   GlobalReadVectorWidthA: {read_a}
   GlobalReadVectorWidthB: {read_b}
 """
+                if source_swapped and not b_reduction:
+                    fixture += """  ActivationFuncCall: true
+  StoreVectorWidth: 1
+  StoreRemapVectorWidth: 0
+  1LDSBuffer: 0
+"""
                 if scheduled_swap or (source_swapped and index in (586, 1806)):
                     fixture += "  _GlobalAccumulation: MultipleBuffer\n"
                 if scheduled_swap:
@@ -959,6 +979,26 @@ def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=Fals
                 subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
                                 *depth_option], check=True)
                 verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
+        if source_swapped and not b_reduction:
+            failures = (
+                ("StoreVectorWidth: 1", "StoreVectorWidth: 4"),
+                ("StoreRemapVectorWidth: 0", "StoreRemapVectorWidth: 4"),
+                ("1LDSBuffer: 0", "1LDSBuffer: 1"),
+                ("ActivationFuncCall: true", "ActivationFuncCall: false"),
+                (f"GlobalReadVectorWidthA: {read_a}", "GlobalReadVectorWidthA: 4"),
+                (f"DestDataType: {0 if cd == 'f32' else 4}", f"DestDataType: {4 if cd == 'f32' else 0}"),
+                (f"SolutionIndex: {index}", f"SolutionIndex: {index - 1}"),
+            )
+            for before, after in failures:
+                path.write_text(fixture.replace(before, after))
+                failure = subprocess.run([*emit, reject, *abi], capture_output=True)
+                if failure.returncode == 0 or reject.exists():
+                    raise ValueError(f"gfx942 {suffix} admitted {after}")
+            path.write_text(fixture)
+            failure = subprocess.run([*emit, reject, "--launch-abi", "standalone-v3-104", *index_option],
+                                     capture_output=True)
+            if failure.returncode == 0 or reject.exists():
+                raise ValueError(f"gfx942 {suffix} admitted the compact launch packet")
         if b_reduction:
             failure = subprocess.run([args.program, "--emit-config", config, "--target", "gfx942",
                                       "--output", reject, "--depth-u", "256"], capture_output=True)

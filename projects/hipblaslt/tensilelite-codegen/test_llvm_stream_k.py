@@ -232,10 +232,12 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
                                panel_depth=panel_depth, pad_a32=pad_a32)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+        if tile_columns == 64 and axes == "kn" and output_encoding in ("f16", "f32"):
+            b_alignment_format = "hhs" if output_encoding == "f16" else precision
+            subprocess.run([*runner, "--gfx950-stream-k-b-alignment", b_alignment_format], check=True, env=env)
         if tile_columns == 64 and output_encoding == "f32":
             if precision == "hss" and axes == "kn":
                 subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
-                subprocess.run([*runner, "--gfx950-stream-k-b-alignment"], check=True, env=env)
             else:
                 replay = [*runner, "--gfx950-stream-k-32x64-layout", precision, axes]
                 for check in ("parts", "markers", "epilogue", "rejections"):
@@ -699,7 +701,6 @@ def verify_stream_k_catalog(args, work):
 def verify_bf16_catalog(args, work):
     fp16_catalog = Path(__file__).parent / "tests" / "fixtures" / "gfx950-stream-k-origami.yaml"
     defaults = fp16_catalog.read_text().split("Solutions:\n", 1)[0]
-    # These defaults affect admission for both pinned original layouts.
     source = defaults.replace("  DataType: 4\n", "  DataType: 7\n") + """\
 Solutions:
 - SolutionIndex: 162
@@ -715,28 +716,46 @@ Solutions:
   GlobalWriteVectorWidth: 2
   StoreVectorWidth: 2
   VectorWidthA: 2
+- SolutionIndex: 180
+  SolutionUID: 0uR2gHoun4Z3
+  MacroTile0: 32
+  MacroTile1: 64
+  MIWaveTile: [1, 2]
+  DepthU: 128
+  StaggerUStride: 256
+  VectorWidthB: 2
 """
     catalog = work / "origami-bss.yaml"
     catalog.write_text(source)
     schedule = ["--stream-k-parts", "4"]
     inspected = json.loads(subprocess.check_output(
         [args.program, "--inspect-k0-yaml", catalog, *schedule], text=True))
-    for row, expected_index, tile in zip(inspected["solutions"], (162, 175), (160, 64), strict=True):
-        if (row["status"], row["solution_index"], row["ab_format"], row["kernarg_bytes"]) != (
-            "accepted", expected_index, "bf16", 216,
+    profiles = {
+        162: "k0-160x32-sk5-split4-depth128-bf16",
+        175: "k0-64x32-sk5-split4-depth128-bf16",
+        180: "k0-32x64-sk5-split4-depth128-bss-kn",
+    }
+    for row, (expected_index, configuration) in zip(inspected["solutions"], profiles.items(), strict=True):
+        if (row["status"], row["solution_index"], row["configuration"],
+            row["ab_format"], row["cd_format"], row["kernarg_bytes"]) != (
+            "accepted", expected_index, configuration, "bf16", "f32", 216,
         ):
             raise ValueError(f"Stream-K BSS row {expected_index} reported {row}")
         output = work / f"catalog-bss-{expected_index}.s"
         emit = [args.program, "--emit-k0-yaml", catalog, "--output", output,
                 "--solution-index", str(expected_index), *schedule]
         subprocess.run(emit, check=True)
-        named = work / f"k0-{tile}x32-sk5-split4-depth128-bf16-0.s"
+        named = work / f"{configuration}-0.s"
         require_equal_bytes(named.read_bytes(), output.read_bytes(), f"Stream-K BSS catalog row {expected_index}")
         output.unlink()
         mutations = (("DataType: 7", "DataType: 4"),)
         if expected_index == 175:
             mutations += (("VectorWidthA: 2", "VectorWidthA: 1"),
                           ("SolutionUID: 0uR2gHovgmg0", "SolutionUID: 0uR2gHqmFjLY"))
+        if expected_index == 180:
+            mutations += (("VectorWidthB: 2", "VectorWidthB: 1"),
+                          ("SolutionUID: 0uR2gHoun4Z3", "SolutionUID: 0uR2gHqlaUIP"),
+                          ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"))
         for old, new in mutations:
             catalog.write_text(source.replace(old, new))
             result = subprocess.run(emit, capture_output=True, text=True)
@@ -799,6 +818,7 @@ Solutions:
         165: "k0-128x32-sk5-split4-depth128-hhs",
         174: "k0-64x32-sk5-split4-depth128-hhs",
         180: "k0-32x32-sk5-split4-depth128-hhs-kn",
+        179: "k0-32x64-sk5-split4-depth128-hhs-kn",
     }
     accepted = {row["solution_index"]: row for row in inspected["solutions"] if row["status"] == "accepted"}
     if accepted.keys() != profiles.keys():
@@ -825,10 +845,12 @@ Solutions:
             packing = 4 if expected_index == 165 else 2
             mutations += ((f"VectorWidthA: {packing}", "VectorWidthA: 1"),)
         else:
+            width = 2 if expected_index == 179 else 1
+            uid = "0uR2gHqaNaSz" if expected_index == 179 else "0uR2gHqaPdee"
             mutations += (
-                ("SolutionUID: 0uR2gHqaPdee", "SolutionUID: unverified"),
+                (f"SolutionUID: {uid}", "SolutionUID: unverified"),
                 ("UseUniversalArgs: true", "UseUniversalArgs: true\n    KernArgsVersion: 2"),
-                ("VectorWidthB: 1", "VectorWidthB: 2"),
+                (f"VectorWidthB: {width}", f"VectorWidthB: {3 - width}"),
                 ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
                 ("StoreVectorWidth: 1", "StoreVectorWidth: 2"),
             )
@@ -853,7 +875,8 @@ Solutions:
 """)
     refused = work / "held-stream-k-catalog.s"
     for fixture, index, options in (
-        (catalog, 179, schedule), (bbs, 181, schedule), (catalog, 180, []),
+        (bbs, 181, schedule), (catalog, 180, []),
+        (catalog, 179, ["--stream-k-parts", "3"]),
         (catalog, 180, ["--stream-k-parts", "2"]), (catalog, 180, ["--stream-k-parts", "3"]),
         (catalog, 180, [*schedule, "--launch-abi", "standalone-v3-216"]),
     ):

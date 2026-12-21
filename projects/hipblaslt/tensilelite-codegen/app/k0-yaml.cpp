@@ -1183,10 +1183,13 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         unsigned index;
         std::string_view uid;
         catalog_mode mode;
-        const char* name;
+        std::string_view name;
         const kernel::request* request;
         int source_vector_width_b = 1;
     };
+    constexpr auto bss_kn = std::ranges::find(k0_stream_k_n64_requests,
+        std::string_view{"k0-32x64-sk5-split4-depth128-bss-kn"}, &named_stream_k_request::name);
+    static_assert(bss_kn != k0_stream_k_n64_requests.end());
     static constexpr std::array profiles{
         profile{31, "0uR2gHqhhqja", catalog_mode::stream_k_two, "k0-160x32-sk5-split2",
                 &k0_stream_k_dynamic_split2_request},
@@ -1216,6 +1219,9 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_32x32_hhs_request},
         profile{180, "0uR2gHqlaUIP", catalog_mode::stream_k_four, "k0-32x64-sk5-split4-depth128-hss-kn",
                 &k0_stream_k_split4_32x64_hss_request, 2},
+        profile{179, "0uR2gHqaNaSz", catalog_mode::stream_k_four, "k0-32x64-sk5-split4-depth128-hhs-kn",
+                &k0_stream_k_split4_32x64_hhs_request, 2},
+        profile{180, "0uR2gHoun4Z3", catalog_mode::stream_k_four, bss_kn->name, &bss_kn->request, 2},
         profile{169, "0uR2gHv9yHsG", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-b-k",
                 &k0_stream_k_split4_b_k_request},
         profile{158, "0uR2gHnfFCIg", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-a-free-b-k",
@@ -1405,6 +1411,13 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
         row.source_store_policy = stores;
         return row;
     };
+    constexpr auto am_bn_source_alias = [](unsigned index, std::string_view uid, cd_format cd,
+                                           int depth, int read_a, int read_b) {
+        return gfx942_typed_source_row{.index = index, .uid = uid, .cd = cd, .depth = depth,
+            .read_a = read_a, .read_b = read_b, .source_swap = true,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}, .source_single_lds_buffer = 0,
+            .source_store_policy = gfx942_source_store_policy{1, 0}};
+    };
     static constexpr gfx942_typed_source_row rows[]{
         gfx942_fragmented_source(515, "0uR2vqblQmDX", k1_gfx942_64x32_hhs_request, {true, 0, 0}),
         gfx942_fragmented_source(517, "0uR2vqblQ7jT", k1_gfx942_64x32_hhs_request, {true, 4, 0}),
@@ -1590,6 +1603,22 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
             .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
             .schedule = grouped_catalog_schedule::wgm8, .a = kernel::contiguous_axis::reduction,
             .native_alias = gfx942_k1_native_alias{false, 0, 0}, .fixed_request = &k1_gfx942_16x32_bbs_request},
+        am_bn_source_alias(81, "0uR2vq5nfhky", cd_format::f16, 32, 8, 8),
+        am_bn_source_alias(82, "0uR2vq5o8DRM", cd_format::f16, 32, 1, 8),
+        am_bn_source_alias(83, "0uR2vq5nx0EN", cd_format::f16, 32, 8, 1),
+        am_bn_source_alias(84, "0uR2vq5oMt55", cd_format::f16, 32, 1, 1),
+        am_bn_source_alias(81, "0uR2vq6xFItL", cd_format::f32, 32, 8, 8),
+        am_bn_source_alias(82, "0uR2vq6xtQRf", cd_format::f32, 32, 1, 8),
+        am_bn_source_alias(83, "0uR2vq6xL9yG", cd_format::f32, 32, 8, 1),
+        am_bn_source_alias(84, "0uR2vq6xdlmN", cd_format::f32, 32, 1, 1),
+        am_bn_source_alias(259, "0uR2vq5eX8p9", cd_format::f16, 64, 8, 8),
+        am_bn_source_alias(260, "0uR2vq5dTP8M", cd_format::f16, 64, 1, 8),
+        am_bn_source_alias(261, "0uR2vq5cb40f", cd_format::f16, 64, 8, 1),
+        am_bn_source_alias(262, "0uR2vq5d6Gup", cd_format::f16, 64, 1, 1),
+        am_bn_source_alias(259, "0uR2vq6sdeD7", cd_format::f32, 64, 8, 8),
+        am_bn_source_alias(260, "0uR2vq6ryd6o", cd_format::f32, 64, 1, 8),
+        am_bn_source_alias(261, "0uR2vq6sUbKX", cd_format::f32, 64, 8, 1),
+        am_bn_source_alias(262, "0uR2vq6rnvAD", cd_format::f32, 64, 1, 1),
         gfx942_a_free_source_row{0, "0uR2vq702kOO", cd_format::f32, 32, 8, 8},
         gfx942_a_free_source_row{1, "0uR2vq70CZS3", cd_format::f32, 32, 1, 8},
         gfx942_a_free_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 32, 8, 1},
@@ -2742,15 +2771,18 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx942_typed && library.library_type == "GridBased" &&
         required_geometry(selected.store_width, library.defaults.store_width, "StoreVectorWidth", name) != 4)
         throw std::runtime_error("gfx942 GridBased K/K aliases require source StoreVectorWidth: 4");
-    if (fixed_gfx942_request) {
-        const auto stores = gfx942_typed->source_store_policy;
-        const int width = stores ? stores->width : 1;
+    const auto source_stores = gfx942_typed ? gfx942_typed->source_store_policy : std::nullopt;
+    if (fixed_gfx942_request || source_stores) {
+        const int width = source_stores ? source_stores->width : 1;
         if (required_geometry(selected.store_width, library.defaults.store_width, "StoreVectorWidth", name) != width)
-            throw std::runtime_error("Fixed gfx942 K1 profiles require source StoreVectorWidth: " +
-                                     std::to_string(width));
-        if (stores && required_geometry(selected.store_remap_width, library.defaults.store_remap_width,
-                                        "StoreRemapVectorWidth", name) != stores->remap_width)
-            throw std::runtime_error("Fixed gfx942 K1 profile requires the verified source store remap width");
+            throw std::runtime_error(std::string(fixed_gfx942_request
+                ? "Fixed gfx942 K1 profiles require source StoreVectorWidth: "
+                : "gfx942 K1 source alias requires StoreVectorWidth: ") + std::to_string(width));
+        if (source_stores && required_geometry(selected.store_remap_width, library.defaults.store_remap_width,
+                                               "StoreRemapVectorWidth", name) != source_stores->remap_width)
+            throw std::runtime_error(fixed_gfx942_request
+                ? "Fixed gfx942 K1 profile requires the verified source store remap width"
+                : "gfx942 K1 source alias requires the verified store remap width");
     }
     if (gfx942_typed && gfx942_typed->source_single_lds_buffer &&
         required_geometry(selected.single_lds_buffer, library.defaults.single_lds_buffer, "1LDSBuffer", name) !=
@@ -2759,6 +2791,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx942_typed && gfx942_typed->native_alias) {
         const auto& expected = *gfx942_typed->native_alias;
         const auto& defaults = library.defaults;
+        const bool a_free_b_free = gfx942_typed->a == kernel::contiguous_axis::free &&
+                                  gfx942_typed->b == kernel::contiguous_axis::free;
         if (selected.mi_arch_vgpr.value_or(defaults.mi_arch_vgpr.value_or(false)) != expected.mi_arch_vgpr ||
             selected.non_temporal_a.value_or(defaults.non_temporal_a.value_or(0)) != expected.non_temporal_a ||
             selected.non_temporal_b.value_or(defaults.non_temporal_b.value_or(0)) != expected.non_temporal_b ||
@@ -2766,7 +2800,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
             !selected.activation_func_call.value_or(defaults.activation_func_call.value_or(false)))
             throw std::runtime_error(gfx942_kn_alias
                 ? "gfx942 K/N alias requires the native register, non-temporal and activation settings"
-                : "gfx942 K/K alias requires the native register, non-temporal and activation settings");
+                : a_free_b_free ? "gfx942 M/N alias requires the native register, non-temporal and activation settings"
+                                : "gfx942 K/K alias requires the native register, non-temporal and activation settings");
     }
     const bool gfx942_full_typed = grouped && library.target->processor == kernel::target::gfx942 &&
         !gfx942_compact && (gfx942_typed || depth == 64 || depth == 128 || rectangular);

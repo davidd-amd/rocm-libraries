@@ -600,6 +600,11 @@ def check_gridbased_row0(args, work, expected):
             for fixture in fixtures:
                 subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
                                 '--gfx1250-gridbased-row0', route, fixture], check=True)
+            if args.row0_clipped_spatial:
+                arm = 'composed' if args.row0_vector_output else 'clipped'
+                for fixture in ('full-cd', 'aligned-n-edge-cd', 'odd-cd', 'edge'):
+                    subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
+                                    '--gfx1250-gridbased-row0', route, fixture, arm], check=True)
 
 
 def check_gridbased_grouped(args, work):
@@ -743,6 +748,7 @@ def main():
     parser.add_argument('--m-contiguous-a-tensor-dma', action='store_true')
     parser.add_argument('--m-contiguous-a-hhs-clipped-spatial', action='store_true')
     parser.add_argument('--row0-tensor-dma', action='store_true')
+    parser.add_argument('--row0-clipped-spatial', action='store_true')
     parser.add_argument('--row0-vector-output', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
@@ -759,6 +765,8 @@ def main():
         parser.error('gfx1100 requires scalar staging and the standalone ABI check')
     if args.gridbased_grouped and (args.target != 'gfx1250' or args.kernel != 'k1'):
         parser.error('GridBased grouped check requires gfx1250 K1')
+    if args.row0_clipped_spatial and not (args.gridbased_grouped and args.row0_tensor_dma and args.staging == 'scalar'):
+        parser.error('row0 spatial clipping requires the grouped 256x128 paired Tensor DMA profile')
     if args.hhs_clipped_k and not (args.gridbased_grouped and args.hhs_tensor_dma and args.staging == 'scalar'):
         parser.error('clipped K Tensor DMA checking requires the grouped HHS Tensor DMA profile')
     if args.hhs_clipped_spatial and not args.hhs_clipped_k:

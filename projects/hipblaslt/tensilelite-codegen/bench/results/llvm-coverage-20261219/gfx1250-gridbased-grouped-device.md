@@ -257,6 +257,39 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-
 
 All six builds must pass before any timing. The same paired runner verifies exact FP32 D, grouped records, D guards and padding on packed and external arguments. It verifies full aligned C/D with active beta, full odd C/D pitches, edges, mixed FP16/FP32 bias and activation, and beta zero with null C. It times the full aligned, odd-pitch and edge cases, then verifies every case again before publishing the group's samples.
 
+## Compare spatial clipping and vector output on the 256×128 K/N HSS row
+
+Use the pinned 256×128 DepthU128 row 0. The comparison isolates two independent settings. Spatial clipping bounds the transfer of the partial M/N/K panel and zero-fills the unused slots. Vector output widens C reads and D writes on complete tiles with eligible C/D bases and pitches. All four arms keep the same 96 KiB LDS allocation and the 144-byte launch packet.
+
+Build each profile with device LTO off and on. Use scalar software staging, backend optimization level 2 and the same pinned SDK. Set `TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA=ON` in all eight builds and choose the two additional switches below.
+
+| Manifest profile | `TL_LLVM_GFX1250_K1_256X128_CLIPPED_SPATIAL` | `TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT` |
+| --- | --- | --- |
+| `kn-row0-tensor-ab-depth-loop` | `OFF` | `OFF` |
+| `kn-row0-tensor-vector-output` | `OFF` | `ON` |
+| `kn-row0-tensor-clipped-spatial` | `ON` | `OFF` |
+| `kn-row0-tensor-clipped-spatial-vector-output` | `ON` | `ON` |
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/row0/original.hsaco
+printf '%s\t%s\t%s\n' \
+  kn-row0-tensor-ab-depth-loop off /absolute/build/stock-off \
+  kn-row0-tensor-ab-depth-loop on /absolute/build/stock-on \
+  kn-row0-tensor-vector-output off /absolute/build/vector-off \
+  kn-row0-tensor-vector-output on /absolute/build/vector-on \
+  kn-row0-tensor-clipped-spatial off /absolute/build/clipped-off \
+  kn-row0-tensor-clipped-spatial on /absolute/build/clipped-on \
+  kn-row0-tensor-clipped-spatial-vector-output off /absolute/build/composed-off \
+  kn-row0-tensor-clipped-spatial-vector-output on /absolute/build/composed-on > row0-spatial-builds.tsv
+RUN_TIMING=0 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-clipped-spatial --staging-matrix row0-spatial-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-clipped-spatial --staging-matrix row0-spatial-builds.tsv
+```
+
+All eight builds and the pinned writer must pass exact FP32 D, grouped record, padding, and allocation guard checks on packed and external arguments. The four correctness fixtures cover aligned complete C/D, an aligned partial tile, odd C/D pitches with aligned A/B, and the existing odd A/B edge. Timing samples use the same aligned partial C/D fixture for every arm, then repeat the four correctness checks. The launcher publishes timing after every postcheck passes.
+
+On the aligned partial case at M256×N129×K128, the CPU model checks 32,768 FP32 C/D cells accessed in 16-byte groups inside the complete tile and 256 accessed as four-byte scalars on the edge. The composed image issues four Tensor DMA transfers and zero-fills 16,256 slots without global requests. Packed modeled wave instructions for vector-only are 60,484/61,000 with device LTO off/on, and 30,898/31,624 for the composed arm. Physical GPU results are pending.
+
 ## Compare K-tail Tensor DMA on the K/N HHS row
 
 Use the existing pinned K/N HHS row 1 writer image. The three LLVM variants use the same scalar staging and backend optimization settings. Build each with device LTO off and on.

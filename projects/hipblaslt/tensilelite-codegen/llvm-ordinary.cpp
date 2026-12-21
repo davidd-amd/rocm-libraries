@@ -1282,11 +1282,11 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && (config.operands == kernel::operand_layout{} || b_contiguous_k);
         const bool m_contiguous_a = (fp32_output || fp16_output) && host_alpha_depth_loop
             && config.operands.a == kernel::contiguous_axis::free;
-        const bool full_depth_row0 = kn_hss && tensor_dma == grouped_tensor_dma::ab_depth_loop
+        const bool full_depth_row0 = kn_hss && single_bank_depth_loop
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);
-        const bool clipped_request = gridbased_row1 && single_bank_depth_loop;
+        const bool clipped_request = (gridbased_row1 || full_depth_row0) && single_bank_depth_loop;
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split

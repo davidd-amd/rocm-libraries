@@ -72,6 +72,18 @@ struct dispatch_request
     bool expect_no_memory = false;
 };
 
+struct row0_output_capture {
+    struct matrix {
+        std::uint64_t address;
+        unsigned pitch;
+        std::vector<unsigned char> seen;
+        std::array<std::size_t, 2> widths{};
+    };
+    unsigned m, n;
+    std::array<matrix, 2> operands;
+    bool aligned;
+};
+
 struct tensor_panels {
     static constexpr unsigned panel_bytes = 2 * 32 * 256;
     static constexpr unsigned bank_bytes = 2 * panel_bytes;
@@ -89,6 +101,12 @@ struct tensor_panels {
     std::array<std::array<std::size_t, 2>, 8> b_transposed_slice_reads{};
     std::size_t a_issues = 0, b_issues = 0;
     unsigned rows = 32;
+    std::array<unsigned, 2> tile{32, 32};
+    tensilelite::kernel::fragment_grid fragments{};
+    std::map<std::tuple<unsigned, bool, unsigned, unsigned, unsigned>, std::size_t> wide_reads;
+    std::optional<row0_output_capture> output;
+    bool large_tile() const { return tile == std::array{256u, 128u}; }
+    unsigned plane_elements(bool a) const { return rows * tile[a ? 0 : 1]; }
     bool pair = false;
     bool double_bank = false;
     bool a_contiguous_m = false;
@@ -97,7 +115,9 @@ struct tensor_panels {
 };
 
 struct tensor_bounds : rocjitsu::ExecutionPlugin {
-    explicit tensor_bounds(tensor_panels& capture) : ExecutionPlugin("grouped-tensor-bounds"), capture(capture) {}
+    explicit tensor_bounds(tensor_panels& capture)
+        : ExecutionPlugin("grouped-tensor-bounds"), capture(capture),
+          footprint(std::max(capture.plane_elements(true), capture.plane_elements(false))) {}
 
     bool observes_tensor_dma_issue() const override { return true; }
     bool observes_tensor_dma_memory_access() const override { return true; }
@@ -109,12 +129,12 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
     void onAmdgpuTensorDmaIssued(const rocjitsu::amdgpu::TensorDmaIssueObservation& issue,
                                 const rocjitsu::amdgpu::Wavefront& wf) override {
         ++capture.issues;
-        if (!issue.is_load || issue.lds_ranges.size() != 1 ||
-            issue.lds_ranges.front().bytes != 2 * 32 * capture.rows) {
+        if (!issue.is_load || issue.lds_ranges.size() != 1) {
             capture.valid = false;
             return;
         }
-        auto offset = issue.lds_ranges.front().address - wf.lds_base();
+        const auto& range = issue.lds_ranges.front();
+        auto offset = range.address - wf.lds_base();
         if (capture.double_bank) {
             auto& schedule = capture.schedule[wf.wg_id()];
             capture.valid &= offset / tensor_panels::bank_bytes == (schedule.issued / 2) % 2 && wf.wave_in_group() == 0;
@@ -122,9 +142,10 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             ++schedule.issued;
             offset %= tensor_panels::bank_bytes;
         }
-        if (offset == 0)
+        if (offset == 0 && range.bytes == 2 * capture.plane_elements(false))
             ++capture.b_issues;
-        else if (capture.pair && offset == tensor_panels::panel_bytes)
+        else if (capture.pair && offset == 2 * capture.plane_elements(false)
+                 && range.bytes == 2 * capture.plane_elements(true))
             ++capture.a_issues;
         else
             capture.valid = false;
@@ -155,12 +176,11 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
 
     void onAmdgpuTensorDmaMemoryAccess(const rocjitsu::amdgpu::TensorDmaMemoryAccessObservation& access) override {
         ++capture.reads;
-        std::array<std::uint64_t, 32 * 256> storage;
-        if (access.addresses.empty() || access.addresses.size() > 32 * capture.rows) {
+        if (access.addresses.empty() || access.addresses.size() > footprint.size()) {
             capture.valid = false;
             return;
         }
-        auto addresses = std::span(storage).first(access.addresses.size());
+        auto addresses = std::span(footprint).first(access.addresses.size());
         if (access.mnemonic != "tensor_load_to_lds" || !access.is_load || access.element_size_bytes != 2
             || !access.addresses.copy_to(addresses)) {
             capture.valid = false;
@@ -189,13 +209,19 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
 
     void onAmdgpuMemoryAccessRouted(const rocjitsu::amdgpu::MemoryAccessObservation& access,
                                   const rocjitsu::amdgpu::Wavefront& wave) override {
+        if (capture.output && access.route == rocjitsu::amdgpu::MemoryRoute::GLOBAL)
+            check_row0_output(access);
         const bool direct = capture.pair && access.mnemonic == "ds_load_b128";
-        if (capture.rows != 256 || access.route != rocjitsu::amdgpu::MemoryRoute::LOCAL ||
+        if ((!capture.large_tile() && capture.rows != 256) || access.route != rocjitsu::amdgpu::MemoryRoute::LOCAL ||
             (!direct && access.mnemonic != "ds_load_tr16_b128"))
             return;
         if (!access.is_load || access.wavefront_size != 32 || access.request_lane_mask != 0xffffffffu ||
             access.valid_lane_mask != 0xffffffffu || !access.secondary_addresses.empty()) {
             capture.valid = false;
+            return;
+        }
+        if (capture.large_tile()) {
+            check_wide_fragment(access, wave, direct);
             return;
         }
         const auto base = wave.lds_base();
@@ -280,7 +306,81 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
         }
     }
 
+    void check_row0_output(const rocjitsu::amdgpu::MemoryAccessObservation& access) {
+        auto& output = *capture.output;
+        auto& matrix = output.operands[access.is_load ? 0 : 1];
+        auto lanes = access.request_lane_mask & access.valid_lane_mask
+            & ~(access.scratch_lane_mask | access.flat_local_lane_mask | access.flat_dds_lane_mask);
+        const auto bytes = access.element_size_bytes * access.elements_per_lane;
+        while (lanes) {
+            const auto lane = static_cast<unsigned>(std::countr_zero(lanes));
+            lanes &= lanes - 1;
+            const auto start = access.addresses[lane];
+            const auto end = matrix.address + 4ull * matrix.pitch * output.n;
+            if (start < matrix.address || start >= end)
+                continue;
+            capture.valid &= (bytes == 4 || bytes == 16) && (start - matrix.address) % 4 == 0;
+            if (bytes != 4 && bytes != 16)
+                continue;
+            for (unsigned element = 0; element < access.elements_per_lane; ++element) {
+                if (!access.element_lane_masks.empty()
+                    && (access.element_lane_masks[element] & (std::uint64_t{1} << lane)) == 0)
+                    continue;
+                for (unsigned byte = 0; byte < access.element_size_bytes; byte += 4) {
+                    const auto address = start + element * access.element_size_bytes + byte;
+                    const auto slot = (address - matrix.address) / 4;
+                    const auto row = slot % matrix.pitch, column = slot / matrix.pitch;
+                    if (column >= output.n || row >= output.m) {
+                        capture.valid = false;
+                        continue;
+                    }
+                    const bool vector = output.aligned && (row / 256 + 1) * 256 <= output.m
+                        && (column / 128 + 1) * 128 <= output.n;
+                    capture.valid &= (bytes == 16) == vector && matrix.seen[column * output.m + row]++ == 0;
+                    ++matrix.widths[bytes == 16 ? 1 : 0];
+                }
+            }
+        }
+    }
+
+    void check_wide_fragment(const rocjitsu::amdgpu::MemoryAccessObservation& access,
+                             const rocjitsu::amdgpu::Wavefront& wave, bool direct) {
+        const auto base = wave.lds_base();
+        const auto b_bytes = 2 * capture.plane_elements(false);
+        const auto origin = access.addresses.front() - base;
+        const bool read_a = origin >= b_bytes;
+        if (direct != read_a || capture.a_contiguous_m || capture.b_contiguous_k) {
+            capture.valid = false;
+            return;
+        }
+        const unsigned wave_index = wave.wave_in_group();
+        const unsigned waves_m = capture.tile[0] / (16 * capture.fragments.rows);
+        const unsigned count = read_a ? capture.fragments.rows : capture.fragments.columns;
+        const unsigned free_base = 16 * count * (read_a ? wave_index % waves_m : wave_index / waves_m);
+        const auto a_offset = read_a ? origin - b_bytes : 0;
+        const auto first_free = read_a ? a_offset / (2 * capture.rows)
+                                       : origin % (2 * capture.tile[1]) / 2;
+        const auto first_k = read_a ? a_offset % (2 * capture.rows) / 2
+                                    : origin / (2 * capture.tile[1]);
+        if (first_free < free_base || first_free >= free_base + 16 * count ||
+            first_free % 16 != 0 || first_k >= capture.rows || first_k % 16 != 0) {
+            capture.valid = false;
+            return;
+        }
+        const unsigned fragment = (first_free - free_base) / 16;
+        const unsigned slice = first_k / 32, half = (first_k % 32) / 16;
+        ++capture.wide_reads[{wave_index, read_a, fragment, slice, half}];
+        for (unsigned lane = 0; lane < 32; ++lane) {
+            const auto free = first_free + lane % 16;
+            const auto k = first_k + 8 * (lane / 16);
+            const auto expected = read_a ? b_bytes + 2 * (free * capture.rows + k)
+                : 2 * ((k + lane % 8) * capture.tile[1] + (free & ~7u));
+            capture.valid &= access.addresses[lane] == base + expected;
+        }
+    }
+
     tensor_panels& capture;
+    std::vector<std::uint64_t> footprint;
 };
 
 struct buffer_bounds : rocjitsu::ExecutionPlugin
@@ -1563,7 +1663,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
 }
 
 void check_gfx950_stream_k_device_catalog(const char* profile, const char* image,
-                                         const char* symbol, std::string_view row, bool test_b_alignment = false)
+                                         const char* symbol, std::string_view row,
+                                         std::optional<k0_bench::stream_k::matrix_formats> b_alignment = std::nullopt)
 {
     namespace fixtures = k0_bench::stream_k;
     namespace stream_k = tensilelite::stream_k;
@@ -1574,8 +1675,10 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         throw std::invalid_argument("expected a supported Stream-K device comparison profile");
 
     const auto tile = catalog->workspace.tile;
-    const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16 ? matrix_storage::f16
-        : catalog->formats.output == tensilelite::kernel::cd_format::bf16 ? matrix_storage::bf16 : matrix_storage::f32;
+    const auto formats = b_alignment.value_or(catalog->formats);
+    const bool test_b_alignment = b_alignment.has_value();
+    const auto output = formats.output == tensilelite::kernel::cd_format::f16 ? matrix_storage::f16
+        : formats.output == tensilelite::kernel::cd_format::bf16 ? matrix_storage::bf16 : matrix_storage::f32;
     const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
     constexpr auto guard = fixtures::device_guard_words;
     constexpr std::uint64_t workspace_base = 0x900000;
@@ -1599,7 +1702,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     for (const auto& test : cases) {
         const auto workspace_front = fixtures::workspace_front_guard(test);
         const auto workspace_address = workspace_base + workspace_front * sizeof(float);
-        auto data = fixtures::make_problem(test, catalog->formats, catalog->operands);
+        auto data = fixtures::make_problem(test, formats, catalog->operands);
         auto& args = data.args;
         const auto shift_b = test_b_alignment ? test.dimensions.shift_b : 0;
         args.a = a_base;
@@ -1612,7 +1715,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         const auto split_tiles = test.split_tail_tiles.value_or(tiles);
         const auto whole_tiles = tiles - split_tiles;
         const auto values = catalog->workspace.tile_values();
-        const fixtures::split_reference split(data, catalog->parts, test, catalog->formats.inputs, catalog->operands);
+        const fixtures::split_reference split(data, catalog->parts, test, formats.inputs, catalog->operands);
         std::optional<k0_bench::epilogue_fixture> epilogue;
         if (test.epilogue != fixtures::fixture_epilogue::alpha_beta) {
             epilogue.emplace(fixtures::make_epilogue(data, split, test, scale_address, bias_address));
@@ -3027,6 +3130,7 @@ struct grouped_replay_options {
     std::size_t matrix_allocation_bytes = 0;
     bool expect_no_memory = false;
     bool shift_output_base = false;
+    bool check_row0_output = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -3170,10 +3274,23 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                               : std::as_bytes(std::span(&packet, 1)).first(launch_bytes);
     tensor_panels tensor;
     tensor.rows = options.tensor_panel_rows;
+    tensor.tile = options.tile;
+    tensor.fragments = options.wave_fragments;
     tensor.pair = options.tensor_pair;
     tensor.double_bank = options.tensor_double_bank;
     tensor.a_contiguous_m = options.operands.a == contiguous_axis::free;
     tensor.b_contiguous_k = options.operands.b == contiguous_axis::reduction;
+    if (options.check_row0_output) {
+        if (inputs.size() != 1 || inputs.front().batches != 1 || options.output != matrix_storage::f32)
+            throw std::invalid_argument("row0 output width check requires one FP32 record");
+        const auto& input = inputs.front();
+        const auto make_matrix = [&](std::uint64_t base, unsigned pitch) {
+            return row0_output_capture::matrix{base, pitch, std::vector<unsigned char>(input.m * input.n)};
+        };
+        tensor.output = row0_output_capture{input.m, input.n,
+            {make_matrix(input.c, input.stride_c), make_matrix(input.d, input.stride_d)},
+            !(input.c % 16 || input.d % 16 || input.stride_c % 4 || input.stride_d % 4)};
+    }
     std::size_t expected_panels = 0;
     std::size_t expected_overlap = 0;
     std::array<std::size_t, 8> expected_slices{};
@@ -3191,37 +3308,38 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             ++entry->second.remaining;
         };
         for (const auto& input : inputs) {
-            if (!input.b || input.stride_b % 8 || (!options.clipped_k_panel && input.k % 256))
+            const auto full_depth = tensor.large_tile() ? tensor.rows : 256u;
+            if (!input.b || input.stride_b % 8 || (!options.clipped_k_panel && input.k % full_depth))
                 continue;
             for (unsigned batch = 0; batch < input.batches; ++batch) {
                 const auto a = input.a + 2ull * batch * input.batch_a;
                 const auto b = input.b + 2ull * batch * input.batch_b;
                 if (b % 16 || (tensor.pair && (a % 16 || input.stride_a % 8)))
                     continue;
-                for (unsigned m = 0; m < input.m; m += 32)
-                    for (unsigned n = 0; n < input.n; n += 32)
+                for (unsigned m = 0; m < input.m; m += tensor.tile[0])
+                    for (unsigned n = 0; n < input.n; n += tensor.tile[1])
                         for (unsigned k = 0; k < input.k; k += tensor.rows) {
-                            const auto valid_m = std::min(input.m - m, 32u);
-                            const auto valid_n = std::min(input.n - n, 32u);
-                            if (!options.clipped_spatial_panel && (valid_m != 32 || valid_n != 32))
+                            const auto valid_m = std::min(input.m - m, tensor.tile[0]);
+                            const auto valid_n = std::min(input.n - n, tensor.tile[1]);
+                            if (!options.clipped_spatial_panel && (valid_m != tensor.tile[0] || valid_n != tensor.tile[1]))
                                 continue;
                             const auto valid_k = std::min(input.k - k, tensor.rows);
                             for (unsigned slice = 0; slice * 32 < valid_k; ++slice)
                                 ++expected_slices[slice];
                             if (tensor.b_contiguous_k) {
                                 const auto origin_b = b + 2ull * (std::uint64_t{n} * input.stride_b + k);
-                                add_panel(origin_b, input.stride_b, tensor.rows, 32, valid_k, valid_n);
+                                add_panel(origin_b, input.stride_b, tensor.rows, tensor.tile[1], valid_k, valid_n);
                             } else {
                                 const auto origin_b = b + 2ull * (std::uint64_t{k} * input.stride_b + n);
-                                add_panel(origin_b, input.stride_b, 32, tensor.rows, valid_n, valid_k);
+                                add_panel(origin_b, input.stride_b, tensor.tile[1], tensor.rows, valid_n, valid_k);
                             }
                             if (tensor.pair) {
                                 if (tensor.a_contiguous_m) {
                                     const auto origin_a = a + 2ull * (std::uint64_t{k} * input.stride_a + m);
-                                    add_panel(origin_a, input.stride_a, 32, tensor.rows, valid_m, valid_k);
+                                    add_panel(origin_a, input.stride_a, tensor.tile[0], tensor.rows, valid_m, valid_k);
                                 } else {
                                     const auto origin_a = a + 2ull * (std::uint64_t{m} * input.stride_a + k);
-                                    add_panel(origin_a, input.stride_a, tensor.rows, 32, valid_k, valid_m);
+                                    add_panel(origin_a, input.stride_a, tensor.rows, tensor.tile[0], valid_k, valid_m);
                                 }
                             }
                             ++expected_panels;
@@ -3334,8 +3452,31 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         }
     }, options.target, options.collect_metrics, options.expect_tensor_b ? &tensor : nullptr,
        options.expect_no_memory);
+    if (tensor.output) {
+        const auto& [c, d] = tensor.output->operands;
+        if (!tensor.valid || !std::ranges::all_of(c.seen, [](auto value) { return value == 1; })
+            || !std::ranges::all_of(d.seen, [](auto value) { return value == 1; }))
+            throw std::runtime_error("row0 C/D requests did not cover every FP32 cell at its required width");
+        std::cout << "Verified C " << c.widths[1] << " vector / " << c.widths[0] << " scalar, D "
+                  << d.widths[1] << " vector / " << d.widths[0] << " scalar FP32 cells\n";
+    }
     if (options.expect_tensor_b) {
-        if (tensor.rows == 256 && !tensor.a_contiguous_m && !tensor.b_contiguous_k) {
+        if (tensor.large_tile()) {
+            for (unsigned wave = 0; wave < 4; ++wave)
+                for (bool a : {true, false}) {
+                    const auto count = a ? tensor.fragments.rows : tensor.fragments.columns;
+                    for (unsigned fragment = 0; fragment < count; ++fragment)
+                        for (unsigned slice = 0; slice < tensor.rows / 32; ++slice)
+                            for (unsigned half = 0; half < 2; ++half)
+                                if (tensor.wide_reads[{wave, a, fragment, slice, half}] != expected_slices[slice])
+                                    throw std::runtime_error("large Tensor DMA fragment plan did not cover the live LDS slices");
+                }
+            std::cout << "Tensor DMA checked separate " << 2 * tensor.plane_elements(true)
+                      << "-byte A and " << 2 * tensor.plane_elements(false) << "-byte B LDS planes"
+                      << " with " << tensor.fragments.rows << 'x' << tensor.fragments.columns
+                      << " fragments per wave\n";
+        }
+        if (!tensor.large_tile() && tensor.rows == 256 && !tensor.a_contiguous_m && !tensor.b_contiguous_k) {
             for (unsigned slice = 0; slice < expected_slices.size(); ++slice)
                 if (tensor.slice_reads[slice] != 8 * expected_slices[slice])
                     throw std::runtime_error("each active B slice must supply two transposed reads per wave");
@@ -3348,7 +3489,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                     throw std::runtime_error("each active K-contiguous B slice must supply both K fragments to every wave");
             }
         }
-        if (tensor.pair) {
+        if (tensor.pair && !tensor.large_tile()) {
             for (unsigned slice = 0; slice < expected_slices.size(); ++slice) {
                 const auto expected = 4 * expected_slices[slice];
                 if (tensor.a_slice_reads[slice] != std::array{expected, expected})
@@ -3375,7 +3516,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         std::cout << " and compact LDS publications\n";
         if (options.clipped_k_panel)
             std::cout << tensor.clipped << " clipped panels across A/B issued " << tensor.global_elements
-                      << " total in-range FP16 element reads and " << tensor.issues * 32 * tensor.rows - tensor.global_elements
+                      << " total in-range FP16 element reads and "
+                      << (tensor.a_issues * tensor.plane_elements(true) + tensor.b_issues * tensor.plane_elements(false)
+                          - tensor.global_elements)
                       << " zero-filled slots without global reads\n";
         if (tensor.double_bank) {
             std::size_t overlapping = 0;
@@ -4691,15 +4834,29 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
-        if (command == "--gfx1250-gridbased-row0" && (argc == 6 || argc == 7)) {
+        if (command == "--gfx1250-gridbased-row0" && (argc >= 6 && argc <= 8)) {
             const std::string_view route_name(argv[5]);
-            const std::string_view shape(argc == 7 ? argv[6] : "aligned");
+            const std::string_view shape(argc >= 7 ? argv[6] : "aligned");
+            const std::string_view arm(argc == 8 ? argv[7] : "");
+            const bool vector_arm = arm == "composed" || arm == "vector-only";
+            const bool width_fixture = shape == "full-cd" || shape == "aligned-n-edge-cd" || shape == "odd-cd";
+            const bool footprint = width_fixture || shape == "aligned-n-edge" || (shape == "edge" && !arm.empty());
+            if (footprint && !vector_arm && arm != "clipped" && arm != "stock" && arm != "native")
+                throw std::invalid_argument("invalid row0 comparison arm");
+            if (argc == 8 && !footprint)
+                throw std::invalid_argument("row0 Tensor DMA arm requires a footprint fixture");
             const bool mixed = shape == "mixed" || shape == "mixed-cd";
             if (route_name != "packed" && route_name != "external")
                 throw std::invalid_argument("expected packed or external grouped arguments");
             const auto& experiment = k1_bench::gfx1250_gridbased_row0;
             std::span<const k0_bench::workload> workloads;
-            if (shape == "aligned-cd" || shape == "shifted-cd")
+            if (shape == "full-cd")
+                workloads = k1_bench::gfx1250_gridbased_row0_full_cd;
+            else if (shape == "aligned-n-edge-cd")
+                workloads = k1_bench::gfx1250_gridbased_row0_aligned_n_edge_cd;
+            else if (shape == "aligned-n-edge" || shape == "odd-cd")
+                workloads = k1_bench::gfx1250_gridbased_row0_odd_cd;
+            else if (shape == "aligned-cd" || shape == "shifted-cd")
                 workloads = k1_bench::gfx1250_gridbased_row0_aligned_cd;
             else if (shape == "mixed-cd")
                 workloads = k1_bench::gfx1250_gridbased_row0_mixed_cd;
@@ -4713,12 +4870,17 @@ int main(int argc, char** argv)
             const auto& kernel = experiment.kernel;
             check_grouped(argv[1], argv[2], argv[3], workloads, route, {
                 .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
-                .collect_metrics = true, .tile = kernel.tile,
+                .high_addresses = footprint, .collect_metrics = true, .tile = kernel.tile,
                 .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
                 .verify_record_workspace = true, .operand_padding = kernel.writer_slack, .verify_output_bytes = true,
                 .stagger_word = kernel.stagger_word, .threads = kernel.threads,
+                .expect_tensor_b = footprint && arm != "native" ? std::optional<bool>{true} : std::nullopt,
+                .tensor_panel_rows = 128, .tensor_pair = true,
+                .clipped_k_panel = arm == "clipped" || arm == "composed",
+                .clipped_spatial_panel = arm == "clipped" || arm == "composed",
                 .wave_fragments = {8, 4}, .matrix_allocation_bytes = 0x80000,
                 .shift_output_base = shape == "shifted-cd",
+                .check_row0_output = vector_arm && (width_fixture || shape == "edge"),
             });
             return 0;
         }
@@ -5180,8 +5342,16 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
-        if (argc == 5 && mode == "--gfx950-stream-k-b-alignment") {
-            check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], "180-32x64-hss-kn", true);
+        if ((argc == 5 || argc == 6) && mode == "--gfx950-stream-k-b-alignment") {
+            const std::string_view precision = argc == 6 ? argv[5] : "hss";
+            k0_bench::stream_k::matrix_formats formats{};
+            if (precision == "hhs")
+                formats.output = tensilelite::kernel::cd_format::f16;
+            else if (precision == "bss")
+                formats.inputs = tensilelite::codegen::k0_output_format::bf16;
+            else if (precision != "hss")
+                throw std::invalid_argument("expected hss, hhs or bss B-alignment replay");
+            check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], "180-32x64-hss-kn", formats);
             return 0;
         }
         if (argc == 6 && mode == "--gfx950-stream-k-device-catalog") {

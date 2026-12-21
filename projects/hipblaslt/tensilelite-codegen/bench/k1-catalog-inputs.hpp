@@ -359,6 +359,27 @@ constexpr k0_bench::workload aligned_fp32_output_pitch(k0_bench::workload input)
     return input;
 }
 
+inline constexpr std::array gfx1250_gridbased_row0_full_cd{
+    aligned_fp32_output_pitch(k0_bench::workload{"row0-full-cd", 256, 128, 128, 1, 0, 0, 0, 0, 0.25f, 0.5f}),
+};
+inline constexpr std::array gfx1250_gridbased_row0_odd_cd{
+    k0_bench::workload{"row0-odd-cd", 256, 129, 128, 1, 0, 4, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_row0_aligned_n_edge_cd{
+    aligned_fp32_output_pitch(gfx1250_gridbased_row0_odd_cd.front()),
+};
+inline constexpr std::array gfx1250_gridbased_row0_clipped_cases{
+    register128_case{"row0-full-cd", gfx1250_gridbased_row0_full_cd},
+    register128_case{"row0-aligned-n-edge-cd", gfx1250_gridbased_row0_aligned_n_edge_cd, true},
+    register128_case{"row0-odd-cd", gfx1250_gridbased_row0_odd_cd},
+    register128_case{"row0-edge", gfx1250_gridbased_row0_edge},
+};
+inline constexpr auto gfx1250_gridbased_row0_clipped_spatial = [] {
+    auto experiment = gfx1250_gridbased_row0;
+    experiment.cases = gfx1250_gridbased_row0_clipped_cases;
+    experiment.profile_label = "gfx1250-kn-row0-clipped-spatial-profile";
+    return experiment;
+}();
 inline constexpr std::array gfx1250_gridbased_row0_aligned_cd{
     aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[0]),
     aligned_fp32_output_pitch(gfx1250_gridbased_row0_aligned[1]),
