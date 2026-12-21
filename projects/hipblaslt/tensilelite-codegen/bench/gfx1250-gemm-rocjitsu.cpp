@@ -2227,16 +2227,19 @@ void reject_gfx1250_ordinary_tensor_launch(const char* profile, const char* imag
     std::cout << "ordinary Tensor DMA rejected GSU2 and packed, external, and pointer-array routes before accessing operands or output\n";
 }
 
+constexpr k0_bench::workload small_device_alpha_case{
+    .name = "GridBased K/K DSA", .m = 19, .n = 17, .k = 7, .batches = 2,
+    .extra_stride_a = 1, .extra_stride_b = 1, .beta = 0.125f
+};
+
 void check_gfx1250_grid_kk_device_alpha(const char* profile, const char* image, const char* symbol,
                                        bool reject,
-                                       gfx1250_replay_launch geometry = gfx1250_grid_row1(parse_operand_layout("b-k"))) {
+                                       gfx1250_replay_launch geometry = gfx1250_grid_row1(parse_operand_layout("b-k")),
+                                       k0_bench::workload workload = small_device_alpha_case) {
     constexpr std::uint64_t scalar_alpha_address = 0x800000;
     constexpr unsigned device_scalar_alpha_bit = 1u << 11;
     for (const auto scalar : {0.5f, -0.0f}) {
-        const k0_bench::workload workload{
-            .name = "GridBased K/K DSA", .m = 19, .n = 17, .k = 7, .batches = 2,
-            .extra_stride_a = 1, .extra_stride_b = 1, .beta = 0.125f, .alpha = scalar,
-        };
+        workload.alpha = scalar;
         auto data = k0_bench::problem(workload);
         pack_operands(data, workload, geometry.operands);
         auto packet = data.args;
@@ -2259,20 +2262,29 @@ void check_gfx1250_grid_kk_device_alpha(const char* profile, const char* image, 
             k0_bench::store_epilogue(null_scalar, {});
             auto unsupported_split = packet;
             ++unsupported_split.gsu;
-            auto packed = packet, external = packet, pointer_array = packet;
-            packed.header = 1u << 30;
-            external.header = 2u << 30;
-            pointer_array.header = 3u << 30;
+            unsupported_split.groups *= 2;
             auto no_rows = packet;
             no_rows.m = 0;
             simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
                 upload(std::as_bytes(std::span(pristine)), d_base);
-                for (const auto& malformed : {null_scalar, unsupported_split, packed, external, pointer_array, no_rows}) {
-                    dispatch({image, symbol, packet.groups, threads, std::as_bytes(std::span(&malformed, 1))});
+                const auto check = [&](const auto& malformed, unsigned groups) {
+                    dispatch({image, symbol, groups, threads, std::as_bytes(std::span(&malformed, 1))});
                     for (std::size_t i = 0; i < pristine.size(); ++i)
                         if (read(d_base + i * sizeof(float)) != pristine[i])
                             throw std::runtime_error("invalid device alpha packet changed D or padding");
+                };
+                check(null_scalar, null_scalar.groups);
+                check(unsupported_split, unsupported_split.groups);
+                for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                    const k1_bench::grouped_launch group(std::span(&packet, 1), route, {rows, cols});
+                    auto args = group.arguments(a_base);
+                    args.gsu = packet.gsu;
+                    args.mapping = packet.wgm;
+                    check(args, group.groups);
                 }
+                auto pointer_array = k0_bench::pointer_array_packet(packet, {a_base, b_base, c_base, d_base});
+                check(pointer_array, pointer_array.groups);
+                check(no_rows, no_rows.groups);
             }, ROCJITSU_CODE_TARGET_GFX1250, false, 4000000);
             std::cout << "GridBased K/K rejected six illegal scalar-alpha packets before reading unmapped inputs\n";
             return;
@@ -3104,11 +3116,14 @@ void check_gfx942_four_split(const char* profile, const char* image, const char*
 
 void check_epilogue(const char* profile, const char* image, const char* symbol,
                     Activation activation, bool half_bias, bool wrong_activation = false,
-                    gfx1250_replay_launch launch = {{32, 32, k0_bench::threads / 2}})
+                    gfx1250_replay_launch launch = {{32, 32, k0_bench::threads / 2}},
+                    std::optional<float> device_alpha = {})
 {
     constexpr std::uint64_t scale_base = 0x800000;
     constexpr std::uint64_t bias_base = 0x810000;
-    constexpr auto workload = k0_bench::optional_epilogue_workload;
+    auto workload = k0_bench::optional_epilogue_workload;
+    if (device_alpha)
+        workload.alpha = 1.0f;
     auto data = k0_bench::problem(workload);
     pack_operands(data, workload, launch.operands);
     auto packet = data.args;
@@ -3120,7 +3135,11 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
     packet.b = b_base;
     packet.c = c_base;
     packet.d = d_base;
-    const epilogue_fixture fixture(data, activation, half_bias, scale_base, bias_base);
+    if (device_alpha) {
+        packet.gsu |= 1u << 11;
+        packet.alpha = 2.0f;
+    }
+    const epilogue_fixture fixture(data, activation, half_bias, scale_base, bias_base, 0, device_alpha);
     auto options = fixture.args;
     if (wrong_activation)
         options.activation_type = static_cast<unsigned>(Activation::None);
@@ -3164,6 +3183,8 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
         std::cout << "disabled activation rejected on " << active_mismatches << " output cells\n";
         return;
     }
+    if (device_alpha)
+        std::cout << "device alpha " << *device_alpha << ", ";
     std::cout << "activation " << static_cast<unsigned>(activation) << " with FP"
               << (half_bias ? 16 : 32) << " bias matched " << packet.m * packet.n * packet.batches
               << " CPU outputs and preserved D padding\n";
@@ -5917,21 +5938,24 @@ int main(int argc, char** argv)
             check_preshuffled_a(argv[1], argv[2], argv[3]);
             return 0;
         }
+        const bool grouped_fp8_row35 = mode == "--gfx942-k1-fp8-row35-native";
         const bool grouped_fp8_wide = mode == "--gfx942-k1-fp8-64x16-native";
         const bool grouped_fp8_mn = mode == "--gfx942-k1-fp8-16x16-am-bn-native";
+        const bool grouped_fp8_16x64 = mode == "--gfx942-k1-fp8-16x64-native";
         const bool grouped_fp8_configurable_depth = grouped_fp8_wide || grouped_fp8_mn;
         if ((argc == 7 || argc == 8 || (grouped_fp8_configurable_depth && argc == 9)) &&
-            (mode == "--gfx942-k1-fp8-row35-native" || grouped_fp8_configurable_depth)) {
+            (grouped_fp8_row35 || grouped_fp8_configurable_depth || grouped_fp8_16x64)) {
             const std::string_view sample = argv[5], route = argv[6], side = argc >= 8 ? argv[7] : "b";
             const std::string_view requested_depth = argc == 9 ? argv[8] : (grouped_fp8_mn ? "32" : "64");
             const auto output = sample == "epilogue-tail" ? grouped_fp8_output::mixed :
                 sample == "epilogue-late-fault" ? grouped_fp8_output::late_activation_fault : grouped_fp8_output::plain;
-            const bool optional_epilogue = output != grouped_fp8_output::plain && !grouped_fp8_wide;
+            const bool supports_optional_epilogue = grouped_fp8_row35 || grouped_fp8_mn;
+            const bool optional_epilogue = output != grouped_fp8_output::plain && supports_optional_epilogue;
             if ((sample != "aligned" && sample != "tail" && !optional_epilogue) ||
                 (route != "packed" && route != "external") || (side != "a" && side != "b") ||
                 (requested_depth != "32" && requested_depth != "64" && requested_depth != "128"))
                 throw std::invalid_argument("expected " + std::string(mode) +
-                    (grouped_fp8_wide ? " aligned|tail" : " aligned|tail|epilogue-tail|epilogue-late-fault") +
+                    (supports_optional_epilogue ? " aligned|tail|epilogue-tail|epilogue-late-fault" : " aligned|tail") +
                     " packed|external [a|b]" + (grouped_fp8_configurable_depth ? " [32|64|128]" : ""));
             const auto grouped_route = route == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             const unsigned reduction_depth = requested_depth == "32" ? 32 : requested_depth == "64" ? 64 : 128;
@@ -5942,9 +5966,11 @@ int main(int argc, char** argv)
                 geometry = k1_bench::fp8_16x16_mn;
                 geometry.depth = reduction_depth;
             }
+            if (grouped_fp8_16x64)
+                geometry = {{16, 64, 256}, 64};
             const auto [rows, columns, threads] = geometry.launch;
             const auto depth = geometry.depth;
-            const auto dimensions = !grouped_fp8_wide && !grouped_fp8_mn
+            const auto dimensions = grouped_fp8_row35
                 ? k1_bench::fp8_row35_cases[sample == "aligned" ? 0 : 1] :
                 sample == "aligned" ? std::array{rows, columns, depth, 1u}
                                     : std::array{rows+8, columns+3, depth*2+1, 2u};
@@ -6743,8 +6769,25 @@ int main(int argc, char** argv)
             }
             return 0;
         }
-        if (argc == 5 && mode == "--gfx1250-grid-row0-kk-device-alpha") {
-            check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], false, gfx1250_grid_row0(parse_operand_layout("b-k")));
+        if ((argc == 5 || argc == 6) && mode == "--gfx1250-grid-row0-kk-device-alpha") {
+            namespace row = k0_bench::gfx1250_ordinary_row0;
+            const auto geometry = gfx1250_grid_row0(parse_operand_layout("b-k"));
+            const auto fixture = argc == 5 ? std::string_view{} : std::string_view(argv[5]);
+            if (fixture == "mixed") {
+                check_epilogue(argv[1], argv[2], argv[3], Activation::Relu, false, false, geometry, 0.5f);
+                check_epilogue(argv[1], argv[2], argv[3], Activation::Relu, true, false, geometry, -0.0f);
+                check_epilogue(argv[1], argv[2], argv[3], Activation::Relu, false, true, geometry, 0.5f);
+            } else if (fixture.empty() || fixture == "full" || fixture == "edge") {
+                const auto workload = fixture == "full" ? row::full : fixture == "edge" ? row::edge : small_device_alpha_case;
+                check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], false, geometry, workload);
+            } else {
+                throw std::invalid_argument("unknown 256x128 K/K device alpha fixture");
+            }
+            return 0;
+        }
+        if (argc == 5 && mode == "--gfx1250-grid-row0-kk-device-alpha-reject") {
+            check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], true,
+                                               gfx1250_grid_row0(parse_operand_layout("b-k")));
             return 0;
         }
         if (argc == 6 && mode == "--gfx1250-catalog-row1") {

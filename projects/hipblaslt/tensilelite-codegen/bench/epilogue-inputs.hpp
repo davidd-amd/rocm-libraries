@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace k0_bench {
 
@@ -39,21 +40,26 @@ struct epilogue_fixture
     using bias_storage = tensilelite::codegen::k0_output_format;
 
     epilogue_fixture(const problem& data, Activation activation, bool use_half,
-                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0)
+                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0,
+                     std::optional<float> scalar_scale = {})
         : epilogue_fixture(data, activation, use_half ? bias_storage::f16 : bias_storage::f32,
-                           scale_address, bias_address, seed)
+                           scale_address, bias_address, seed, scalar_scale)
     {}
 
     epilogue_fixture(const problem& data, Activation activation, bias_storage format,
-                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0)
+                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0,
+                     std::optional<float> scalar_scale = {})
         : args{scale_address, bias_address, format == bias_storage::bf16 ? 7u : format == bias_storage::f16 ? 4u : 0u,
                data.args.m + 5, -1.0f, 2.0f, static_cast<unsigned>(activation)},
-          scale(data.args.m), bias(args.bias_stride * data.args.batches, 5),
+          scale(scalar_scale ? 1 : data.args.m), bias(args.bias_stride * data.args.batches, 5),
           expected(data.expected), half_bias(bias.size(), bias_bits(5, format))
     {
         const auto& packet = data.args;
+        if (scalar_scale)
+            scale.front() = *scalar_scale;
         for (unsigned row = 0; row < packet.m; ++row) {
-            scale[row] = (row + seed) % 2 ? 0.5f : 2.0f;
+            if (!scalar_scale)
+                scale[row] = (row + seed) % 2 ? 0.5f : 2.0f;
             for (unsigned batch = 0; batch < packet.batches; ++batch) {
                 const int value = static_cast<int>((row + 2 * batch + seed) % 5) - 2;
                 const auto slot = batch * args.bias_stride + row;
@@ -68,7 +74,7 @@ struct epilogue_fixture
                     const auto c = batch * packet.batch_c + col * packet.stride_c + row;
                     const auto addend = packet.beta * data.c[c];
                     const auto product = data.expected[d] - addend;
-                    const auto preactivation = product * scale[row] + addend +
+                    const auto preactivation = product * scale[scalar_scale ? 0 : row] + addend +
                         bias[batch * args.bias_stride + row];
                     expected[d] = reference_activation(activation, preactivation);
                 }

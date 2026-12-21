@@ -232,6 +232,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_gfx1250_ordinary_256x128_mn_configuration;
         else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_mk_request.solution_index)
             wide_tile = &app::k0_gfx1250_ordinary_256x128_mk_configuration;
+        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_kk_request.solution_index)
+            wide_tile = &app::k0_gfx1250_ordinary_256x128_kk_configuration;
         else if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
             wide_tile = &app::k0_64x32_wmma32_configuration;
         else if (selection.solution_index == app::k0_32x64_wmma32_request.solution_index)
@@ -525,18 +527,22 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.enable_bf16_bias))
         return diagnostic{error_code::invalid_configuration,
             "gfx1250 16x16 DepthU64 requires prefetch 2, FP16 A/B, FP32 C/D and FP16 or FP32 bias"};
-    const bool gfx1250_ordinary_256x128 = expected == &app::k0_gfx1250_ordinary_256x128_configuration
+    const bool gfx1250_ordinary_kk = expected == &app::k0_gfx1250_ordinary_256x128_kk_configuration;
+    const bool gfx1250_ordinary_256x128 = gfx1250_ordinary_kk
+        || expected == &app::k0_gfx1250_ordinary_256x128_configuration
         || expected == &app::k0_gfx1250_ordinary_256x128_mn_configuration
         || expected == &app::k0_gfx1250_ordinary_256x128_mk_configuration;
     if (gfx1250_ordinary_256x128 &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.operands != expected->operands
-         || config.enable_bf16_bias || config.epilogue != epilogue_fields::scale_bias_activation
+         || config.enable_bf16_bias || config.epilogue != expected->epilogue
          || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)) {
-        const auto* layout = expected->operands.a == contiguous_axis::reduction ? "K/N"
-            : expected->operands.b == contiguous_axis::reduction ? "M/K" : "M/N";
+        const auto* layout = gfx1250_ordinary_kk ? "K/K" :
+            expected->operands.a == contiguous_axis::reduction ? "K/N" :
+            expected->operands.b == contiguous_axis::reduction ? "M/K" : "M/N";
+        const auto* alpha = gfx1250_ordinary_kk ? "host or device alpha" : "host alpha";
         return diagnostic{error_code::invalid_configuration,
             "gfx1250 ordinary 256x128 DepthU64 requires " + std::string(layout) +
-            " HSS, host alpha and prefetch 2"};
+            " HSS, " + alpha + " and prefetch 2"};
     }
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};

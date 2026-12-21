@@ -69,7 +69,7 @@ if(TL_GFX1250_EQUALITY_CATALOG AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHE
 endif()
 set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay executable")
 set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
-foreach(layout IN ITEMS KN MN MK)
+foreach(layout IN ITEMS KN MN MK KK)
     set(native_variable "TL_GFX1250_K0_${layout}_HSS_ROW0_NATIVE")
     set(${native_variable} "" CACHE FILEPATH "Optional pinned gfx1250 ordinary ${layout} HSS row-0 image")
     if(${native_variable} AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS
@@ -346,7 +346,8 @@ if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
             tl_llvm_config(tl_llvm_rtti --has-rtti)
         endif()
         if((TL_ROCJITSU_GFX1250_RUNNER OR TL_GFX1250_K0_KN_HSS_ROW0_NATIVE
-                OR TL_GFX1250_K0_MN_HSS_ROW0_NATIVE OR TL_GFX1250_K0_MK_HSS_ROW0_NATIVE)
+                OR TL_GFX1250_K0_MN_HSS_ROW0_NATIVE OR TL_GFX1250_K0_MK_HSS_ROW0_NATIVE
+                OR TL_GFX1250_K0_KK_HSS_ROW0_NATIVE)
                 AND tl_llvm_version VERSION_LESS 22)
             message(FATAL_ERROR "gfx1250 rocJitsu and ordinary row-0 native tests require the ROCm LLVM 22 SDK")
         endif()
@@ -931,6 +932,9 @@ if(BUILD_TESTING)
                             --grouped-fp8-16x16-mn ${side} --fp8-depth ${depth})
                         set_tests_properties(${fp8_test} PROPERTIES LABELS "integration;cpu-assembly")
                     endforeach()
+                    set(fp8_16x64_test llvm-k1-gfx942-grouped-fp8-16x64-${side})
+                    add_test(NAME ${fp8_16x64_test} COMMAND ${grouped_fp8_test} --grouped-fp8-16x64 ${side})
+                    set_tests_properties(${fp8_16x64_test} PROPERTIES LABELS "integration;cpu-assembly")
                     add_test(NAME llvm-k1-gfx942-grouped-fp8-64x16-${side}
                         COMMAND ${grouped_fp8_test} --grouped-fp8-64x16 ${side})
                     foreach(depth 32 128)
@@ -951,6 +955,10 @@ if(BUILD_TESTING)
                         add_test(NAME ${fp8_mn_replay_test} COMMAND ${grouped_fp8_test}
                             --grouped-fp8-16x16-mn ${side} ${gfx942_fp8_replay_args})
                         set_tests_properties(${fp8_mn_replay_test} PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        set(fp8_16x64_replay_test llvm-k1-gfx942-grouped-fp8-16x64-${side}-replay)
+                        add_test(NAME ${fp8_16x64_replay_test} COMMAND ${grouped_fp8_test}
+                            --grouped-fp8-16x64 ${side} ${gfx942_fp8_replay_args})
+                        set_tests_properties(${fp8_16x64_replay_test} PROPERTIES LABELS "integration;cpu;rocjitsu")
                         foreach(depth 64 128)
                             set(fp8_replay_test llvm-k1-gfx942-grouped-fp8-16x16-mn-${side}-depth${depth}-replay)
                             add_test(NAME ${fp8_replay_test} COMMAND ${grouped_fp8_test}
@@ -1171,7 +1179,7 @@ if(BUILD_TESTING)
                         set_tests_properties(llvm-${kernel}-gfx1250-kernel
                             PROPERTIES LABELS "integration;cpu-assembly")
                         if(kernel STREQUAL "k0")
-                            set(ordinary_modes kn mn mk)
+                            set(ordinary_modes kn mn mk kk)
                             if(TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA)
                                 list(APPEND ordinary_modes kn-dma)
                             endif()

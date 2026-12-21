@@ -1,0 +1,4 @@
+image	sha256	abi_version	metadata_fields	kernarg_bytes	scale_pointer_offset	earlier_ordinary_holdouts	device_alpha_positive	device_alpha_negative
+native-final	f698267f4665c1bb9aa65a88f925a875b4cdc88e86cf3efc5d4bbc036c5e35e9	3	33	176	104	n/a	full,edge,mixed	n/a
+OFF	18ec9683986907aa7dbb26fa2bcedf0cdca33b16e7f59a0a90077d49d008f469	3	33	176	104	exact	full,edge,mixed	six rejects
+ON	21cf4ad38159de6ab454a4a514e273449bcdae8893264606f9a2990989202b16	3	33	176	104	exact	full,edge,mixed	six rejects

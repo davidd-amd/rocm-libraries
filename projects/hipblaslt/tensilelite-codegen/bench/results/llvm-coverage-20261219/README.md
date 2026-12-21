@@ -439,6 +439,11 @@ geometry and depth. Both match the corresponding pinned writer for full
 tiles, edges, K tails, and zero-alpha and zero-beta launches.
 [Ordinary M/N and M/K row 0](gfx1250-k0-ordinary-mn-mk-hss-row0.md)
 
+The K/K scalar profile completes the four ordinary storage layouts at
+this tile and depth. It exercises the native per-row alpha vector and
+device-scalar alpha modes through the same 176-byte argument layout.
+[Ordinary K/K row 0](gfx1250-k0-ordinary-kk-hss-row0.md)
+
 The opt-in ordinary K/N Tensor DMA profile uses the existing paired
 publisher on full aligned tiles and scalar staging for tails, edges,
 or incompatible alignment. Both LTO builds match the pinned writer.
@@ -487,6 +492,11 @@ with packed and external records, including active epilogue fields.
 The same 16×16 M/N profiles support DepthU64 and DepthU128 on both
 FP8 sides. Both grouped routes also match the native active epilogue
 at each depth. [Deeper 16×16 M/N cases](gfx942-k1-fp8-16x16-mn-deep.md)
+
+The 16×64 M/K profiles reuse the same FP8 projection and split their
+output columns across four waves. Both match native FP16 results on
+full tiles and on batched tails crossing both tile axes.
+[16×64 M/K row 40](gfx942-k1-fp8-16x64-mk.md)
 The same builder also covers pinned DepthU32 and DepthU128 solutions
 on both operand sides. The DepthU128 code uses scalar register spills
 through vector lanes and has zero private scratch. [DepthU32 and DepthU128](gfx942-k1-fp8-64x16-depths.md)

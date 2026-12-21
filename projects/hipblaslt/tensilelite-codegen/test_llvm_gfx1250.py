@@ -379,7 +379,8 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
 
 
 def ordinary_row0_name(args):
-    suffix = '-tensor-dma' if args.ordinary_kn_row0_dma else {'kn': '', 'mn': '-mn', 'mk': '-mk'}[args.ordinary_row0]
+    suffixes = {'kn': '', 'mn': '-mn', 'mk': '-mk', 'kk': '-kk-device-alpha'}
+    suffix = '-tensor-dma' if args.ordinary_kn_row0_dma else suffixes[args.ordinary_row0]
     return 'k0-256x128-depth64-wmma32' + suffix
 
 
@@ -391,6 +392,7 @@ def ordinary_row0_reference(args):
         'kn': 'a57135a7d2f3044c1256f58b759809b8d60c18ae64fa2f2f2adb5286a30d4a6d',
         'mn': '05626aaa72eb666bbd6b17a3a70b4cb56fc6fdc6f34eb82b830174a795d9034d',
         'mk': '378290bb82b79996d718209a3f8c048091ecee40e230d18a41a579817d0dcb08',
+        'kk': 'f698267f4665c1bb9aa65a88f925a875b4cdc88e86cf3efc5d4bbc036c5e35e9',
     }
     if sha256(path.read_bytes()).hexdigest() != digests[args.ordinary_row0]:
         raise ValueError(f'gfx1250 ordinary {args.ordinary_row0.upper()} HSS row 0 requires its pinned writer image')
@@ -410,7 +412,7 @@ def check_ordinary_row0_replay(args, compiled, repeated, symbol):
     fixtures = ['exact', 'full', 'edge', 'zero-alpha', 'zero-beta']
     if args.ordinary_kn_row0_dma:
         fixtures += ['long', 'partial-k', 'odd-a', 'shifted-b']
-    operands = {'kn': 'default', 'mn': 'a-free', 'mk': 'a-free-b-k'}[args.ordinary_row0]
+    operands = {'kn': 'default', 'mn': 'a-free', 'mk': 'a-free-b-k', 'kk': 'b-k'}[args.ordinary_row0]
     for image, entry, observed_dma in pairs:
         command = [args.rocjitsu_runner, args.rocjitsu_config, image, entry]
         scalar = ['--gfx1250-catalog-row0', operands]
@@ -418,8 +420,14 @@ def check_ordinary_row0_replay(args, compiled, repeated, symbol):
         for fixture in fixtures:
             subprocess.run([*command, *mode, fixture], check=True)
         subprocess.run([*command, *scalar, 'vector'], check=True)
+        if args.ordinary_row0 == 'kk':
+            for fixture in ('full', 'edge', 'mixed'):
+                subprocess.run([*command, '--gfx1250-grid-row0-kk-device-alpha', fixture], check=True)
         if observed_dma:
             subprocess.run([*command, *mode, 'reject'], check=True)
+    if args.ordinary_row0 == 'kk':
+        subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, images[0], symbol,
+                        '--gfx1250-grid-row0-kk-device-alpha-reject'], check=True)
 
 
 def check_ordinary_row0(args, work):
@@ -432,15 +440,22 @@ def check_ordinary_row0(args, work):
             if native['kernel'][field] != value:
                 raise ValueError(f'gfx1250 ordinary writer has unexpected {field}')
     check_image(args, work, expected, 2, a_fragments=8, b_fragments=4, ordinary_row0=True)
-    layout = {'kn': 'K/N', 'mn': 'M/N', 'mk': 'M/K'}[args.ordinary_row0]
-    mismatched = {'kn': 'a-free', 'mn': 'a-free-b-k', 'mk': 'a-free'}[args.ordinary_row0]
-    for option in (('--prefetch', '1'), ('--operand-layout', mismatched), ('--operand-layout', 'b-k'),
+    layout = {'kn': 'K/N', 'mn': 'M/N', 'mk': 'M/K', 'kk': 'K/K'}[args.ordinary_row0]
+    mismatched = {'kn': 'a-free', 'mn': 'a-free-b-k', 'mk': 'a-free', 'kk': 'a-free-b-k'}[args.ordinary_row0]
+    other_layout = 'a-free' if args.ordinary_row0 == 'kk' else 'b-k'
+    for option in (('--prefetch', '1'), ('--operand-layout', mismatched), ('--operand-layout', other_layout),
                    ('--cd-format', 'f16')):
         rejected = work / 'rejected.s'
         attempt = subprocess.run([args.program, '--emit-config', ordinary_row0_name(args),
                                   '--target', 'gfx1250', '--output', rejected, *option], capture_output=True, text=True)
         if attempt.returncode == 0 or rejected.exists() or f'requires {layout} HSS' not in attempt.stderr:
             raise ValueError(f'gfx1250 ordinary {layout} HSS row 0 accepted {option}')
+    if args.ordinary_row0 == 'kk':
+        rejected = work / 'rejected_dma.s'
+        attempt = subprocess.run([args.program, '--emit-config', ordinary_row0_name(args) + '-tensor-dma',
+                                  '--target', 'gfx1250', '--output', rejected], capture_output=True, text=True)
+        if attempt.returncode == 0 or rejected.exists() or 'Unsupported' not in attempt.stderr:
+            raise ValueError('gfx1250 ordinary K/K HSS row 0 unexpectedly accepted Tensor DMA')
 
 
 def check_gfx1100(args, work, expected, baseline):
@@ -889,7 +904,7 @@ def main():
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
     ordinary_row0 = parser.add_mutually_exclusive_group()
-    ordinary_row0.add_argument('--ordinary-row0', choices=('kn', 'mn', 'mk'))
+    ordinary_row0.add_argument('--ordinary-row0', choices=('kn', 'mn', 'mk', 'kk'))
     ordinary_row0.add_argument('--ordinary-kn-row0', action='store_const', const='kn', dest='ordinary_row0')
     parser.add_argument('--ordinary-kn-row0-dma', action='store_true')
     parser.add_argument('--ordinary-row0-native', '--ordinary-kn-row0-native', type=Path)
