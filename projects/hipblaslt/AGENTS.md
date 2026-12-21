@@ -34,6 +34,10 @@ kept honest across model generations, see [`harness/HARNESS.md`](harness/HARNESS
 
 The flow at runtime is: user call → `hipblaslt.cpp` → `rocblaslt_mat.cpp` → `tensile_host.cpp` → TensileLite host (`tensilelite/src/`, `tensilelite/include/`) → loaded `.hsaco`/`.co` from device library. The TensileLite path is what new work uses; a small set of pre-existing custom kernels under `library/src/amd_detail/rocblaslt/src/rocroller/` still ships alongside (gated by `HIPBLASLT_ENABLE_ROCROLLER`, ON by default; pass `--skip-rocroller` to `invoke build` to drop it).
 
+## TensileLite build artifact retention
+
+Read [TensileLite build artifact retention](TENSILELITE_BUILD_ARTIFACTS.md) before creating a build workspace, starting a build, cleaning up, or handing off TensileLite work. The policy applies to both the in-tree generator and standalone codegen experiments.
+
 ## Build
 
 Preferred dev loop (from `projects/hipblaslt`) — top-level `invoke build` driven by `tasks.py`. It manages the venv (under `build/venv`), installs Python deps, and configures + builds via cmake:
