@@ -430,12 +430,12 @@ constexpr auto stream_k_bf16_inputs(kernel::configuration config) {
     config.launch_layout = stream_k_bf16_launch_argument_layout;
     return config;
 }
-struct named_stream_k_bbs_request {
+struct named_stream_k_request {
     std::string_view name;
     kernel::request request;
 };
 
-constexpr named_stream_k_bbs_request stream_k_bbs_32x32(std::string_view name, unsigned id,
+constexpr named_stream_k_request stream_k_bbs_32x32(std::string_view name, unsigned id,
                                                         kernel::operand_layout operands, bool mixed) {
     auto config = stream_k_bf16_inputs(k0_stream_k_split4_32x32_configuration);
     config.cd = kernel::cd_format::bf16;
@@ -462,12 +462,47 @@ inline constexpr std::array k0_stream_k_bbs_requests{
         {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, true),
 };
 
-constexpr const named_stream_k_bbs_request* find_stream_k_bbs_request(unsigned solution_index) {
+constexpr const named_stream_k_request* find_stream_k_bbs_request(unsigned solution_index) {
     for (const auto& profile : k0_stream_k_bbs_requests)
         if (profile.request.solution_index == solution_index)
             return &profile;
     return nullptr;
 }
+
+constexpr named_stream_k_request stream_k_fp32_n64(std::string_view name, unsigned id,
+                                                   kernel::ab_format ab, kernel::operand_layout operands) {
+    auto config = k0_stream_k_split4_32x64_hss_configuration;
+    if (ab == kernel::ab_format::bf16)
+        config = stream_k_bf16_inputs(config);
+    config.operands = operands;
+    return {name, {kernel::target::gfx950, id, config}};
+}
+
+inline constexpr std::array k0_stream_k_n64_requests{
+    named_stream_k_request{"k0-32x64-sk5-split4-depth128-hss-kn", k0_stream_k_split4_32x64_hss_request},
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-hss-kk", 140, kernel::ab_format::f16,
+                      {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}),
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-hss-mk", 141, kernel::ab_format::f16,
+                      {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-hss-mn", 142, kernel::ab_format::f16,
+                      {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-bss-kn", 143, kernel::ab_format::bf16,
+                      {kernel::contiguous_axis::reduction, kernel::contiguous_axis::free}),
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-bss-kk", 144, kernel::ab_format::bf16,
+                      {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}),
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-bss-mk", 145, kernel::ab_format::bf16,
+                      {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    stream_k_fp32_n64("k0-32x64-sk5-split4-depth128-bss-mn", 146, kernel::ab_format::bf16,
+                      {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+};
+
+constexpr const named_stream_k_request* find_stream_k_n64_request(unsigned solution_index) {
+    for (const auto& profile : k0_stream_k_n64_requests)
+        if (profile.request.solution_index == solution_index)
+            return &profile;
+    return nullptr;
+}
+
 inline constexpr auto k0_stream_k_split4_bf16_configuration =
     stream_k_bf16_inputs(k0_stream_k_dynamic_split4_depth128_configuration);
 inline constexpr auto k0_stream_k_split4_64x32_bf16_configuration =

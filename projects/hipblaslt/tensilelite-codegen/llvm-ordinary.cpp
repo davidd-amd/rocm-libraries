@@ -1286,7 +1286,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);
-        const bool clipped_request = gridbased_row1 && k_contiguous_hhs;
+        const bool clipped_request = gridbased_row1 && fp16_output && host_alpha_depth_loop;
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split

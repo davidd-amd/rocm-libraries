@@ -437,9 +437,13 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_a_free_b_k_request);
         if(config=="k0-160x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_bf16_request);
         const auto stream_k_bbs = std::ranges::find(app::k0_stream_k_bbs_requests, config,
-                                                   &app::named_stream_k_bbs_request::name);
+                                                   &app::named_stream_k_request::name);
         if (stream_k_bbs != app::k0_stream_k_bbs_requests.end())
             return emit(stream_k_bbs->request);
+        const auto stream_k_n64 = std::ranges::find(app::k0_stream_k_n64_requests, config,
+                                                   &app::named_stream_k_request::name);
+        if (stream_k_n64 != app::k0_stream_k_n64_requests.end())
+            return emit(stream_k_n64->request);
         if(config=="k0-64x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_64x32_bf16_request);
         if(config=="k0-128x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_128x32_bf16_request);
         if(config=="k0-128x32-sk5-split4-depth128-bf16-workspace-quad")
@@ -455,7 +459,6 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_128x32_hhs_wide128_quad_workspace_request);
         if(config=="k0-32x32-sk5-split4-depth128-hhs-kn") return emit(app::k0_stream_k_split4_32x32_hhs_request);
         if(config=="k0-32x64-sk5-split4-depth128-hhs-kn") return emit(app::k0_stream_k_split4_32x64_hhs_request);
-        if(config=="k0-32x64-sk5-split4-depth128-hss-kn") return emit(app::k0_stream_k_split4_32x64_hss_request);
         if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
         if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);

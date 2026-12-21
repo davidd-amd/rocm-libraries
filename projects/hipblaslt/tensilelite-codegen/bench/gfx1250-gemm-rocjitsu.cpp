@@ -3183,7 +3183,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                             if (tensor.pair) {
                                 if (tensor.a_contiguous_m) {
                                     const auto origin_a = a + 2ull * (std::uint64_t{k} * input.stride_a + m);
-                                    add_panel(origin_a, input.stride_a, 32, tensor.rows);
+                                    add_panel(origin_a, input.stride_a, 32, tensor.rows, valid_m, valid_k);
                                 } else {
                                     const auto origin_a = a + 2ull * (std::uint64_t{m} * input.stride_a + k);
                                     add_panel(origin_a, input.stride_a, tensor.rows, 32, valid_k, valid_m);
@@ -3317,11 +3317,13 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                     throw std::runtime_error("each active A slice must supply both K fragments to every wave");
             }
         }
-        if (tensor.pair && tensor.a_contiguous_m && !tensor.b_contiguous_k
-            && !std::ranges::all_of(tensor.b_transposed_slice_reads, [&](const auto& counts) {
-                return counts == std::array{4 * expected_panels, 4 * expected_panels};
-            }))
-            throw std::runtime_error("the eight N-contiguous B slices did not supply both K fragments to every wave");
+        if (tensor.pair && tensor.a_contiguous_m && !tensor.b_contiguous_k) {
+            for (unsigned slice = 0; slice < expected_slices.size(); ++slice) {
+                const auto expected = 4 * expected_slices[slice];
+                if (tensor.b_transposed_slice_reads[slice] != std::array{expected, expected})
+                    throw std::runtime_error("each active N-contiguous B slice must supply both K fragments to every wave");
+            }
+        }
         const auto total = expected_panels + expected_a_panels;
         if (!tensor.valid || tensor.issues != total || tensor.reads != total ||
             tensor.b_issues != expected_panels || tensor.a_issues != expected_a_panels
@@ -4711,9 +4713,8 @@ int main(int argc, char** argv)
             return 0;
         }
         if (command == "--gfx1250-tdm-clipped-spatial" && (argc == 9 || argc == 10)) {
-            const bool kk = argc == 10 && std::string_view(argv[9]) == "b-k";
-            if (argc == 10 && !kk)
-                throw std::invalid_argument("expected b-k to select a K-contiguous B");
+            const auto operands = parse_operand_layout(argc == 10 ? argv[9] : "default");
+            const bool b_k = operands.b == contiguous_axis::reduction;
             const std::string_view route_name(argv[5]), dimensions(argv[6]), kind(argv[7]), mixture(argv[8]);
             if ((route_name != "packed" && route_name != "external") || (dimensions != "n" && dimensions != "mn") ||
                 (kind != "spatial" && kind != "clipped-k" && kind != "stock" && kind != "native") ||
@@ -4723,22 +4724,21 @@ int main(int argc, char** argv)
             const bool corner = dimensions == "mn";
             const bool mixed = mixture == "mixed";
             const bool spatial = kind == "spatial";
-            const auto& n_edge = kk ? k1_bench::gfx1250_gridbased_spatial_kk_n_edge
+            const auto& n_edge = b_k ? k1_bench::gfx1250_gridbased_spatial_kk_n_edge
                                     : k1_bench::gfx1250_gridbased_spatial_n_edge;
             const auto first = corner ? k1_bench::gfx1250_gridbased_spatial_mn_corner.front() : n_edge.front();
             const std::array fixtures{
                 first,
                 k0_bench::workload{"edge-odd-b", 32, 33, 256, 1, 0, 3, 0, 0, 0.25f, 0.5f},
-                k0_bench::workload{"edge-shifted-a", 32, 33, 256, 1, 0, kk ? 0u : 4u, 1, 0, 0.25f, 0.5f},
+                k0_bench::workload{"edge-shifted-a", 32, 33, 256, 1, 0, b_k ? 0u : 4u, 1, 0, 0.25f, 0.5f},
                 k0_bench::workload{"edge-null-abc", 33, 33, 257, 1, 4, 4, 0, 0, 0.0f, 0.0f},
             };
             const auto inputs = std::span<const k0_bench::workload>(fixtures).first(mixed ? fixtures.size() : 1);
-            const auto profile = kk ? k1_bench::gfx1250_gridbased_kk_grouped.kernel
-                                    : k1_bench::gfx1250_gridbased_grouped.kernel;
+            constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
             check_grouped(argv[1], argv[2], argv[3], inputs, route, {
                 .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
                 .high_addresses = true, .collect_metrics = true, .tile = profile.tile,
-                .operands = profile.operands, .output = matrix_storage::f16,
+                .operands = operands, .output = matrix_storage::f16,
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true,
                 .operand_padding = kind == "native" ? profile.writer_slack : k1_bench::operand_slack{},
@@ -5171,15 +5171,20 @@ int main(int argc, char** argv)
                                             "mixed-reject, mixed-malformed, null-c, negative-zero-null-c, negative or epilogue");
             return 0;
         }
-        if (argc == 9 && mode == "--gfx950-stream-k-n32-layout") {
-            const std::string_view rows = argv[5], precision = argv[6], axes = argv[7], check = argv[8];
-            if ((rows != "32" && rows != "96") || (precision != "hss" && precision != "bss") ||
+        const bool layout_n32 = argc == 9 && mode == "--gfx950-stream-k-n32-layout";
+        const bool layout_n64 = argc == 8 && mode == "--gfx950-stream-k-32x64-layout";
+        if (layout_n32 || layout_n64) {
+            const std::string_view tile = layout_n32 ? argv[5] : "32x64";
+            const std::string_view precision = argv[argc - 3], axes = argv[argc - 2], check = argv[argc - 1];
+            if ((layout_n32 && tile != "32" && tile != "96") || (precision != "hss" && precision != "bss") ||
                 (axes != "kn" && axes != "kk" && axes != "mn" && axes != "mk") ||
                 (check != "parts" && check != "markers" && check != "epilogue" && check != "rejections" &&
-                 check != "mixed" && check != "mixed-markers"))
-                throw std::invalid_argument("expected --gfx950-stream-k-n32-layout 32|96 hss|bss kn|kk|mn|mk "
-                                            "parts|markers|epilogue|rejections|mixed|mixed-markers");
-            const auto geometry = stream_k_geometry(rows);
+                 (!layout_n32 || (check != "mixed" && check != "mixed-markers"))))
+                throw std::invalid_argument(layout_n32
+                    ? "expected --gfx950-stream-k-n32-layout 32|96 hss|bss kn|kk|mn|mk "
+                      "parts|markers|epilogue|rejections|mixed|mixed-markers"
+                    : "expected --gfx950-stream-k-32x64-layout hss|bss kn|kk|mn|mk parts|markers|epilogue|rejections");
+            const auto geometry = stream_k_geometry(tile);
             const auto storage = precision == "bss" ? matrix_storage::bf16 : matrix_storage::f16;
             const operand_layout operands{axes[0] == 'm' ? contiguous_axis::free : contiguous_axis::reduction,
                                           axes[1] == 'k' ? contiguous_axis::reduction : contiguous_axis::free};
@@ -5522,8 +5527,9 @@ int main(int argc, char** argv)
                 (format == "hhs" || format == "hss" || (format == "bbs" && axes == "kn")) &&
                 (axes == "kn" || axes == "kk") && depth == "32";
             const bool three_fragments = shape == "16x192" && depth == "32" &&
-                (((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk")) ||
-                (format == "bbs" && axes == "kn"));
+                ((format == "hhs" && axes == "mk") ||
+                 ((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk")) ||
+                 (format == "bbs" && axes == "kn"));
             const bool three_row_fragments = shape == "192x16" && depth == "32" &&
                 (format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk");
             const bool three_by_two = shape == "48x128" && depth == "32" &&
@@ -5545,7 +5551,8 @@ int main(int argc, char** argv)
                 !three_by_two && !three_by_three && !rectangular_three_fragments && !linear_three_fragments)
                 throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64, "
                     "64x32 hhs|bbs kk 128, 16x256|48x256 hhs|hss|bbs kn|kk 32, "
-                    "16x192 hhs|hss|bbs kn|kk 32, 192x16 hhs|hss kn|kk 32, 48x128 hhs|hss|bbs kn|kk 32, "
+                    "16x192 hhs|hss|bbs kn|kk 32, 16x192 hhs mk 32, 192x16 hhs|hss kn|kk 32, "
+                    "48x128 hhs|hss|bbs kn|kk 32, "
                     "96x96|96x32 hhs|hss|bbs kn|kk 32|64, 32x96 hhs|hss kn|kk 32, "
                     "or 48x64|64x48 hhs|hss kn|kk 32|64");
             const auto tile = narrow ? std::array{16u, 128u}
@@ -5559,8 +5566,9 @@ int main(int argc, char** argv)
                                  : std::array{64u, 32u};
             const auto storage = format == "hhs" ? matrix_storage::f16
                 : format == "hss" ? matrix_storage::f32 : matrix_storage::bf16;
+            const auto operand_layout = axes == "mk" ? "a-free-b-k" : axes == "kk" ? "b-k" : "default";
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, std::stoul(argv[8]), storage,
-                                      parse_operand_layout(axes == "kk" ? "b-k" : "default"));
+                                      parse_operand_layout(operand_layout));
             return 0;
         }
         if (mode == "--gfx942-k1-grouped-single-split" && argc >= 6 && argc <= 8) {

@@ -95,11 +95,15 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const auto* stream_k_n32 = selection.id == configuration_id::k0 && selection.processor == target::gfx950
         ? app::find_stream_k_n32_request(selection.solution_index) : nullptr;
+    const auto* stream_k_n64 = selection.id == configuration_id::k0 && selection.processor == target::gfx950
+        ? app::find_stream_k_n64_request(selection.solution_index) : nullptr;
     const auto* stream_k_bbs = selection.id == configuration_id::k0 && selection.processor == target::gfx950
         ? app::find_stream_k_bbs_request(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (stream_k_n32)
             wide_tile = &*stream_k_n32->request.options;
+        else if (stream_k_n64)
+            wide_tile = &*stream_k_n64->request.options;
         else if (stream_k_bbs)
             wide_tile = &*stream_k_bbs->request.options;
         else if (selection.solution_index == app::k0_32x64_request.solution_index)
@@ -178,8 +182,6 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &*app::k0_stream_k_split4_32x32_hhs_request.options;
         else if (selection.solution_index == app::k0_stream_k_split4_32x64_hhs_request.solution_index)
             wide_tile = &*app::k0_stream_k_split4_32x64_hhs_request.options;
-        else if (selection.solution_index == app::k0_stream_k_split4_32x64_hss_request.solution_index)
-            wide_tile = &app::k0_stream_k_split4_32x64_hss_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_96x32_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_96x32_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_32x32_request.solution_index)
@@ -666,7 +668,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
                 || selection.solution_index == app::k0_stream_k_split4_64x32_bf16_request.solution_index
                 || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_request.solution_index
                 || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_quad_workspace_request.solution_index
-                || stream_k_bbs || stream_k_n32)
+                || stream_k_bbs || stream_k_n32 || stream_k_n64)
             && config.operand_copy == lds_operand_copy::ordinary
             && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
         const bool supported = mfma16 || mfma32;
@@ -766,11 +768,17 @@ result<generated> generate(const request& selection) {
             }
 #endif
 #ifdef TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
-            if (selection.solution_index == app::k1_gfx1250_gridbased_mk_hss_solution
-                || selection.solution_index == app::k1_gfx1250_gridbased_mk_hhs_solution
-                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hss_solution
-                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hhs_solution)
+            const bool m_contiguous_hhs = selection.solution_index == app::k1_gfx1250_gridbased_mk_hhs_solution
+                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hhs_solution;
+            if (m_contiguous_hhs || selection.solution_index == app::k1_gfx1250_gridbased_mk_hss_solution
+                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hss_solution) {
+#ifdef TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_HHS_CLIPPED_SPATIAL
+                tensor_dma = m_contiguous_hhs ? grouped_tensor_dma::ab_depth_loop_clipped_spatial
+                                              : grouped_tensor_dma::ab_depth_loop;
+#else
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;
+#endif
+            }
 #endif
 #ifdef TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hss.request.solution_index)

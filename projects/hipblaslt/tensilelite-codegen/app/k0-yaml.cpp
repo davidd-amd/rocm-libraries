@@ -72,7 +72,7 @@ struct k0_yaml_geometry {
     std::optional<std::vector<int>> space_filling;
     std::optional<int> stagger_shift;
     std::optional<int> stream_k_atomic, stream_k_xcc_mapping, store_width, non_temporal_a, non_temporal_b;
-    std::optional<int> vector_width_a, vector_width_b, single_lds_buffer;
+    std::optional<int> vector_width_a, vector_width_b, single_lds_buffer, store_remap_width;
     std::optional<bool> activation_func_call;
     std::optional<std::string> stream_k_reduction, tile_processing, work_assignment;
 };
@@ -318,8 +318,10 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         const bool gfx942_grouped = gfx942 && context->mode == tensilelite::app::catalog_mode::grouped;
         if (gfx90a_grouped || stream_k || split_workspace_four || gfx942_grouped)
             io.mapOptional("StoreVectorWidth", fields.store_width);
-        if (gfx942_grouped)
+        if (gfx942_grouped) {
             io.mapOptional("1LDSBuffer", fields.single_lds_buffer);
+            io.mapOptional("StoreRemapVectorWidth", fields.store_remap_width);
+        }
         if (stream_k || split_workspace_four) {
             io.mapOptional("VectorWidthA", fields.vector_width_a);
             io.mapOptional("VectorWidthB", fields.vector_width_b);
@@ -1327,6 +1329,10 @@ struct gfx942_k1_native_alias {
     int non_temporal_a, non_temporal_b;
 };
 
+struct gfx942_source_store_policy {
+    int width, remap_width;
+};
+
 struct gfx942_typed_source_row {
     unsigned index;
     std::string_view uid;
@@ -1343,6 +1349,7 @@ struct gfx942_typed_source_row {
     std::optional<gfx942_k1_native_alias> native_alias = std::nullopt;
     const named_k1_request* fixed_request = nullptr;
     std::optional<int> source_single_lds_buffer = std::nullopt;
+    std::optional<gfx942_source_store_policy> source_store_policy = std::nullopt;
 };
 
 constexpr gfx942_typed_source_row gfx942_fragmented_source(unsigned index, std::string_view uid,
@@ -1384,6 +1391,14 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
     if (library.library_type != "FreeSize")
         return nullptr;
     using gfx942_a_free_source_row = gfx942_typed_source_row;
+    constexpr auto am_bk_depth32_source = [](unsigned index, std::string_view uid, int read_a,
+                                               bool source_swap, gfx942_source_store_policy stores) {
+        auto row = gfx942_fragmented_source(index, uid, k1_gfx942_16x192_hhs_am_bk_request,
+                                           {false, 0, 0}, {read_a, 4}, 0, false);
+        row.source_swap = source_swap;
+        row.source_store_policy = stores;
+        return row;
+    };
     static constexpr gfx942_typed_source_row rows[]{
         gfx942_fragmented_source(515, "0uR2vqblQmDX", k1_gfx942_64x32_hhs_request, {true, 0, 0}),
         gfx942_fragmented_source(517, "0uR2vqblQ7jT", k1_gfx942_64x32_hhs_request, {true, 4, 0}),
@@ -1479,6 +1494,10 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
                                  {false, 0, 0}, {2, 8}, 1, false),
         gfx942_fragmented_source(152, "0uR2vqwS56uG", k1_gfx942_16x192_hhs_kk_request,
                                  {false, 0, 0}, {2, 4}, 0, false),
+        am_bk_depth32_source(22, "0uR2vqP3u3wo", 2, false, {4, 4}),
+        am_bk_depth32_source(23, "0uR2vqP3zkAE", 1, false, {4, 4}),
+        am_bk_depth32_source(174, "0uR2vqOtDNJ1", 2, true, {1, 0}),
+        am_bk_depth32_source(175, "0uR2vqOtnSDT", 1, true, {1, 0}),
         gfx942_fragmented_source(1007, "0uR2vqUrZtE8", k1_gfx942_16x192_bbs_kn_request,
                                  {true, 0, 0}, {2, 8}, 1),
         gfx942_fragmented_source(158, "0uR2vqc5uvS7", k1_gfx942_16x192_hhs_kn_request,
@@ -2717,9 +2736,16 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx942_typed && library.library_type == "GridBased" &&
         required_geometry(selected.store_width, library.defaults.store_width, "StoreVectorWidth", name) != 4)
         throw std::runtime_error("gfx942 GridBased K/K aliases require source StoreVectorWidth: 4");
-    if (fixed_gfx942_request &&
-        required_geometry(selected.store_width, library.defaults.store_width, "StoreVectorWidth", name) != 1)
-        throw std::runtime_error("Fixed gfx942 K1 profiles require source StoreVectorWidth: 1");
+    if (fixed_gfx942_request) {
+        const auto stores = gfx942_typed->source_store_policy;
+        const int width = stores ? stores->width : 1;
+        if (required_geometry(selected.store_width, library.defaults.store_width, "StoreVectorWidth", name) != width)
+            throw std::runtime_error("Fixed gfx942 K1 profiles require source StoreVectorWidth: " +
+                                     std::to_string(width));
+        if (stores && required_geometry(selected.store_remap_width, library.defaults.store_remap_width,
+                                        "StoreRemapVectorWidth", name) != stores->remap_width)
+            throw std::runtime_error("Fixed gfx942 K1 profile requires the verified source store remap width");
+    }
     if (gfx942_typed && gfx942_typed->source_single_lds_buffer &&
         required_geometry(selected.single_lds_buffer, library.defaults.single_lds_buffer, "1LDSBuffer", name) !=
             *gfx942_typed->source_single_lds_buffer)

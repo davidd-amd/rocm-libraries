@@ -887,21 +887,21 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
         auto* remaining = ir.CreateSub(extent, ir.CreateTrunc(origin, ir.getInt32Ty()));
         return ir.CreateIntrinsic(llvm::Intrinsic::umin, {ir.getInt32Ty()}, {remaining, ir.getInt32(tile)});
     };
+    using kernel::contiguous_axis;
+    const auto set_clip = [](tensor_panel_copy& panel, contiguous_axis contiguous,
+                             contiguous_axis clipped_axis, llvm::Value* extent) {
+        (contiguous == clipped_axis ? panel.clipped_width : panel.clipped_height) = extent;
+    };
     if (clipped_k) {
         auto* valid_depth = valid_extent(size.k, panel_k, depth);
-        panels[0].clipped_width = valid_depth;
-        if (staging.operands.b == kernel::contiguous_axis::reduction)
-            panels[1].clipped_width = valid_depth;
-        else
-            panels[1].clipped_height = valid_depth;
+        set_clip(panels[0], staging.operands.a, contiguous_axis::reduction, valid_depth);
+        set_clip(panels[1], staging.operands.b, contiguous_axis::reduction, valid_depth);
     }
     if (clip_spatial) {
-        panels[0].clipped_height = valid_extent(size.m, tile_row, staging.a_rows);
-        auto* valid_n = valid_extent(size.n, tile_column, staging.b.panel.columns);
-        if (staging.operands.b == kernel::contiguous_axis::reduction)
-            panels[1].clipped_height = valid_n;
-        else
-            panels[1].clipped_width = valid_n;
+        set_clip(panels[0], staging.operands.a, contiguous_axis::free,
+                 valid_extent(size.m, tile_row, staging.a_rows));
+        set_clip(panels[1], staging.operands.b, contiguous_axis::free,
+                 valid_extent(size.n, tile_column, staging.b.panel.columns));
     }
     publish_tensor_wmma(ir, panels, staging);
     ir.CreateBr(consume);

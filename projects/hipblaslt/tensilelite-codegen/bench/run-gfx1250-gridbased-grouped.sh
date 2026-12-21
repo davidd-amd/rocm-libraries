@@ -42,8 +42,7 @@ case ${1-} in
         benchmark+=-clipped-k
         shift ;;
     --clipped-spatial)
-        [[ ( $layout == kn || $layout == kk ) && $precision == hhs ]] ||
-            fail "The spatially clipped comparison requires a pinned K/N or K/K HHS row"
+        [[ $precision == hhs ]] || fail "The spatially clipped comparison requires a pinned HHS row"
         clipped_spatial=1
         if [[ $layout == kn ]]; then clipped_k=1; fi
         benchmark+=-clipped-spatial
@@ -90,6 +89,10 @@ declare -Ar hhs_images=(
     [mk-hhs-scalar/on]=6d30275470aa334b99dbdab67a52ce93854c63234706f8ea964ec8ef43df59a3
     [mk-hhs-tensor-ab-depth-loop/off]=22277283008e39309fdddeeb6d3434ce2c311c0243440c7ba10a4dcb30087d01
     [mk-hhs-tensor-ab-depth-loop/on]=fa4a888f4339f1ca5259bf2ab6ccffc2f2f0a64ede6c575f0b2a139aba06a989
+    [mk-hhs-tensor-ab-depth-loop-clipped-spatial/off]=dd73801469b4eedf24b1381e1a8b417d921377ff16e3bc4f8983ddd763acf5b6
+    [mk-hhs-tensor-ab-depth-loop-clipped-spatial/on]=862afb96f3587ffc40995f891c3dd00d63e28f15ff390e50081a1ab1641f9ed2
+    [mn-hhs-tensor-ab-depth-loop-clipped-spatial/off]=831a2837b9493fcaa37b33ebfce0d1c98c0f7c0977b6ea91f16b45f451a00815
+    [mn-hhs-tensor-ab-depth-loop-clipped-spatial/on]=d585bfbb2e71510ee42429c84b0f844d5487942fcb9b73085e6a224ec9e2eb54
     [mn-hhs-scalar/off]=c91c933bd62dac1e1ad88ca4729fd86f8740f94c3012d1c1d76b93c4aba9751b
     [mn-hhs-scalar/on]=19c697062b672317e625b2c4a97bbadcde0dab732004b0a01784aa350e791158
     [mn-hhs-tensor-ab-depth-loop/off]=c010a9fa99e495eb5dd2c08a54a33680bc2790057a39776a356551f957bf9744
@@ -149,7 +152,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
             kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-k)
                 (( clipped_k )) || fail "Select --clipped-k or --clipped-spatial for the clipped K profile" ;;
-            kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-spatial|kk/hhs/kk-hhs-tensor-ab-depth-loop-clipped-spatial)
+            kn/hhs/kn-hhs-tensor-ab-depth-loop-clipped-spatial|kk/hhs/kk-hhs-tensor-ab-depth-loop-clipped-spatial|\
+            mk/hhs/mk-hhs-tensor-ab-depth-loop-clipped-spatial|mn/hhs/mn-hhs-tensor-ab-depth-loop-clipped-spatial)
                 (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
@@ -239,6 +243,12 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                 if [[ $arm == kk-hhs-tensor-ab-depth-loop-clipped-spatial ]]; then spatial=ON; fi
                 [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_KK_HHS_CLIPPED_SPATIAL OFF) == "$spatial" ]] ||
                     fail "$key has the wrong TL_LLVM_GFX1250_K1_KK_HHS_CLIPPED_SPATIAL"
+            fi
+            if [[ $precision == hhs ]] && (( m_contiguous_a )); then
+                spatial=OFF
+                if [[ $arm == "$profile_prefix-tensor-ab-depth-loop-clipped-spatial" ]]; then spatial=ON; fi
+                [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_HHS_CLIPPED_SPATIAL OFF) == "$spatial" ]] ||
+                    fail "$key has the wrong TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_HHS_CLIPPED_SPATIAL"
             fi
             if (( row0 )); then
                 vector=OFF
@@ -377,7 +387,7 @@ for key in "${runs[@]}"; do
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
             kn-row0-tensor-ab-depth-loop|kn-row0-tensor-vector-output) fixed_lds=98304 ;;
-            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|kn-hhs-tensor-ab-depth-loop-clipped-*|kk-hhs-tensor-ab-depth-loop-clipped-spatial) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop|*-hhs-tensor-ab-depth-loop-clipped-*) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||

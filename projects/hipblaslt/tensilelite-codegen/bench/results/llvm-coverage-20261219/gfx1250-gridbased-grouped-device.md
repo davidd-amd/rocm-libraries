@@ -346,6 +346,47 @@ The same runner verifies the pinned writer and the six builds on packed and exte
 
 Forty CPU replays confirm tensor footprints, live B LDS slices, exact output and scalar fallback for odd B pitches, shifted A and null operands at alpha zero. The kernel uses 90 VGPRs and zero private scratch with either LTO setting. The device commands above collect hardware results.
 
+## Compare spatially clipped Tensor DMA on the M/K and M/N HHS rows
+
+One option covers the pinned M/K and M/N HHS GridBased rows (UIDs `0uU7R8YCvQG3` and `0uU7R8GcewIA`). Their A buffers store consecutive M elements. Both reuse the same clipping calculation with the existing B layout. The source descriptor clips each operand along K and its free axis. The fixed LDS panels, wave consumers and launch packet stay the same.
+
+| Manifest profile suffix | `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA` | `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_HHS_CLIPPED_SPATIAL` |
+| --- | --- | --- |
+| `hhs-scalar` | `OFF` | `OFF` |
+| `hhs-tensor-ab-depth-loop` | `ON` | `OFF` |
+| `hhs-tensor-ab-depth-loop-clipped-spatial` | `ON` | `ON` |
+
+Build the same three profiles with device LTO off and on. Set scalar staging and the same backend optimization level as the original HHS comparison. Use the six builds for both layouts with the matching original images.
+
+```bash
+original_mk=/absolute/path/to/mk-hhs/original.hsaco
+original_mn=/absolute/path/to/mn-hhs/original.hsaco
+for layout in mk mn; do
+  original=$original_mk
+  if [[ $layout == mn ]]; then original=$original_mn; fi
+  printf '%s\t%s\t%s\n' \
+    "$layout-hhs-scalar" off /absolute/build/m-a-scalar-off \
+    "$layout-hhs-scalar" on /absolute/build/m-a-scalar-on \
+    "$layout-hhs-tensor-ab-depth-loop" off /absolute/build/m-a-stock-off \
+    "$layout-hhs-tensor-ab-depth-loop" on /absolute/build/m-a-stock-on \
+    "$layout-hhs-tensor-ab-depth-loop-clipped-spatial" off /absolute/build/m-a-clipped-off \
+    "$layout-hhs-tensor-ab-depth-loop-clipped-spatial" on /absolute/build/m-a-clipped-on > "$layout-clipped-builds.tsv"
+  ORIGINAL_HSACO=$original RUN_TIMING=0 bash "$comparison" "--$layout" --hhs --clipped-spatial --staging-matrix "$layout-clipped-builds.tsv"
+  ORIGINAL_HSACO=$original RUN_TIMING=1 bash "$comparison" "--$layout" --hhs --clipped-spatial --staging-matrix "$layout-clipped-builds.tsv"
+done
+```
+
+The shared suite verifies exact FP16 D, padding, and packed and external arguments for the pinned writer and all six builds. It covers a full tile, an aligned N edge, an aligned M/N corner with a K tail, and mixed epilogues. The runner times both aligned edge workloads after all correctness checks pass. It publishes timing files after every postcheck passes.
+
+| Bounds-checked CPU fixture | Stock wave instructions, LTO off/on | Clipped off/on | Native |
+| --- | ---: | ---: | ---: |
+| M/K, M64×N33×K256 | 40,460 / 40,324 | 19,628 / 19,740 | 13,576 |
+| M/K, M33×N33×K257 | 69,079 / 69,083 | 25,275 / 25,687 | 16,764 |
+| M/N, M64×N33×K256 | 41,734 / 41,686 | 19,790 / 19,694 | 13,520 |
+| M/N, M33×N33×K257 | 73,395 / 73,399 | 25,791 / 25,699 | 16,484 |
+
+The guarded CPU replay confirms the source rectangles and zero-filled LDS slots for both layouts, and scalar fallback on odd pitches and shifted operands. The 32 KiB LDS allocation stays the same. M/K uses 92/91 VGPRs and M/N uses 111/110, matching their stock profiles in both LTO settings. Device correctness and timing can be collected with the commands above.
+
 ## Compare the M/K and M/N HHS rows
 
 Use the same four builds for both layouts. Set `TL_LLVM_GFX1250_K1_STAGING=scalar`, `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_BACKEND_OPT_LEVEL=2` in each build. Set `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=OFF` for the scalar pair and `ON` for the Tensor DMA pair. Build each pair with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.

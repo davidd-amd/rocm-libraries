@@ -121,13 +121,14 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         suffix += f"-{operand_layout}"
     profile_name = profile + suffix
     configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile_name}"
+    axes = {"": "kn", "b-k": "kk", "a-free-b-k": "mk", "a-free": "mn"}[operand_layout]
     if output_encoding == "bf16":
-        bbs_axes = {"": "kn", "b-k": "kk", "a-free-b-k": "mk", "a-free": "mn"}[operand_layout]
-        configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-bbs-{bbs_axes}"
+        configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-bbs-{axes}"
     elif tile_rows == 32 and output_encoding == "f16":
         configuration += "-kn"
     elif tile_columns == 64:
-        configuration += "-hss-kn"
+        precision = "bss" if input_encoding == "bf16" else "hss"
+        configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-{precision}-{axes}"
     if experiment:
         configuration += f"-{experiment}"
     symbol = f"tensilelite_stream_k5_{profile.replace('-', '_')}"
@@ -232,10 +233,15 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         if tile_columns == 64 and output_encoding == "f32":
-            subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
+            if precision == "hss" and axes == "kn":
+                subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
+            else:
+                replay = [*runner, "--gfx950-stream-k-32x64-layout", precision, axes]
+                for check in ("parts", "markers", "epilogue", "rejections"):
+                    subprocess.run([*replay, check], check=True, env=env)
             return assembly
         if output_encoding == "bf16":
-            replay = [*runner, "--gfx950-stream-k-bbs-layout", bbs_axes]
+            replay = [*runner, "--gfx950-stream-k-bbs-layout", axes]
             if profile == "mixed-split4-depth128":
                 checks = ("mixed", "mixed-markers", "mixed-null-c", "mixed-malformed")
             else:
@@ -243,9 +249,9 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
             for check in checks:
                 subprocess.run([*replay, check], check=True, env=env)
             if profile == "mixed-split4-depth128":
-                source_row = {"kn": 181, "kk": 193, "mk": 181, "mn": 162}[bbs_axes]
+                source_row = {"kn": 181, "kk": 193, "mk": 181, "mn": 162}[axes]
                 subprocess.run([*runner, "--gfx950-stream-k-device-catalog",
-                                f"{source_row}-mixed-bbs-{bbs_axes}"], check=True, env=env)
+                                f"{source_row}-mixed-bbs-{axes}"], check=True, env=env)
             else:
                 negative_zero = subprocess.run([*replay, "negative-zero-null-c"], capture_output=True,
                                                text=True, env=env)
@@ -938,7 +944,10 @@ def main():
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
-        verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=64)
+        for input_encoding in ("f16", "bf16"):
+            for operands in ("", "b-k", "a-free-b-k", "a-free"):
+                verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=64,
+                                     input_encoding=input_encoding, operand_layout=operands)
         for columns in (32, 64):
             verify_named_profile(args, work, "split4-depth128", tile_rows=32, tile_columns=columns, output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=128, output_encoding="f16")

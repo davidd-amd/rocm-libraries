@@ -694,12 +694,13 @@ def check_gridbased_grouped(args, work):
                                        check=True)
                     if precision == 'hhs' and tensor_mode == 'ab-depth-loop':
                         spatial = (axes == 'kn' and args.hhs_clipped_spatial) or (
-                            axes == 'kk' and args.kk_hhs_clipped_spatial)
+                            axes == 'kk' and args.kk_hhs_clipped_spatial) or (
+                            axes in ('mk', 'mn') and args.m_contiguous_a_hhs_clipped_spatial)
                         if spatial:
                             if axes == 'kn':
                                 subprocess.run([*command[:4], '--gfx1250-tdm-clipped-k', route, 'real', '--timed-only'],
                                                check=True)
-                            orientation = ['b-k'] if axes == 'kk' else []
+                            orientation = [] if axes == 'kn' else [operand_layout]
                             for shape in ('n', 'mn'):
                                 subprocess.run([*command[:4], '--gfx1250-tdm-clipped-spatial', route,
                                                 shape, 'spatial', 'mixed', *orientation], check=True)
@@ -730,6 +731,7 @@ def main():
     parser.add_argument('--hhs-clipped-spatial', action='store_true')
     parser.add_argument('--kk-hhs-clipped-spatial', action='store_true')
     parser.add_argument('--m-contiguous-a-tensor-dma', action='store_true')
+    parser.add_argument('--m-contiguous-a-hhs-clipped-spatial', action='store_true')
     parser.add_argument('--row0-tensor-dma', action='store_true')
     parser.add_argument('--row0-vector-output', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
@@ -753,6 +755,9 @@ def main():
         parser.error('spatially clipped Tensor DMA checking requires clipped K')
     if args.kk_hhs_clipped_spatial and not (args.gridbased_grouped and args.hhs_tensor_dma and args.staging == 'scalar'):
         parser.error('K/K clipped Tensor DMA checking requires the grouped HHS Tensor DMA profile')
+    if args.m_contiguous_a_hhs_clipped_spatial and not (args.gridbased_grouped and args.m_contiguous_a_tensor_dma
+                                                        and args.staging == 'scalar'):
+        parser.error('M-contiguous HHS clipping checking requires the grouped M-contiguous Tensor DMA profile')
     if (args.tensor_dma != 'off' or args.kk_tensor_dma != 'off') and (not args.gridbased_grouped or args.staging != 'scalar'):
         parser.error('Tensor DMA checking requires the grouped K1 profile with scalar staging')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:

@@ -869,8 +869,16 @@ int run(int argc, char** argv) {
     if (argc > 1) {
         const std::string_view command = argv[1];
         const bool kk_clipped = command == "--gfx1250-gridbased-kk-hhs-clipped-spatial-grouped";
-        if (kk_clipped || command == "--gfx1250-gridbased-hhs-clipped-spatial-grouped")
-            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial(kk_clipped), gridbased_comparison);
+        const bool mk_clipped = command == "--gfx1250-gridbased-mk-hhs-clipped-spatial-grouped";
+        const bool mn_clipped = command == "--gfx1250-gridbased-mn-hhs-clipped-spatial-grouped";
+        if (kk_clipped || mk_clipped || mn_clipped || command == "--gfx1250-gridbased-hhs-clipped-spatial-grouped") {
+            using tensilelite::kernel::contiguous_axis;
+            const tensilelite::kernel::operand_layout operands{
+                mk_clipped || mn_clipped ? contiguous_axis::free : contiguous_axis::reduction,
+                kk_clipped || mk_clipped ? contiguous_axis::reduction : contiguous_axis::free,
+            };
+            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_clipped_spatial(operands), gridbased_comparison);
+        }
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"
             || command == "--gfx1250-gridbased-hhs-throughput";
         const bool kk_hhs = command == "--gfx1250-gridbased-kk-hhs-grouped"

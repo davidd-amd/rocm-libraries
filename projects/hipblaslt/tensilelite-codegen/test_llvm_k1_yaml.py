@@ -671,6 +671,7 @@ def verify_gfx942_full_deep_catalog(args, work):
     verify_gfx942_kk_gridbased_aliases(args, work, common, reference)
     verify_gfx942_kn_source_swap(args, work, common, reference)
     verify_gfx942_fragmented_catalog(args, work, common, reference)
+    verify_gfx942_16x192_am_bk_catalog(args, work, common, reference)
     verify_gfx942_grouped_single_split(args, work, reference)
 
 
@@ -1381,6 +1382,77 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         denied = subprocess.run([*request, refused, "--depth-u", str(different_depth)], capture_output=True)
         if denied.returncode == 0 or refused.exists():
             raise ValueError(f"gfx942 fragmented name {configuration} admitted DepthU {different_depth}")
+
+
+def verify_gfx942_16x192_am_bk_catalog(args, work, full, reference):
+    header = (full.split("Solutions:", 1)[0].replace("DepthU: 64", "DepthU: 32")
+              .replace("DestDataType: 0", "DestDataType: 4")
+              .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+              .replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+              .replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
+              .replace("MIWaveTile: [1, 1]", "MIWaveTile: [1, 3]")
+              .replace("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 4") + "Solutions:\n")
+    rows = ((22, "0uR2vqP3u3wo", 2, "false", 4, 4), (23, "0uR2vqP3zkAE", 1, "false", 4, 4),
+            (174, "0uR2vqOtDNJ1", 2, "true", 1, 0), (175, "0uR2vqOtnSDT", 1, "true", 1, 0))
+    fixtures = {}
+    for index, uid, read_a, swap, store, remap in rows:
+        fixtures[index] = f"""- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: 16
+  MacroTile1: 192
+  WorkGroup: [16, 16, 1]
+  NumThreads: 256
+  MIWaveGroup: [1, 4]
+  GlobalReadVectorWidthA: {read_a}
+  SourceSwap: {swap}
+  ActivationFuncCall: true
+  StoreVectorWidth: {store}
+  StoreRemapVectorWidth: {remap}
+  1LDSBuffer: 0
+"""
+    path = work / "gfx942-16x192-am-bk.yaml"
+    path.write_text(header + "".join(fixtures.values()))
+    configuration = "k1-16x192-mfma16-hhs-a-m-b-k-depth32"
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))
+    named = work / "gfx942-16x192-am-bk-named.s"
+    command = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
+    subprocess.run([*command, named], check=True)
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    abi = ["--launch-abi", "standalone-v3"]
+    for row, index in zip(report["solutions"], fixtures, strict=True):
+        if (row.get("status"), row.get("solution_index"), row.get("configuration_index"), row.get("configuration"),
+                row.get("depth_u"), row.get("a_contiguous_axis"), row.get("b_contiguous_axis"), row.get("cd_format")) != (
+                "accepted", index, 214, configuration, 32, "M", "K", "f16"):
+            raise ValueError(f"gfx942 16x192 A-M/B-K row {index} selected the wrong contract: {row!r}")
+        selected = work / f"gfx942-16x192-am-bk-row{index}.s"
+        subprocess.run([*emit, selected, *abi, "--solution-index", str(index)], check=True)
+        require_equal_bytes(named.read_bytes(), selected.read_bytes(), selected)
+    expected = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"},
+                "args": [{**field, "value_type": "f16"} if field["name"] in ("C", "D") else field
+                         for field in reference["args"]]}
+    verify_cdna_pair(args, selected, named, expected, 144, 49280, target="gfx942", require_spill_free=True)
+
+    def expect_rejection(argv):
+        denied = subprocess.run(argv, capture_output=True)
+        if denied.returncode == 0 or refused.exists():
+            raise ValueError(f"gfx942 16x192 A-M/B-K accepted {argv!r}")
+
+    refused = work / "gfx942-16x192-am-bk-refused.s"
+    row22 = ["--solution-index", "22"]
+    expect_rejection([*emit, refused, *row22])
+    expect_rejection([*emit, refused, "--launch-abi", "standalone-v3-104", *row22])
+    expect_rejection([args.program, "--emit-k0-yaml", path, "--output", refused, *row22])
+    expect_rejection([*command, refused, "--depth-u", "64"])
+    expect_rejection([*command, refused, "--cd-format", "f32"])
+    fixture = header + fixtures[22]
+    for before, after in (("DepthU: 32", "DepthU: 64"), ("DestDataType: 4", "DestDataType: 0"),
+                          ("0uR2vqP3u3wo", "unproved"), ("SourceSwap: false", "SourceSwap: true"),
+                          ("  GlobalReadVectorWidthA: 2", "  GlobalReadVectorWidthA: 1"),
+                          ("StoreVectorWidth: 4", "StoreVectorWidth: 1"),
+                          ("StoreRemapVectorWidth: 4", "StoreRemapVectorWidth: 0"),
+                          ("1LDSBuffer: 0", "1LDSBuffer: 1")):
+        path.write_text(fixture.replace(before, after))
+        expect_rejection([*emit, refused, *abi, *row22])
 
 
 def verify_gfx942_grouped_single_split(args, work, reference):

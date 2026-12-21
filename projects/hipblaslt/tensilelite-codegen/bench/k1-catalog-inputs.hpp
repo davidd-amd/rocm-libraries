@@ -306,9 +306,8 @@ inline constexpr auto gfx1250_gridbased_clipped_spatial_kk_cases = [] {
     cases[1].workloads = gfx1250_gridbased_spatial_kk_n_edge;
     return cases;
 }();
-constexpr auto gfx1250_gridbased_clipped_spatial(bool b_contiguous_k) {
-    const auto operands = b_contiguous_k ? gfx1250_gridbased_kk_grouped.kernel.operands
-                                        : gfx1250_gridbased_grouped.kernel.operands;
+constexpr auto gfx1250_gridbased_clipped_spatial(tensilelite::kernel::operand_layout operands) {
+    const bool b_contiguous_k = operands.b == tensilelite::kernel::contiguous_axis::reduction;
     auto experiment = gfx1250_gridbased_host_alpha(operands, true, false);
     experiment.cases = b_contiguous_k ? gfx1250_gridbased_clipped_spatial_kk_cases
                                       : gfx1250_gridbased_clipped_spatial_cases;
