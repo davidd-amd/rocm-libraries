@@ -221,10 +221,7 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             return;
         }
         if (capture.large_tile()) {
-            if (capture.a_contiguous_m && !capture.b_contiguous_k)
-                check_large_transposed_fragment(access, wave, direct);
-            else
-                check_wide_fragment(access, wave, direct);
+            check_wide_fragment(access, wave, direct);
             return;
         }
         const auto base = wave.lds_base();
@@ -346,75 +343,43 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
         }
     }
 
-    void check_large_transposed_fragment(const rocjitsu::amdgpu::MemoryAccessObservation& access,
-                                         const rocjitsu::amdgpu::Wavefront& wave, bool direct) {
-        // Both free axes are contiguous. LDS keeps a compact B plane followed by A.
-        const auto base = wave.lds_base();
-        const auto first = access.addresses.front();
-        const unsigned b_bytes = 2 * capture.plane_elements(false);
-        const unsigned a_bytes = 2 * capture.plane_elements(true);
-        if (direct || first < base || first - base >= a_bytes + b_bytes) {
-            capture.valid = false;
-            return;
-        }
-        const bool a = first - base >= b_bytes;
-        const unsigned plane_offset = a ? b_bytes : 0;
-        const unsigned width = capture.tile[a ? 0 : 1];
-        const auto position = first - base - plane_offset;
-        const auto k = position / (2 * width);
-        const auto free = position % (2 * width) / 2;
-        const unsigned wave_index = wave.wave_in_group();
-        const unsigned waves_m = capture.tile[0] / (16 * capture.fragments.rows);
-        const unsigned fragments = a ? capture.fragments.rows : capture.fragments.columns;
-        const unsigned free_base = 16 * fragments * (a ? wave_index % waves_m : wave_index / waves_m);
-        if (position % 2 || free < free_base || free >= free_base + 16 * fragments || free % 16 || k % 16) {
-            capture.valid = false;
-            return;
-        }
-        const auto fragment = (free - free_base) / 16;
-        const unsigned slice = k / 32, half = k % 32 / 16;
-        ++capture.wide_reads[{wave_index, a, fragment, slice, half}];
-        for (unsigned lane = 0; lane < 32; ++lane) {
-            const auto row = k + 8 * (lane / 16) + lane % 8;
-            const auto column = (free + lane % 16) & ~7u;
-            const auto offset = plane_offset + 2 * (row * width + column);
-            capture.valid &= access.addresses[lane] == base + offset;
-        }
-    }
-
     void check_wide_fragment(const rocjitsu::amdgpu::MemoryAccessObservation& access,
                              const rocjitsu::amdgpu::Wavefront& wave, bool direct) {
         const auto base = wave.lds_base();
-        const auto b_bytes = 2 * capture.plane_elements(false);
         const auto origin = access.addresses.front() - base;
-        const bool read_a = origin >= b_bytes;
-        if (direct != read_a || capture.a_contiguous_m || capture.b_contiguous_k) {
+        const unsigned b_bytes = 2 * capture.plane_elements(false);
+        if (origin >= b_bytes + 2 * capture.plane_elements(true) || origin % 2) {
             capture.valid = false;
             return;
         }
+        const bool read_a = origin >= b_bytes;
+        const bool expected_direct = read_a ? !capture.a_contiguous_m : capture.b_contiguous_k;
+        if (direct != expected_direct) {
+            capture.valid = false;
+            return;
+        }
+        const unsigned panel = read_a ? b_bytes : 0;
+        const unsigned pitch = direct ? capture.rows : capture.tile[read_a ? 0 : 1];
+        const auto element = (origin - panel) / 2;
+        const auto first_free = direct ? element / pitch : element % pitch;
+        const auto first_k = direct ? element % pitch : element / pitch;
         const unsigned wave_index = wave.wave_in_group();
         const unsigned waves_m = capture.tile[0] / (16 * capture.fragments.rows);
         const unsigned count = read_a ? capture.fragments.rows : capture.fragments.columns;
         const unsigned free_base = 16 * count * (read_a ? wave_index % waves_m : wave_index / waves_m);
-        const auto a_offset = read_a ? origin - b_bytes : 0;
-        const auto first_free = read_a ? a_offset / (2 * capture.rows)
-                                       : origin % (2 * capture.tile[1]) / 2;
-        const auto first_k = read_a ? a_offset % (2 * capture.rows) / 2
-                                    : origin / (2 * capture.tile[1]);
         if (first_free < free_base || first_free >= free_base + 16 * count ||
-            first_free % 16 != 0 || first_k >= capture.rows || first_k % 16 != 0) {
+            first_free % 16 || first_k >= capture.rows || first_k % 16) {
             capture.valid = false;
             return;
         }
         const unsigned fragment = (first_free - free_base) / 16;
-        const unsigned slice = first_k / 32, half = (first_k % 32) / 16;
+        const unsigned slice = first_k / 32, half = first_k % 32 / 16;
         ++capture.wide_reads[{wave_index, read_a, fragment, slice, half}];
         for (unsigned lane = 0; lane < 32; ++lane) {
             const auto free = first_free + lane % 16;
             const auto k = first_k + 8 * (lane / 16);
-            const auto expected = read_a ? b_bytes + 2 * (free * capture.rows + k)
-                : 2 * ((k + lane % 8) * capture.tile[1] + (free & ~7u));
-            capture.valid &= access.addresses[lane] == base + expected;
+            const auto index = direct ? free * pitch + k : (k + lane % 8) * pitch + (free & ~7u);
+            capture.valid &= access.addresses[lane] == base + panel + 2 * index;
         }
     }
 
@@ -1704,7 +1669,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
 void check_gfx950_stream_k_device_catalog(const char* profile, const char* image,
                                          const char* symbol, std::string_view row,
                                          std::optional<k0_bench::stream_k::matrix_formats> b_alignment = std::nullopt,
-                                         operand_layout alignment_operands = {})
+                                         operand_layout alignment_operands = {},
+                                         std::optional<std::size_t> alignment_case = std::nullopt)
 {
     namespace fixtures = k0_bench::stream_k;
     namespace stream_k = tensilelite::stream_k;
@@ -1719,6 +1685,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     const bool test_b_alignment = b_alignment.has_value();
     const auto operands = test_b_alignment ? alignment_operands : catalog->operands;
     const bool repack_b = test_b_alignment && operands != operand_layout{};
+    const bool k_contiguous_a = operands.a == contiguous_axis::reduction;
+    const bool k_contiguous_b = operands.b == contiguous_axis::reduction;
     const auto output = formats.output == tensilelite::kernel::cd_format::f16 ? matrix_storage::f16
         : formats.output == tensilelite::kernel::cd_format::bf16 ? matrix_storage::bf16 : matrix_storage::f32;
     const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
@@ -1750,7 +1718,15 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     if (test_b_alignment)
         cases = repack_b ? std::span<const fixtures::verification_case>(b_alignment_mn_cases)
                          : std::span<const fixtures::verification_case>(b_alignment_cases);
-    for (const auto& test : cases) {
+    if (alignment_case)
+        cases = cases.subspan(*alignment_case, 1);
+    for (auto test : cases) {
+        if (repack_b && k_contiguous_b) {
+            const auto names = k_contiguous_a
+                ? std::array{"row194-kk-odd-B-pitch", "row194-kk-halfword-B-base"}
+                : std::array{"row180-mk-odd-B-pitch", "row180-mk-halfword-B-base"};
+            test.dimensions.name = names[test.dimensions.shift_b != 0];
+        }
         const auto workspace_front = fixtures::workspace_front_guard(test);
         const auto workspace_address = workspace_base + workspace_front * sizeof(float);
         auto data = fixtures::make_problem(test, formats, operands);
@@ -1758,16 +1734,21 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         if (repack_b) {
             const auto old_pitch = args.stride_b;
             const auto old_batch = args.batch_b;
-            if (old_pitch != 40 || args.stride_a != 328 || args.batch_a != 168280)
-                throw std::runtime_error("Expected the existing 32x64 M/N aligned operands");
+            const auto expected_b_pitch = k_contiguous_b ? 520u : 40u;
+            const auto expected_a_pitch = k_contiguous_a ? 520u : 328u;
+            const auto expected_a_batch = k_contiguous_a ? 166928u : 168280u;
+            if (old_pitch != expected_b_pitch || args.stride_a != expected_a_pitch || args.batch_a != expected_a_batch)
+                throw std::runtime_error("Expected the existing 32x64 aligned A and B allocation");
             const auto old_b = std::move(data.b);
+            const auto major = k_contiguous_b ? args.n : args.k;
+            const auto minor = k_contiguous_b ? args.k : args.n;
             args.stride_b = old_pitch + test.dimensions.extra_stride_b;
-            args.batch_b = 21048;
+            args.batch_b = k_contiguous_b ? 18256 : 21048;
             data.b.assign(args.batch_b * args.batches, b_guard);
             for (unsigned batch = 0; batch < args.batches; ++batch)
-                for (unsigned k = 0; k < args.k; ++k)
-                    std::copy_n(old_b.begin() + batch * old_batch + k * old_pitch, args.n,
-                                data.b.begin() + batch * args.batch_b + k * args.stride_b);
+                for (unsigned line = 0; line < major; ++line)
+                    std::copy_n(old_b.begin() + batch * old_batch + line * old_pitch, minor,
+                                data.b.begin() + batch * args.batch_b + line * args.stride_b);
         }
         const auto shift_b = test_b_alignment ? test.dimensions.shift_b : 0;
         args.a = a_base;
@@ -1791,7 +1772,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
             constexpr std::array<std::uint32_t, 6> expected{5, 88, 0x40000016, 4, 1, 11};
             const auto schedule = std::span<const std::byte>(packet).subspan(72, sizeof(expected));
             if (!std::ranges::equal(schedule, std::as_bytes(std::span(expected))))
-                throw std::runtime_error("M/N alignment fixture changed the original 88-item schedule");
+                throw std::runtime_error("Alternate B-alignment fixture changed the original 88-item schedule");
         }
         constexpr unsigned b_guard_words = 16;
         constexpr auto b_allocation = b_base - b_guard_words * sizeof(std::uint16_t);
@@ -3552,7 +3533,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                     throw std::runtime_error("each active B slice must supply two transposed reads per wave");
         }
         const auto expected_a_panels = tensor.pair ? expected_panels : 0;
-        if (tensor.b_contiguous_k) {
+        if (tensor.b_contiguous_k && !tensor.large_tile()) {
             for (unsigned slice = 0; slice < expected_slices.size(); ++slice) {
                 const auto expected = 4 * expected_slices[slice];
                 if (tensor.b_k_slice_reads[slice] != std::array{expected, expected})
@@ -4909,8 +4890,9 @@ int main(int argc, char** argv)
             const std::string_view shape(argc >= 7 ? argv[6] : "aligned");
             const std::string_view arm(argc == 8 ? argv[7] : "");
             const bool vector_arm = arm == "composed" || arm == "vector-only";
-            const bool mn = shape == "mn-full-cd" || shape == "mn-aligned-m-edge-cd" || shape == "mn-odd-a";
-            const bool width_fixture = mn || shape == "full-cd" || shape == "aligned-n-edge-cd" || shape == "odd-cd";
+            const bool mn = shape.starts_with("mn-");
+            const bool mk = shape.starts_with("mk-");
+            const bool width_fixture = mn || mk || shape == "full-cd" || shape == "aligned-n-edge-cd" || shape == "odd-cd";
             const bool footprint = width_fixture || shape == "aligned-n-edge" || (shape == "edge" && !arm.empty());
             if (footprint && !vector_arm && arm != "clipped" && arm != "stock" && arm != "native")
                 throw std::invalid_argument("invalid row0 comparison arm");
@@ -4919,13 +4901,15 @@ int main(int argc, char** argv)
             const bool mixed = shape == "mixed" || shape == "mixed-cd";
             if (route_name != "packed" && route_name != "external")
                 throw std::invalid_argument("expected packed or external grouped arguments");
-            const auto& experiment = mn ? k1_bench::gfx1250_gridbased_row0_mn : k1_bench::gfx1250_gridbased_row0;
+            const auto& experiment = mk ? k1_bench::gfx1250_gridbased_row0_mk
+                : mn ? k1_bench::gfx1250_gridbased_row0_mn : k1_bench::gfx1250_gridbased_row0;
             std::span<const k0_bench::workload> workloads;
-            if (shape == "mn-aligned-m-edge-cd")
-                workloads = k1_bench::gfx1250_gridbased_row0_mn_aligned_m_edge_cd;
-            else if (shape == "mn-odd-a")
-                workloads = k1_bench::gfx1250_gridbased_row0_mn_odd_a;
-            else if (shape == "full-cd" || shape == "mn-full-cd")
+            if (mn || mk) {
+                const auto selected = std::ranges::find(experiment.cases, shape, &k1_bench::register128_case::name);
+                if (selected == experiment.cases.end())
+                    throw std::invalid_argument("unknown M-contiguous row0 fixture");
+                workloads = selected->workloads;
+            } else if (shape == "full-cd")
                 workloads = k1_bench::gfx1250_gridbased_row0_full_cd;
             else if (shape == "aligned-n-edge-cd")
                 workloads = k1_bench::gfx1250_gridbased_row0_aligned_n_edge_cd;
@@ -5418,7 +5402,7 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
-        if (argc >= 5 && argc <= 7 && mode == "--gfx950-stream-k-b-alignment") {
+        if (argc >= 5 && argc <= 8 && mode == "--gfx950-stream-k-b-alignment") {
             const std::string_view precision = argc >= 6 ? argv[5] : "hss";
             k0_bench::stream_k::matrix_formats formats{};
             if (precision == "hhs")
@@ -5428,12 +5412,25 @@ int main(int argc, char** argv)
             else if (precision != "hss")
                 throw std::invalid_argument("expected hss, hhs or bss B-alignment replay");
             operand_layout operands{};
-            if (argc == 7) {
-                if (precision != "hss" || std::string_view(argv[6]) != "mn")
-                    throw std::invalid_argument("Expected hss mn for the alternate B-alignment replay");
-                operands.a = contiguous_axis::free;
+            std::optional<std::size_t> alignment_case;
+            if (argc >= 7) {
+                const std::string_view axes = argv[6];
+                if ((precision != "hss" && precision != "bss") ||
+                    (axes != "mn" && axes != "mk" && axes != "kk"))
+                    throw std::invalid_argument("Expected hss or bss with mn, mk or kk for alternate B-alignment replay");
+                if (axes != "kk")
+                    operands.a = contiguous_axis::free;
+                if (axes != "mn")
+                    operands.b = contiguous_axis::reduction;
+                if (argc == 8) {
+                    const std::string_view name = argv[7];
+                    if (name != "odd-pitch" && name != "shifted-base")
+                        throw std::invalid_argument("Expected odd-pitch or shifted-base");
+                    alignment_case = name == "odd-pitch" ? 0 : 1;
+                }
             }
-            check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], "180-32x64-hss-kn", formats, operands);
+            check_gfx950_stream_k_device_catalog(argv[1], argv[2], argv[3], "180-32x64-hss-kn",
+                                                formats, operands, alignment_case);
             return 0;
         }
         if (argc == 6 && mode == "--gfx950-stream-k-device-catalog") {

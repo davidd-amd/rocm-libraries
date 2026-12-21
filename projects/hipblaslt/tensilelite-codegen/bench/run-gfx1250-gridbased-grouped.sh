@@ -21,14 +21,17 @@ case ${1-} in
         benchmark+=-$layout
         if [[ $layout != kk ]]; then m_contiguous_a=1; fi
         shift ;;
-    --kn-row0|--kn-row0-vector-output|--kn-row0-clipped-spatial|--mn-row0-clipped-spatial)
-        layout=kn-row0
-        if [[ $1 == --mn-row0-clipped-spatial ]]; then layout=mn-row0; fi
+    --kn-row0|--kn-row0-vector-output|--kn-row0-clipped-spatial|--mn-row0-clipped-spatial|--mk-row0-clipped-spatial)
+        case $1 in
+            --mk-row0-clipped-spatial) layout=mk-row0 ;;
+            --mn-row0-clipped-spatial) layout=mn-row0 ;;
+            *) layout=kn-row0 ;;
+        esac
         benchmark+=-$layout
         row0=1
         case $1 in
             --kn-row0-vector-output) row0_vector_output=1 ;;
-            --kn-row0-clipped-spatial|--mn-row0-clipped-spatial) row0_clipped_spatial=1 ;;
+            --*-row0-clipped-spatial) row0_clipped_spatial=1 ;;
         esac
         shift ;;
 esac
@@ -130,6 +133,8 @@ declare -Ar m_contiguous_images=(
     [mn-tensor-ab-depth-loop/on]=9c0bf5953db16e63d96f07efd27043df87b593c3cadaca1643372fd2409a401b
 )
 declare -Ar row0_images=(
+    [mk-row0-tensor-clipped-spatial-vector-output/off]=8bd745a01296dc4a18a6a72effe1b31a7f852a62e12494d13f96a1b84696150d
+    [mk-row0-tensor-clipped-spatial-vector-output/on]=e7c43a256ad299fffc264c6ea0f8dce5f8894239cb6a8716de65a8f585dd1004
     [mn-row0-tensor-clipped-spatial-vector-output/off]=f8f921794638e068e5c767340d7caeb7190a3847808d7b992d14b3e6bb33829d
     [mn-row0-tensor-clipped-spatial-vector-output/on]=2b52c503e1ef0bc7d2620cfad44bda7f7eb71a33a55bb0218d03e78ad395e1e0
     [kn-row0-tensor-clipped-spatial/off]=464c21060c8a67d03e2ec88a188a6fc25fffe5afb37ea5313870711fd5bff686
@@ -184,7 +189,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                 (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
             kn/hss/tensor-ab-depth-loop-clipped-spatial|kk/hss/kk-tensor-ab-depth-loop-clipped-spatial|mk/hss/mk-tensor-ab-depth-loop-clipped-spatial|mn/hss/mn-tensor-ab-depth-loop-clipped-spatial)
                 (( clipped_spatial )) || fail "Select --clipped-spatial for the spatially clipped profile" ;;
-            mn-row0/hss/mn-row0-tensor-clipped-spatial-vector-output) ;;
+            mn-row0/hss/mn-row0-tensor-clipped-spatial-vector-output|mk-row0/hss/mk-row0-tensor-clipped-spatial-vector-output) ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output || row0_clipped_spatial )) ||
                     fail "Select --kn-row0-vector-output or --kn-row0-clipped-spatial for the vector output profile" ;;
@@ -198,9 +203,9 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         builds[$key]=$(realpath -e "$build")
     done < "$matrix"
     if (( row0 )); then
-        if [[ $layout == mn-row0 ]]; then
-            arms=(mn-row0-tensor-clipped-spatial-vector-output)
-            [[ ${#builds[@]} == 2 ]] || fail "The M/N row0 comparison requires two LTO builds"
+        if [[ $layout == mn-row0 || $layout == mk-row0 ]]; then
+            arms=("$layout-tensor-clipped-spatial-vector-output")
+            [[ ${#builds[@]} == 2 ]] || fail "$layout requires two LTO builds"
         elif (( row0_clipped_spatial )); then
             arms=(kn-row0-tensor-ab-depth-loop kn-row0-tensor-vector-output
                   kn-row0-tensor-clipped-spatial kn-row0-tensor-clipped-spatial-vector-output)
@@ -344,7 +349,7 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output|--kn-row0-clipped-spatial|--mn-row0-clipped-spatial] [--hhs] [--clipped-k|--clipped-spatial|--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0|--kn-row0-vector-output|--kn-row0-clipped-spatial|--mn-row0-clipped-spatial|--mk-row0-clipped-spatial] [--hhs] [--clipped-k|--clipped-spatial|--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
@@ -386,6 +391,10 @@ case $layout/$precision in
         native_digest=5047e911942aad28fba81a3f06192153eac94edbbaeb378d7d15ff1791ac46b4
         source_row=0
         named_request=k1-gfx1250-gridbased-mn-256x128-hss ;;
+    mk-row0/hss)
+        native_digest=6bb7e300c13496d8372a824ba9600baf7b1cb36f06225599522eb3c33723db20
+        source_row=0
+        named_request=k1-gfx1250-gridbased-mk-256x128-hss ;;
 esac
 printf '%s  %s\n' "$native_digest" "$original" > "$out/expected-native.sha256"
 sha256sum --check "$out/expected-native.sha256" || fail "Original image is not the pinned $layout ${precision^^} row $source_row"
@@ -495,10 +504,13 @@ verify_rows() {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
                 bad=1
-            if (layout == "mn-row0") {
-                if ($2 == "mn-full-cd") { if ($5 != 1 || $6 != 1 || $7 != 32768) bad=1 }
-                else if ($2 == "mn-aligned-m-edge-cd" || $2 == "mn-odd-a") {
+            if (layout == "mn-row0" || layout == "mk-row0") {
+                prefix = substr(layout,1,2)
+                if ($2 == prefix "-full-cd") { if ($5 != 1 || $6 != 1 || $7 != 32768) bad=1 }
+                else if ($2 == prefix "-aligned-m-edge-cd" || $2 == prefix "-odd-a") {
                     if ($5 != 1 || $6 != 2 || $7 != 32896) bad=1
+                } else if (layout == "mk-row0" && $2 == "mk-aligned-n-edge-cd") {
+                    if ($5 != 1 || $6 != 2 || $7 != 33024) bad=1
                 } else bad=1
             } else if (layout == "kn-row0") {
                 if ($2 == "row0-edge") { if ($5 != 1 || $6 != 4 || $7 != 33153) bad=1 }
@@ -549,7 +561,9 @@ verify_rows() {
 verify_throughput_samples() {
     LC_ALL=C awk -F '\t' -v rounds="$2" -v layout="$layout" -v row0="$row0" -v row0_vector_output="$row0_vector_output" -v row0_spatial="$row0_clipped_spatial" -v clipped_k="$clipped_k" -v clipped_spatial="$clipped_spatial" '
         $1 == "sample" {
-            if (row0_spatial)
+            if (layout == "mk-row0")
+                valid_fixture = $2 ~ /^mk-aligned-[mn]-edge-cd$/
+            else if (row0_spatial)
                 valid_fixture = $2 == (layout == "mn-row0" ? "mn-aligned-m-edge-cd" : "row0-aligned-n-edge-cd")
             else if (clipped_spatial)
                 valid_fixture = $2 ~ /^(spatial-n-edge|spatial-mn-corner)$/
@@ -566,7 +580,12 @@ verify_throughput_samples() {
                 bad=1
             ++n
         }
-        END { if (bad || rounds < 2 || rounds % 2 || n != (row0_spatial ? 4 : row0_vector_output ? 12 : (row0 || clipped_k || clipped_spatial) ? 8 : 4) * rounds) exit 1 }
+        END {
+            if (row0_spatial) expected = layout == "mk-row0" ? 8 : 4
+            else if (row0_vector_output) expected = 12
+            else expected = (row0 || clipped_k || clipped_spatial) ? 8 : 4
+            if (bad || rounds < 2 || rounds % 2 || n != expected * rounds) exit 1
+        }
     ' "$1"
 }
 

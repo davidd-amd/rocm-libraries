@@ -1282,9 +1282,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && (config.operands == kernel::operand_layout{} || b_contiguous_k);
         const bool m_contiguous_a = (fp32_output || fp16_output) && host_alpha_depth_loop
             && config.operands.a == kernel::contiguous_axis::free;
-        const bool mn_hss = fp32_output && host_alpha && config.operands ==
-            kernel::operand_layout{kernel::contiguous_axis::free, kernel::contiguous_axis::free};
-        const bool full_depth_row0 = (kn_hss || mn_hss) && single_bank_depth_loop
+        const bool full_depth_row0 = (kn_hss || (fp32_output && m_contiguous_a)) && single_bank_depth_loop
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
             && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);
@@ -1300,7 +1298,8 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
         const bool pair = depth_loop || tensor_dma == grouped_tensor_dma::ab_depth;
         const unsigned bank_count = overlap ? 2 : 1;
-        const auto b_read = b_contiguous_k ? b_tile_read::scalar : b_tile_read::lds_transpose;
+        const bool row0_direct_b = full_depth_row0 && config.operands.b == kernel::contiguous_axis::reduction;
+        const auto b_read = (b_contiguous_k || row0_direct_b) ? b_tile_read::scalar : b_tile_read::lds_transpose;
         wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size,
                                              b_read, panel_k, bank_count, pair ? config.macro_tile[0] : 0);
         wave32_staging.workitem = workitem;

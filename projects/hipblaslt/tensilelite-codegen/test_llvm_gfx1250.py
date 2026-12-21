@@ -597,10 +597,13 @@ def check_gridbased_row0(args, work, expected, layout='kn'):
         if args.row0_vector_output:
             fixtures += ['aligned-cd', 'shifted-cd', 'mixed-cd', 'no-c']
         for route in ('packed', 'external'):
-            if layout == 'mn':
-                for fixture in ('mn-full-cd', 'mn-aligned-m-edge-cd', 'mn-odd-a'):
+            if layout in ('mn', 'mk'):
+                fixture_names = ['full-cd', 'aligned-m-edge-cd', 'odd-a']
+                if layout == 'mk':
+                    fixture_names.append('aligned-n-edge-cd')
+                for fixture in fixture_names:
                     subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
-                                    '--gfx1250-gridbased-row0', route, fixture, 'composed'], check=True)
+                                    '--gfx1250-gridbased-row0', route, f'{layout}-{fixture}', 'composed'], check=True)
                 continue
             for fixture in fixtures:
                 subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
@@ -735,14 +738,15 @@ def check_gridbased_grouped(args, work):
 
 
     check_gridbased_row0(args, work, expected)
-    if args.row0_tensor_dma and args.row0_clipped_spatial and args.row0_vector_output:
-        check_gridbased_row0(args, work, expected, 'mn')
-    else:
-        unexpected = work / 'unconfigured-mn.s'
-        result = subprocess.run([args.program, '--emit-config', 'k1-gfx1250-gridbased-mn-256x128-hss',
-                                 '--target', 'gfx1250', '--output', unexpected], capture_output=True, text=True)
-        if not result.returncode or unexpected.exists() or '256x128 M/N HSS requires' not in result.stderr:
-            raise ValueError('M/N row0 should require DMA, spatial clipping and vector output')
+    for layout, diagnostic in (('mn', 'M/N'), ('mk', 'M/K')):
+        if args.row0_tensor_dma and args.row0_clipped_spatial and args.row0_vector_output:
+            check_gridbased_row0(args, work, expected, layout)
+        else:
+            unexpected = work / f'unconfigured-{layout}.s'
+            result = subprocess.run([args.program, '--emit-config', f'k1-gfx1250-gridbased-{layout}-256x128-hss',
+                                     '--target', 'gfx1250', '--output', unexpected], capture_output=True, text=True)
+            if not result.returncode or unexpected.exists() or f'256x128 {diagnostic} HSS requires' not in result.stderr:
+                raise ValueError(f'{diagnostic} row0 should require DMA, spatial clipping and vector output')
 
 
 def main():

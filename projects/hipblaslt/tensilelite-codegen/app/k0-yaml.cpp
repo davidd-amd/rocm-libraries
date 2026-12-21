@@ -1187,12 +1187,10 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         const kernel::request* request;
         int source_vector_width_b = 1;
     };
-    constexpr auto bss_kn = std::ranges::find(k0_stream_k_n64_requests,
-        std::string_view{"k0-32x64-sk5-split4-depth128-bss-kn"}, &named_stream_k_request::name);
-    static_assert(bss_kn != k0_stream_k_n64_requests.end());
-    constexpr auto hss_mn = std::ranges::find(k0_stream_k_n64_requests,
-        std::string_view{"k0-32x64-sk5-split4-depth128-hss-mn"}, &named_stream_k_request::name);
-    static_assert(hss_mn != k0_stream_k_n64_requests.end());
+    constexpr auto scalar_n64_profile = [](unsigned index, std::string_view uid, std::string_view name) {
+        const auto& entry = *std::ranges::find(k0_stream_k_n64_requests, name, &named_stream_k_request::name);
+        return profile{index, uid, catalog_mode::stream_k_four, entry.name, &entry.request, 2};
+    };
     static constexpr std::array profiles{
         profile{31, "0uR2gHqhhqja", catalog_mode::stream_k_two, "k0-160x32-sk5-split2",
                 &k0_stream_k_dynamic_split2_request},
@@ -1224,8 +1222,13 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_32x64_hss_request, 2},
         profile{179, "0uR2gHqaNaSz", catalog_mode::stream_k_four, "k0-32x64-sk5-split4-depth128-hhs-kn",
                 &k0_stream_k_split4_32x64_hhs_request, 2},
-        profile{180, "0uR2gHoun4Z3", catalog_mode::stream_k_four, bss_kn->name, &bss_kn->request, 2},
-        profile{163, "0uR2gHkREFfz", catalog_mode::stream_k_four, hss_mn->name, &hss_mn->request, 2},
+        scalar_n64_profile(180, "0uR2gHoun4Z3", "k0-32x64-sk5-split4-depth128-bss-kn"),
+        scalar_n64_profile(163, "0uR2gHkREFfz", "k0-32x64-sk5-split4-depth128-hss-mn"),
+        scalar_n64_profile(180, "0uR2gHnfJ0GR", "k0-32x64-sk5-split4-depth128-hss-mk"),
+        scalar_n64_profile(163, "0uR2gHivu6oZ", "k0-32x64-sk5-split4-depth128-bss-mn"),
+        scalar_n64_profile(180, "0uR2gHlgsENA", "k0-32x64-sk5-split4-depth128-bss-mk"),
+        scalar_n64_profile(194, "0uR2gHvBSk5S", "k0-32x64-sk5-split4-depth128-hss-kk"),
+        scalar_n64_profile(194, "0uR2gHsI4Woz", "k0-32x64-sk5-split4-depth128-bss-kk"),
         profile{169, "0uR2gHv9yHsG", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-b-k",
                 &k0_stream_k_split4_b_k_request},
         profile{158, "0uR2gHnfFCIg", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-a-free-b-k",
@@ -1640,6 +1643,20 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
         am_bn_source_alias(266, "0uR2vq5ckJbb", cd_format::f16, 64, 8, 1, {64, 16}),
         am_bn_source_alias(265, "0uR2vq6rjLrW", cd_format::f32, 64, 8, 4, {64, 16}),
         am_bn_source_alias(266, "0uR2vq6rm5dU", cd_format::f32, 64, 8, 1, {64, 16}),
+        am_bn_source_alias(109, "0uR2vq5mMv3G", cd_format::f16, 32, 2, 8, {16, 64}),
+        am_bn_source_alias(110, "0uR2vq5m9a4p", cd_format::f16, 32, 1, 8, {16, 64}),
+        am_bn_source_alias(109, "0uR2vq6wItJL", cd_format::f32, 32, 2, 8, {16, 64}),
+        am_bn_source_alias(110, "0uR2vq6wtJrx", cd_format::f32, 32, 1, 8, {16, 64}),
+        am_bn_source_alias(287, "0uR2vq5cDX27", cd_format::f16, 64, 4, 8, {16, 64}),
+        am_bn_source_alias(288, "0uR2vq5bx8Sb", cd_format::f16, 64, 1, 8, {16, 64}),
+        am_bn_source_alias(287, "0uR2vq6qUiRF", cd_format::f32, 64, 4, 8, {16, 64}),
+        am_bn_source_alias(288, "0uR2vq6qXPBb", cd_format::f32, 64, 1, 8, {16, 64}),
+        am_bn_source_alias(95, "0uR2vq5nGcPN", cd_format::f16, 32, 4, 4, {32, 32}),
+        am_bn_source_alias(95, "0uR2vq6w9kMP", cd_format::f32, 32, 4, 4, {32, 32}),
+        am_bn_source_alias(273, "0uR2vq5cJzWE", cd_format::f16, 64, 8, 8, {32, 32}),
+        am_bn_source_alias(273, "0uR2vq6r368f", cd_format::f32, 64, 8, 8, {32, 32}),
+        am_bn_source_alias(414, "0uR2vq5Uv6vm", cd_format::f16, 128, 8, 8, {32, 32}),
+        am_bn_source_alias(414, "0uR2vq6o3aaS", cd_format::f32, 128, 8, 8, {32, 32}),
         gfx942_a_free_source_row{0, "0uR2vq702kOO", cd_format::f32, 32, 8, 8},
         gfx942_a_free_source_row{1, "0uR2vq70CZS3", cd_format::f32, 32, 1, 8},
         gfx942_a_free_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 32, 8, 1},

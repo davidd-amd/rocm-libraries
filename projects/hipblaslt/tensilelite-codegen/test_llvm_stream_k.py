@@ -235,8 +235,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         if tile_columns == 64 and axes == "kn" and output_encoding in ("f16", "f32"):
             b_alignment_format = "hhs" if output_encoding == "f16" else precision
             subprocess.run([*runner, "--gfx950-stream-k-b-alignment", b_alignment_format], check=True, env=env)
-        if tile_columns == 64 and axes == "mn" and input_encoding == "f16" and output_encoding == "f32":
-            subprocess.run([*runner, "--gfx950-stream-k-b-alignment", "hss", "mn"], check=True, env=env)
+        if tile_columns == 64 and axes in ("mn", "mk", "kk") and output_encoding == "f32":
+            subprocess.run([*runner, "--gfx950-stream-k-b-alignment", precision, axes], check=True, env=env)
         if tile_columns == 64 and output_encoding == "f32":
             if precision == "hss" and axes == "kn":
                 subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
@@ -945,6 +945,11 @@ def verify_stream_k_layout_catalog(args, work):
         (32, 32, "hss", "mk", 181, "0uR2gHnfKeL5"),
         (32, 32, "hss", "mn", 164, "0uR2gHkR1xdE"),
         (32, 64, "hss", "mn", 163, "0uR2gHkREFfz"),
+        (32, 64, "hss", "mk", 180, "0uR2gHnfJ0GR"),
+        (32, 64, "bss", "mn", 163, "0uR2gHivu6oZ"),
+        (32, 64, "bss", "mk", 180, "0uR2gHlgsENA"),
+        (32, 64, "hss", "kk", 194, "0uR2gHvBSk5S"),
+        (32, 64, "bss", "kk", 194, "0uR2gHsI4Woz"),
     )
     for rows, columns, precision, axes, index, uid in profiles:
         source = defaults.replace("  DataType: 4\n", "  DataType: 7\n") if precision == "bss" else defaults
@@ -993,12 +998,22 @@ def verify_stream_k_layout_catalog(args, work):
                           ("WorkGroupMapping: 0", "WorkGroupMapping: 1"),
                           ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
                           ("UseUniversalArgs: true", "UseUniversalArgs: true\n    KernArgsVersion: 2"))
+        if columns == 64 and precision == "bss":
+            mutations += (("  DataType: 7\n", "  DataType: 4\n"),)
         for old, new in mutations:
             catalog.write_text(source.replace(old, new))
             failed = subprocess.run([*emit, *schedule], capture_output=True)
             if failed.returncode == 0 or output.exists():
                 raise ValueError(f"Profile {configuration} accepted {new!r}")
         catalog.write_text(source)
+        if columns == 64 and axes in ("mk", "kk"):
+            wrong_b = source.replace("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]")
+            catalog.write_text(wrong_b.replace("TransposeB: false", "TransposeB: true"))
+            failed = subprocess.run([*emit, *schedule], capture_output=True, text=True)
+            if (failed.returncode == 0 or output.exists()
+                    or "verified input types, layout" not in failed.stderr):
+                raise ValueError(f"Profile {configuration} accepted N-contiguous B: {failed.stderr}")
+            catalog.write_text(source)
         failed = subprocess.run([*emit, "--stream-k-parts", "3"], capture_output=True)
         if failed.returncode == 0 or output.exists():
             raise ValueError(f"Profile {configuration} accepted three partials")

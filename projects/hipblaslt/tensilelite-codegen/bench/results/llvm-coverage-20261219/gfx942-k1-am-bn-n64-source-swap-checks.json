@@ -1,0 +1,83 @@
+{
+  "baseline_revision": "34cbc04ea79c1a00b46d5f9892f4fe768b5b23be",
+  "target": "gfx942",
+  "macro_tile": [
+    16,
+    64
+  ],
+  "catalog_revision": "e5f73a02845b4d3458fb4cf7c590de2e0357948c",
+  "writer_revision": "72b46468583fbf282b8b207e756133547aefc3ad",
+  "source_depths": [
+    32,
+    64
+  ],
+  "source_indices_per_precision": [
+    109,
+    110,
+    287,
+    288
+  ],
+  "pinned_catalog_rows": 25741,
+  "before_accepted": 559,
+  "after_accepted": 567,
+  "new_aliases": 8,
+  "existing_programs_per_lto": 4,
+  "correct_d_per_route": 28675,
+  "unchanged_padding_slots_per_route": 48037,
+  "packed_record_bytes": 124,
+  "external_record_bytes": 196,
+  "native_and_llvm_operand_slack_before_after_bytes": [
+    0,
+    0
+  ],
+  "lto": {
+    "off": {
+      "counts": {
+        "catalog_rows": 25741,
+        "catalog_files": 42,
+        "prior_accepted": 559,
+        "held_d128_rows": 4,
+        "new_assembly_and_bad_abi": 8,
+        "prior_rows_rebuilt": 98,
+        "same_file_rows_rebuilt": 98,
+        "prior_distinct_requests": 228
+      },
+      "assembly_sha256": {
+        "16x64-HHS-32": "f9774782c8ce65135542d31eb07ae52b02f3d4eb7f2e79c2ce8adcf2b2afc003",
+        "16x64-HHS-64": "5d246478869d927b8e76eb97b416106e81894bf6af0490d300ebdf0bc1516481",
+        "16x64-HSS-32": "542a8338f9cf1ef2785ccc61890992185730a5157b5621788f80abf37ef61d1b",
+        "16x64-HSS-64": "b6911ba3fa0ef3053dad19e73eb95a193f046fad655f7705ebc617e98bdb29fe"
+      },
+      "linked_hsaco_sha256": {
+        "16x64-HHS-32": "6112a37890df33781ff7d0c43ae8dc25b659d618df95c660113ad8f11ba20dc2",
+        "16x64-HHS-64": "c6f4da3e415e5e5982cc5979f94a88f2f628be52aa8e4d47011fc3cfae92fa71",
+        "16x64-HSS-32": "9ecab72511f2145d7f1da284e93391fdbaa4a587620abb5a6e51ef6665831b74",
+        "16x64-HSS-64": "ff42d58e0a2f4ae5728e253272064790baf724e1c6bb1e6ad71b834a04db5e5d"
+      }
+    },
+    "on": {
+      "counts": {
+        "catalog_rows": 25741,
+        "catalog_files": 42,
+        "prior_accepted": 559,
+        "held_d128_rows": 4,
+        "new_assembly_and_bad_abi": 8,
+        "prior_rows_rebuilt": 98,
+        "same_file_rows_rebuilt": 98,
+        "prior_distinct_requests": 228
+      },
+      "assembly_sha256": {
+        "16x64-HHS-32": "af35781e0ace50c651b7939a3876ab615464d7cefda3dcfd9e2223e94c66cfbf",
+        "16x64-HHS-64": "93e7dab9e9464c5fd3f1ca3be6b599b4d706596b6d649779856fd1a0ba4e0ffa",
+        "16x64-HSS-32": "19c61e28c318b68cf48acfd4dd60c8f85e3adbb6a1499a5240c0383df34f2ce5",
+        "16x64-HSS-64": "06f95d429a774a4472f14e0294bec9edff56d9a6914822ae7b8053f77124ea49"
+      },
+      "linked_hsaco_sha256": {
+        "16x64-HHS-32": "609e682904b673654403246ceb84b15e186f8da97cd42ab281f221a401934122",
+        "16x64-HHS-64": "7a1020115c1c33b69d63b2e258305e1a4c07c398a3c7b787195ad244fc57dd9f",
+        "16x64-HSS-32": "ce6b9bfab702950a6ee8d4cea2c5a7c57bbe4cad4b64c35395a863e522f381d4",
+        "16x64-HSS-64": "f8ff1b88c0e318b4d8a06705af84148009c16d94da61e82986b1aa36de300217"
+      }
+    }
+  }
+}

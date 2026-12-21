@@ -319,6 +319,35 @@ Both builds check exact FP32 D, padding, guards and argument records for an alig
 
 The aligned M edge reads 65,664 in-range FP16 elements and zero-fills 32,640 A slots. The full tile performs 16-byte C/D accesses on 32,768 cells, and the edge uses four-byte accesses for 128 cells. The LLVM builds use 722/707 VGPRs and zero private scratch. Physical GPU results remain pending.
 
+## Compare spatial clipping and vector output on the 256×128 M/K HSS row
+
+Use the pinned M/K HSS GridBased row 0, UID `0uU7R8YyEzKH`. A is contiguous in M and B in K. The 96 KiB one-bank Tensor DMA loop reads A with transposed LDS operations and B with direct 16-byte LDS loads. Full tiles use guarded 128-bit FP32 C/D, and partial tiles use four-byte C/D.
+
+Use the same build settings as the M/N row above with device LTO off and on. Enable all three 256×128 flags for paired Tensor DMA, spatial clipping and vector C/D. Prepare `ORIGINAL_HSACO` with `WRITER_LAYOUT=mk-row0 WRITER_PRECISION=hss` below.
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/mk-row0/original.hsaco
+{
+  printf 'profile\tlto\tbuild\n'
+  printf '%s\t%s\t%s\n' \
+    mk-row0-tensor-clipped-spatial-vector-output off /absolute/build/mk-off \
+    mk-row0-tensor-clipped-spatial-vector-output on /absolute/build/mk-on
+} > mk-row0-builds.tsv
+RUN_TIMING=0 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --mk-row0-clipped-spatial --staging-matrix mk-row0-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --mk-row0-clipped-spatial --staging-matrix mk-row0-builds.tsv
+```
+
+The runner verifies exact FP32 D, padding, guards, and packed and external argument records for the full tile, the aligned M257×N128 and M256×N129 edges, and the odd A pitch fallback. All cases use K128 and active beta. It samples the two aligned edges. Both builds must pass their correctness checks before timing starts, and samples only publish after both postchecks pass.
+
+| CPU replay case | Logical FP16 A/B reads | Zero-filled LDS slots | LLVM DMA transfers | LLVM direct B LDS reads |
+| --- | ---: | ---: | ---: | ---: |
+| Aligned M edge | 65,664 | 32,640 in A | 4 | 256 |
+| Aligned N edge | 82,048 | 16,256 in B | 4 | 256 |
+| Odd A pitch | Scalar operand staging | — | 0 | 0 |
+
+The physical GPU comparison remains pending.
+
 ## Compare K-tail Tensor DMA on the K/N HHS row
 
 Use the existing pinned K/N HHS row 1 writer image. The three LLVM variants use the same scalar staging and backend optimization settings. Build each with device LTO off and on.
@@ -521,7 +550,7 @@ Repeat with `layout=mn` and its pinned `ORIGINAL_HSACO`. Verification checks exa
 
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` or `mn-row0` with HSS for a 256×128 source.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or use `WRITER_LAYOUT=kn-row0`, `mn-row0` or `mk-row0` with HSS for a 256×128 source.
 
 ```sh
 set -euo pipefail
@@ -559,6 +588,12 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e
         assembly_hash=c7559a67377b57ddfecc04e32b6331ff7822c4a2988b63e18e2eee776cf720ce
         image_hash=5047e911942aad28fba81a3f06192153eac94edbbaeb378d7d15ff1791ac46b4 ;;
+    mk-row0/hss) operand_a=Ailk; operand_b=Bljk
+        source_index=0
+        uid=0uU7R8YyEzKH
+        catalog_hash=2a03785edf090dc8abe85e36f9f64095700d019ed274c9293b71b694a938d17e
+        assembly_hash=d78fbbca1512f5c3a2fba4d6f3277b20aa233e9ac2748515cfaa0f0961b9ebb4
+        image_hash=6bb7e300c13496d8372a824ba9600baf7b1cb36f06225599522eb3c33723db20 ;;
     kn/hhs) operand_b=Bjlk
         uid=0uU7R8qEiOva
         catalog_hash=f611f8e04c9b688afecdd6bb8334b65ad660cebfc1e8674338f417a199bbba29
@@ -589,7 +624,7 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0
         assembly_hash=31660862916f21e885883502dca2fe800dff510ff410442e9349bc20d5ec4dfb
         image_hash=d2c41242f6ab5b7cfd08c529bcb879d6c4fe9314254b5c57fe9e5e8caab50aa3 ;;
-    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|mn-row0 with hss\n' >&2; exit 1 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0|mn-row0|mk-row0 with hss\n' >&2; exit 1 ;;
 esac
 catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
