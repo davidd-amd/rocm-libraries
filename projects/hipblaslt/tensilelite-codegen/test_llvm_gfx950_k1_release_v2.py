@@ -5,6 +5,7 @@
 
 import argparse
 from dataclasses import dataclass
+from enum import Enum
 import os
 from pathlib import Path
 import subprocess
@@ -14,27 +15,53 @@ from artifact_compare import require_equal_bytes, sha256
 from test_k0_composition import metadata_contract
 from test_llvm_ordinary_kernel import assemble, kernel_descriptor
 
+class Layout(Enum):
+    KN = 'kn'
+    KK = 'kk'
+    MN = 'mn'
+
+
 @dataclass(frozen=True)
 class Comparison:
-    profile: str
-    symbol: str
+    layout: Layout
     cd_type: str
-    replay_mode: str
     solution: int
     native_sha256: str
 
+    @property
+    def suffix(self):
+        precision = '-hhs' if self.cd_type == 'f16' else ''
+        axes = '' if self.layout is Layout.KN else f'-{self.layout.value}'
+        return precision + axes
 
-HSS = Comparison('k1-gfx950-release-v2', 'tensilelite_grouped_release_v2', 'f32',
-                 '--gfx950-k1-release-v2', 478706,
-                 '5f6a1ad80506f0106d6b6eefa1ae90cc08f37cf953f7b563ceaa8249d768b021')
-HHS = Comparison('k1-gfx950-release-v2-hhs', 'tensilelite_grouped_release_v2_hhs', 'f16',
-                 '--gfx950-k1-release-v2-hhs', 475760,
-                 '440d739795be0c7197e28ff60e13413517fff75fad9c0b0e71f7a235015b74de')
+    @property
+    def profile(self):
+        return f'k1-gfx950-release-v2{self.suffix}'
+
+    @property
+    def symbol(self):
+        return 'tensilelite_grouped_release_v2' + self.suffix.replace('-', '_')
+
+    @property
+    def replay_mode(self):
+        return f'--gfx950-k1-release-v2{self.suffix}'
+
+
+COMPARISONS = {(case.layout, case.cd_type): case for case in (
+    Comparison(Layout.KN, 'f32', 478706, '5f6a1ad80506f0106d6b6eefa1ae90cc08f37cf953f7b563ceaa8249d768b021'),
+    Comparison(Layout.KN, 'f16', 475760, '440d739795be0c7197e28ff60e13413517fff75fad9c0b0e71f7a235015b74de'),
+    Comparison(Layout.KK, 'f32', 478707, '21bedd4d2a30561e5626f6465f5c8c1ac7f4ab05632d4591bf9e855d3551dc0a'),
+    Comparison(Layout.KK, 'f16', 475761, '6724c983a9c3c48f256a01e55ab13ba3a01a1708426e15b11b32bc0b2af65e20'),
+    Comparison(Layout.MN, 'f32', 478704, '7e3ac856e64c8245ad8864c82267190f1d83f7a319944756c8f12e80e38c769d'),
+    Comparison(Layout.MN, 'f16', 475758, '561844364480e39adcd6f5b50344f086aacf32511cc8309c704e5adb80707454'),
+)}
 GUARD_MODE = '--gfx950-k1-release-v2-guards'
+KN_FIXTURES = ((3, 895, 565), (3, 1280, 520), (9, 22161, 3444), (129, 1280, 17656))
+ALT_LAYOUT_FIXTURES = ((3, 1280, 520), (6, 1734, 910))
 
 
 def expected_arguments(cd_type):
-    # The two pinned v2 images differ only in the C and D pointer types.
+    # Across the pinned layouts, only the output precision changes the C and D pointer types.
     fields = (
         ('Gemm info', 0, 4, 'u32'), ('kernel info0', 4, 4, 'u32'),
         ('kernel info1', 8, 4, 'u32'), ('numWG', 12, 4, 'u32'),
@@ -104,22 +131,35 @@ def link(args, obj):
     return image
 
 
-def replay(args, image, symbol, mode):
-    return subprocess.check_output([args.rocjitsu_runner, args.rocjitsu_config, image, symbol, mode],
-                                   env=dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS='1'), text=True)
+def replay(args, image, symbol, mode, *, check=True):
+    return subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, image, symbol, mode],
+                          env=dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS='1'), text=True,
+                          stdout=subprocess.PIPE, stderr=None if check else subprocess.PIPE, check=check)
+
+
+def verify_swapped_layout(args, image, comparison):
+    other_layout = Layout.MN if comparison.layout is Layout.KK else Layout.KK
+    swapped = COMPARISONS[other_layout, comparison.cd_type]
+    result = replay(args, image, comparison.symbol, swapped.replay_mode, check=False)
+    diagnostics = result.stdout + result.stderr
+    if result.returncode != 1 or not any(message in diagnostics for message in (
+        'grouped GEMM or padding mismatch', 'outside uploaded buffers',
+    )):
+        raise ValueError(f'expected the swapped layout to fail the oracle or allocation bounds\n{diagnostics}')
+    print(f'The {comparison.layout.value} image detected the {other_layout.value} operand layout')
 
 
 def verify_replay(args, candidate, repeat, comparison):
     image, repeat_image = link(args, candidate), link(args, repeat)
     require_equal_bytes(image.read_bytes(), repeat_image.read_bytes(), 'v2 linked images')
-    fixtures = ((3, 895, 565), (3, 1280, 520), (9, 22161, 3444), (129, 1280, 17656))
+    fixtures = KN_FIXTURES if comparison.layout is Layout.KN else ALT_LAYOUT_FIXTURES
     expected = [f'{route} K1, {count} records matched {cells} CPU GEMM values and preserved {padding} padding slots'
                 for route in ('packed', 'external') for count, cells, padding in fixtures]
-    output = replay(args, image, comparison.symbol, comparison.replay_mode)
+    output = replay(args, image, comparison.symbol, comparison.replay_mode).stdout
     if output.splitlines() != expected:
-        raise ValueError(f'expected the eight v2 packed/external CPU fixture receipts\n{output}')
+        raise ValueError(f'expected {len(expected)} v2 packed/external CPU fixture receipts\n{output}')
     print(output, end='')
-    guards = replay(args, image, comparison.symbol, GUARD_MODE)
+    guards = replay(args, image, comparison.symbol, GUARD_MODE).stdout
     if guards.splitlines() != [
         'packed K1, 1 records matched 0 CPU GEMM values and preserved 392 padding slots',
         'external K1, 1 records matched 0 CPU GEMM values and preserved 392 padding slots',
@@ -127,12 +167,14 @@ def verify_replay(args, candidate, repeat, comparison):
     ]:
         raise ValueError(f'expected the v2 unsupported-route and GSU guards\n{guards}')
     print(guards, end='')
+    if comparison.layout is not Layout.KN:
+        verify_swapped_layout(args, image, comparison)
     if args.native:
         if sha256(args.native) != comparison.native_sha256:
             raise ValueError(f'expected the pinned ROCm 7.2.4 solution {comparison.solution} image: {args.native}')
         notes = subprocess.check_output([args.llvm_readobj, '--notes', '--hex-dump=.rodata', args.native], text=True)
         native_symbol = verify_metadata(notes, 0, comparison.cd_type)
-        native_output = replay(args, args.native, native_symbol, comparison.replay_mode)
+        native_output = replay(args, args.native, native_symbol, comparison.replay_mode).stdout
         if native_output != output:
             raise ValueError(f'pinned solution {comparison.solution} raw replay differs from LLVM\n{native_output}')
         print(f'Pinned solution {comparison.solution} matched both v2 packet routes')
@@ -146,15 +188,26 @@ def main():
     parser.add_argument('--ld-lld')
     parser.add_argument('--rocjitsu-runner')
     parser.add_argument('--rocjitsu-config')
-    parser.add_argument('--native', type=Path)
-    parser.add_argument('--hhs', action='store_true', help='check the FP16-output solution 475760')
+    reference = parser.add_mutually_exclusive_group()
+    reference.add_argument('--native', type=Path)
+    reference.add_argument('--native-dir', type=Path, help='directory of gfx950-SOLUTION.hsaco references')
+    parser.add_argument('--layout', choices=[layout.value for layout in Layout], default='kn')
+    parser.add_argument('--hhs', action='store_true', help='check FP16 C/D instead of FP32 C/D')
     args = parser.parse_args()
+    comparison = COMPARISONS[Layout(args.layout), 'f16' if args.hhs else 'f32']
+    if args.native_dir is not None:
+        args.native = args.native_dir / f'gfx950-{comparison.solution}.hsaco'
     replay_options = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
     if (any(replay_options) or args.native) and not all(replay_options):
         parser.error('v2 replay requires a runner, simulator configuration, and ld.lld')
-    comparison = HHS if args.hhs else HSS
     with TemporaryDirectory(prefix='tl-gfx950-k1-release-v2-') as directory:
         work = Path(directory)
+        if comparison.layout is not Layout.KN:
+            invalid = work/'unsupported-target.s'
+            result = subprocess.run([args.program, '--emit-config', comparison.profile, '--target', 'gfx942',
+                                     '--output', invalid], capture_output=True, text=True)
+            if result.returncode != 2 or invalid.exists():
+                raise ValueError(f'expected gfx942 to reject {comparison.profile} without writing assembly')
         source, repeat_source = work/'v2.s', work/'repeat.s'
         candidate = emit(args, source, comparison)
         repeat = emit(args, repeat_source, comparison)

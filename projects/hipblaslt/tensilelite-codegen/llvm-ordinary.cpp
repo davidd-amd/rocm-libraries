@@ -1647,9 +1647,15 @@ static kernel::generated generate_for_abi(kernel::target processor, kernel::conf
         break;
     case kernel::configuration_id::k1:
         symbol = k1::kernel_symbol;
-        if (abi == kernarg_abi::release_v2)
-            symbol = config.cd == kernel::cd_format::f16 ? "tensilelite_grouped_release_v2_hhs"
-                                                        : "tensilelite_grouped_release_v2";
+        if (abi == kernarg_abi::release_v2) {
+            symbol = "tensilelite_grouped_release_v2";
+            if (config.cd == kernel::cd_format::f16)
+                symbol += "_hhs";
+            if (config.operands.b == kernel::contiguous_axis::reduction)
+                symbol += "_kk";
+            else if (config.operands.a == kernel::contiguous_axis::free)
+                symbol += "_mn";
+        }
         break;
     case kernel::configuration_id::k0_16x16:
         symbol = "tensilelite_ordinary_16x16";
@@ -1679,11 +1685,17 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                             kernarg_abi::standalone_v3);
 }
 
-kernel::generated generate_gfx950_grouped_release_v2(kernel::cd_format cd) {
+kernel::generated generate_gfx950_grouped_release_v2(kernel::cd_format cd, kernel::operand_layout operands) {
     if (cd != kernel::cd_format::f32 && cd != kernel::cd_format::f16)
         throw std::invalid_argument("gfx950 grouped release v2 requires FP32 or FP16 C/D");
+    constexpr kernel::operand_layout k_n{};
+    constexpr kernel::operand_layout k_k{kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
+    constexpr kernel::operand_layout m_n{kernel::contiguous_axis::free, kernel::contiguous_axis::free};
+    if (operands != k_n && operands != k_k && operands != m_n)
+        throw std::invalid_argument("gfx950 grouped release v2 supports K/N, K/K and M/N layouts");
     auto config = app::k1_configuration;
     config.cd = cd;
+    config.operands = operands;
     config.launch = kernel::launch_restriction::grouped_single_split;
     config.launch_layout = cd == kernel::cd_format::f16 ? k1::release_v2_hhs_layout : k1::release_v2_layout;
     return generate_for_abi(kernel::target::gfx950, kernel::configuration_id::k1, config, nullptr,

@@ -708,16 +708,19 @@ llvm::Value* emit_mfma(ir_builder& ir, matrix_instruction instruction, kernel::a
     auto* a = input.a;
     auto* b = input.b;
     llvm::Intrinsic::ID intrinsic;
-    if (instruction == matrix_instruction::mfma_32x32x8) {
-        intrinsic = llvm::Intrinsic::amdgcn_mfma_f32_32x32x8f16;
-    } else if (format == kernel::ab_format::bf16) {
+    if (format == kernel::ab_format::bf16) {
         const bool wide = instruction == matrix_instruction::mfma_32;
         auto* element = wide ? ir.getBFloatTy() : ir.getInt16Ty();
         auto* fragment = llvm::FixedVectorType::get(element, wide ? 8 : 4);
         a = ir.CreateBitCast(a, fragment);
         b = ir.CreateBitCast(b, fragment);
-        intrinsic = wide ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_bf16
-                         : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16bf16_1k;
+        if (instruction == matrix_instruction::mfma_32x32x8)
+            intrinsic = llvm::Intrinsic::amdgcn_mfma_f32_32x32x8bf16_1k;
+        else
+            intrinsic = wide ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_bf16
+                             : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16bf16_1k;
+    } else if (instruction == matrix_instruction::mfma_32x32x8) {
+        intrinsic = llvm::Intrinsic::amdgcn_mfma_f32_32x32x8f16;
     } else {
         intrinsic = instruction == matrix_instruction::mfma_32
             ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16

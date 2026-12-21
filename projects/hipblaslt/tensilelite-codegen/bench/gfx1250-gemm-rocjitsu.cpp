@@ -5834,6 +5834,27 @@ int main(int argc, char** argv)
             }
             return 0;
         }
+        if (mode == "--gfx942-k1-bbs-row919-native" && argc == 7) {
+            const std::string_view sample = argv[5], record = argv[6];
+            if ((sample != "aligned" && sample != "tail") || (record != "packed" && record != "external"))
+                throw std::invalid_argument("expected --gfx942-k1-bbs-row919-native aligned|tail packed|external");
+            constexpr std::array tile{64u, 128u};
+            constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
+            static_assert(mapping == 0x4c010001u);
+            constexpr k0_bench::workload aligned{"row919 aligned", 64, 128, 64, 1, 0, 0, 0, 0, -0.5f, 1, 8, 8};
+            constexpr k0_bench::workload tail{"row919 padded strides, edges and K tail", 65, 131, 33, 2, 1, 3, 0, 0,
+                                              0.25f, -0.5f};
+            const auto& workload = sample == "aligned" ? aligned : tail;
+            const auto route = record == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            const auto counts = check_grouped(argv[1], argv[2], argv[3], std::span(&workload, 1), route,
+                {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = tile,
+                 .target = ROCJITSU_CODE_TARGET_GFX942, .output = matrix_storage::bf16, .bf16_inputs = true,
+                 .workgroup_word = mapping, .verify_record_workspace = true, .verify_output_bytes = true,
+                 .narrow_bias = matrix_storage::bf16, .threads = 256, .matrix_extent = 32, .wave_fragments = {1, 2}});
+            if (counts.cells != workload.m * workload.n * workload.batches || counts.padding == 0)
+                throw std::runtime_error("row919 replay did not cover its full D extent and padding");
+            return 0;
+        }
         if (mode == "--gfx942-k1-mfma32-anchor" && (argc == 6 || argc == 7)) {
             const std::string_view format = argv[5];
             const std::string_view depth = argc == 7 ? argv[6] : "32";
@@ -6287,6 +6308,29 @@ int main(int argc, char** argv)
             }
             return 0;
         }
+        if (argc == 5 && (mode == "--gfx950-k1-release-v2-kk" || mode == "--gfx950-k1-release-v2-mn" ||
+                          mode == "--gfx950-k1-release-v2-hhs-kk" || mode == "--gfx950-k1-release-v2-hhs-mn")) {
+            constexpr k0_bench::workload guarded_layout_workloads[] = {
+                {"odd-a-pitch", 16, 16, 64, 1, 1, 0},
+                {"odd-b-pitch", 16, 16, 64, 1, 0, 1},
+                {"shifted-a-base", 16, 16, 64, 1, 0, 0, 1, 0},
+                {"shifted-b-base", 16, 16, 64, 1, 0, 0, 0, 1},
+                {"edges-k-tail-two-batches-beta", 19, 17, 65, 2, 1, 3, 0, 0, 2},
+                {"minimum-free-extent", 8, 8, 32},
+            };
+            const auto operands = parse_operand_layout(mode.ends_with("-kk") ? "b-k" : "a-free");
+            const auto output = mode.starts_with("--gfx950-k1-release-v2-hhs-")
+                ? matrix_storage::f16 : matrix_storage::f32;
+            const grouped_replay_options options{.high_addresses = true, .target = ROCJITSU_CODE_TARGET_GFX950,
+                .operands = operands, .output = output, .workgroup_word = 1 | (1 << 16), .verify_record_workspace = true,
+                .operand_padding = {512, 512}, .verify_output_bytes = true,
+                .packet = k1_bench::argument_packet::release_v2};
+            for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
+                for (auto fixture : {std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
+                                     std::span<const k0_bench::workload>(guarded_layout_workloads)})
+                    check_grouped(argv[1], argv[2], argv[3], fixture, route, options);
+            return 0;
+        }
         if (argc == 5 && mode == "--gfx950-k1-release-v2-guards") {
             grouped_replay_options options{.mode = grouped_case::unsupported_split,
                 .high_addresses = true, .target = ROCJITSU_CODE_TARGET_GFX950,
@@ -6687,7 +6731,9 @@ int main(int argc, char** argv)
                 "--gfx942-k1-bbs-row1958 | --gfx942-k1-k-n-64x32 hhs|bbs [64|128] | --gfx942-k1-k-n-16x128 hhs|bbs 32|64 | --gfx942-k1-k-n-32x64 hhs|bbs | --gfx942-k1-fragmented TILE FORMAT kn|kk DEPTH | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
                 "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | --gfx942-k1-k-k CD 32 16x16 grid-based | "
                 "--gfx942-k1-k-k-wgm8 TILE [bf16] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
-                "--gfx950-k1-release-v2 | --gfx950-k1-release-v2-guards | "
+                "--gfx950-k1-release-v2 | --gfx950-k1-release-v2-hhs | --gfx950-k1-release-v2-guards | "
+                "--gfx950-k1-release-v2-kk | --gfx950-k1-release-v2-mn | "
+                "--gfx950-k1-release-v2-hhs-kk | --gfx950-k1-release-v2-hhs-mn | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

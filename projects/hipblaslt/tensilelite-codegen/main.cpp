@@ -138,17 +138,26 @@ int main(int argc,char** argv) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     const auto named_config = argc > 2 ? std::string_view(argv[2]) : std::string_view{};
     if (argc > 2 && std::string_view(argv[1]) == "--emit-config" &&
-        (named_config == "k1-gfx950-release-v2" || named_config == "k1-gfx950-release-v2-hhs")) {
+        (named_config == "k1-gfx950-release-v2" || named_config == "k1-gfx950-release-v2-hhs" ||
+         named_config == "k1-gfx950-release-v2-kk" || named_config == "k1-gfx950-release-v2-mn" ||
+         named_config == "k1-gfx950-release-v2-hhs-kk" || named_config == "k1-gfx950-release-v2-hhs-mn")) {
         const auto output = parse_output_arguments(argc, argv);
         if (!output || output->processor != tensilelite::kernel::target::gfx950) {
-            std::cerr << "Usage: generator --emit-config k1-gfx950-release-v2[-hhs] --target gfx950 --output PATH\n";
+            std::cerr << "Usage: generator --emit-config k1-gfx950-release-v2[-hhs][-kk|-mn] --target gfx950 --output PATH\n";
             return 2;
         }
         try {
             using tensilelite::kernel::cd_format;
-            const auto cd = named_config.ends_with("-hhs") ? cd_format::f16 : cd_format::f32;
+            using tensilelite::kernel::contiguous_axis;
+            const auto cd = named_config.starts_with("k1-gfx950-release-v2-hhs")
+                ? cd_format::f16 : cd_format::f32;
+            tensilelite::kernel::operand_layout operands{};
+            if (named_config.ends_with("-kk"))
+                operands.b = contiguous_axis::reduction;
+            else if (named_config.ends_with("-mn"))
+                operands.a = contiguous_axis::free;
             return write_new_kernel(output->path,
-                tensilelite::codegen::llvm_ordinary::generate_gfx950_grouped_release_v2(cd).source.text);
+                tensilelite::codegen::llvm_ordinary::generate_gfx950_grouped_release_v2(cd, operands).source.text);
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';
             return 1;

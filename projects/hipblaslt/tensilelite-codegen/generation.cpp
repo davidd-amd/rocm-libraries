@@ -691,13 +691,16 @@ result<const configuration*> resolve_configuration(const request& selection) {
                 || stream_k_bbs || stream_k_n32 || stream_k_n64)
             && config.operand_copy == lds_operand_copy::ordinary
             && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
-        const bool supported = mfma16 || mfma32;
+        const bool gfx942_grouped_mfma32 = selection.processor == target::gfx942 &&
+            selection.id == configuration_id::k1 && selection.solution_index ==
+                app::k1_gfx942_row919_bbs_mfma32_request.request.solution_index;
+        const bool supported = mfma16 || mfma32 || gfx942_grouped_mfma32;
 #else
         const bool supported = false;
 #endif
         if (!supported)
             return diagnostic{error_code::invalid_configuration,
-                "BF16 A and B require LLVM MFMA16 on CDNA or a verified gfx950 MFMA32 configuration"};
+                "BF16 A and B require LLVM MFMA16 on CDNA or a verified MFMA32 configuration"};
     }
 #ifndef TL_ENABLE_LLVM_ORDINARY
     if (config.enable_bf16_bias)

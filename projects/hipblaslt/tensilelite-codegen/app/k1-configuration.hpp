@@ -423,8 +423,9 @@ inline constexpr auto k1_bbs_launch_argument_layout = [] {
 static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_bbs_launch_argument_layout));
 
 constexpr kernel::configuration make_k1_gfx942_bbs_configuration(std::array<unsigned, 2> tile, unsigned depth,
-    kernel::contiguous_axis b = kernel::contiguous_axis::reduction, kernel::fragment_grid fragments = {}) {
-    auto config = k1_mfma16_configuration(tile, fragments);
+    kernel::contiguous_axis b = kernel::contiguous_axis::reduction, kernel::fragment_grid fragments = {},
+    std::array<unsigned, 3> matrix = k1_configuration.mfma) {
+    auto config = k1_matrix_configuration(tile, matrix, fragments);
     config.depth_u = depth;
     config.operands.b = b;
     config.ab = kernel::ab_format::bf16;
@@ -499,7 +500,16 @@ inline constexpr auto k1_gfx942_row93_bbs_paired_request = [] {
     return selection;
 }();
 
+inline constexpr auto k1_gfx942_row919_bbs_mfma32_request = [] {
+    auto config = make_k1_gfx942_bbs_configuration({64, 128}, 32, kernel::contiguous_axis::free,
+                                                   {1, 2}, {32, 32, 8});
+    config.launch = kernel::launch_restriction::grouped_single_split;
+    return named_k1_request{"k1-64x128-mfma-32x32x8-bbs",
+        {kernel::target::gfx942, 217, config, kernel::configuration_id::k1}};
+}();
+
 inline constexpr std::array k1_gfx942_bbs_requests{
+    k1_gfx942_row919_bbs_mfma32_request,
     k1_gfx942_row93_bbs_paired_request,
     k1_gfx942_96x32_bbs_kn_request,
     k1_gfx942_48x128_bbs_kn_request,

@@ -2283,6 +2283,29 @@ def verify_grouped_mfma32(args, work):
             result = subprocess.run([*command, "gfx942", "--output", rejected, *qualifiers], capture_output=True)
             if result.returncode == 0 or rejected.exists():
                 raise ValueError(f"gfx942 grouped MFMA32 accepted {qualifiers}")
+    verify_grouped_bf16_mfma32(args, work, reference)
+
+
+def verify_grouped_bf16_mfma32(args, work, reference):
+    expected = {
+        **reference,
+        "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"},
+        "args": [{**field, "value_type": "bf16"} if field["name"] in ("A", "B", "C", "D") else field
+                 for field in reference["args"]],
+    }
+    profile = "k1-64x128-mfma-32x32x8-bbs"
+    command = [args.program, "--emit-config", profile, "--target", "gfx942", "--output"]
+    first, repeat = (work / f"gfx942-bbs-{attempt}.s" for attempt in ("first", "repeat"))
+    for output in (first, repeat):
+        subprocess.run([*command, output], check=True)
+    verify_cdna_pair(args, first, repeat, expected, 144, 30976, target="gfx942",
+                     matrix_opcode=rb"v_mfma_f32_32x32x8(?:_bf16|bf16_1k) ", require_spill_free=True)
+    rejected = work / "gfx942-bbs-rejected.s"
+    for qualifiers in (("--depth-u", "64"), ("--depth-u", "128"), ("--prefetch", "1"),
+                       ("--operand-layout", "b-k"), ("--cd-format", "f16"), ("--lds-copy", "register128")):
+        result = subprocess.run([*command, rejected, *qualifiers], capture_output=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 grouped BF16 MFMA32 accepted {qualifiers}")
 
 
 def main():
