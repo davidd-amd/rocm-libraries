@@ -1044,6 +1044,12 @@ inline constexpr auto k1_gfx942_scaled_fp8_16x64_a_request =
 inline constexpr auto k1_gfx942_scaled_fp8_16x64_b_request =
     k1_gfx942_scaled_fp8_request("k1-16x64-mfma16-fp8-b-scaled", 233, matrix_launch_field::b, {16, 64});
 
+inline constexpr auto k1_gfx942_scaled_fp8_16x64_a_depth32_request =
+    k1_gfx942_scaled_fp8_request("k1-16x64-mfma16-fp8-a-scaled-depth32", 234, matrix_launch_field::a, {16, 64}, 32);
+
+inline constexpr auto k1_gfx942_scaled_fp8_16x64_b_depth32_request =
+    k1_gfx942_scaled_fp8_request("k1-16x64-mfma16-fp8-b-scaled-depth32", 235, matrix_launch_field::b, {16, 64}, 32);
+
 inline constexpr std::array k1_gfx942_scaled_fp8_requests{
     &k1_gfx942_scaled_fp8_b_request, &k1_gfx942_scaled_fp8_a_request,
     &k1_gfx942_scaled_fp8_64x16_a_request, &k1_gfx942_scaled_fp8_64x16_b_request,
@@ -1053,6 +1059,7 @@ inline constexpr std::array k1_gfx942_scaled_fp8_requests{
     &k1_gfx942_scaled_fp8_16x16_mn_a_depth64_request, &k1_gfx942_scaled_fp8_16x16_mn_b_depth64_request,
     &k1_gfx942_scaled_fp8_16x16_mn_a_depth128_request, &k1_gfx942_scaled_fp8_16x16_mn_b_depth128_request,
     &k1_gfx942_scaled_fp8_16x64_a_request, &k1_gfx942_scaled_fp8_16x64_b_request,
+    &k1_gfx942_scaled_fp8_16x64_a_depth32_request, &k1_gfx942_scaled_fp8_16x64_b_depth32_request,
 };
 
 constexpr const kernel::configuration* k1_gfx942_typed_config(unsigned index) {

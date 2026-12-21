@@ -6,7 +6,7 @@ The source is row 0, UID `0uU7R9E57Kti`, in `gfx1250/GridBased/gfx1250_Cijk_Alik
 
 ## Reused alpha behavior
 
-When bit 11 of the packed GSU word at byte 4 of the kernarg block is clear, the kernel reads inline alpha and optionally multiplies by a per-row scale vector. When the bit is set, the ordinary strided GSU1 route reads one FP32 alpha from the pointer at byte 104 of the same block, then clears the vector-scale input before running the existing output path. The same generated image handles both cases. The explicit option for ordinary Tensor DMA remains K/N.
+When bit 11 of the packed GSU word at byte 4 of the kernarg block is clear, the kernel reads inline alpha and optionally multiplies by a per-row scale vector. When the bit is set, the ordinary strided GSU1 route reads one FP32 alpha from the pointer at byte 104 of the same block, then clears the vector-scale input before running the existing output path. The same generated image handles both cases. The explicit ordinary Tensor DMA option covers K/N and M/N.
 
 ## CPU verification
 

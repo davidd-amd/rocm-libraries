@@ -345,7 +345,7 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
         if int(actual['kernel'][field]) != value:
             raise ValueError(f'unexpected {label} {field}')
     descriptor = kernel_descriptor(inspection)
-    ordinary_dma = ordinary_row0 and args.ordinary_kn_row0_dma
+    ordinary_dma = ordinary_row0 and args.ordinary_row0_dma
     lds = 49152 if ordinary_dma else lds_bytes(staging, kernel, b_fragments=b_fragments)
     for field, value in (('wave32', 1), ('arguments', kernarg_bytes), ('kernarg_pointer', 1),
                          ('lds', lds), ('preload_length', 0), ('workitem_id', 0),
@@ -380,8 +380,8 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
 
 def ordinary_row0_name(args):
     suffixes = {'kn': '', 'mn': '-mn', 'mk': '-mk', 'kk': '-kk-device-alpha'}
-    suffix = '-tensor-dma' if args.ordinary_kn_row0_dma else suffixes[args.ordinary_row0]
-    return 'k0-256x128-depth64-wmma32' + suffix
+    staging = '-tensor-dma' if args.ordinary_row0_dma else ''
+    return 'k0-256x128-depth64-wmma32' + suffixes[args.ordinary_row0] + staging
 
 
 def ordinary_row0_reference(args):
@@ -406,17 +406,20 @@ def check_ordinary_row0_replay(args, compiled, repeated, symbol):
         subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', image], check=True)
     require_equal_bytes(images[0].read_bytes(), images[1].read_bytes(), 'gfx1250 ordinary row-0 HSACO repeatability')
 
-    pairs = [(images[0], symbol, args.ordinary_kn_row0_dma)]
+    pairs = [(images[0], symbol, args.ordinary_row0_dma)]
     if native := ordinary_row0_reference(args):
         pairs.append((args.ordinary_row0_native, native['kernel']['name'], False))
     fixtures = ['exact', 'full', 'edge', 'zero-alpha', 'zero-beta']
-    if args.ordinary_kn_row0_dma:
+    if args.ordinary_row0_dma:
         fixtures += ['long', 'partial-k', 'odd-a', 'shifted-b']
     operands = {'kn': 'default', 'mn': 'a-free', 'mk': 'a-free-b-k', 'kk': 'b-k'}[args.ordinary_row0]
+    dma = ['--gfx1250-ordinary-depth64-tensor-dma']
+    if args.ordinary_row0 == 'mn':
+        dma.append(operands)
     for image, entry, observed_dma in pairs:
         command = [args.rocjitsu_runner, args.rocjitsu_config, image, entry]
         scalar = ['--gfx1250-catalog-row0', operands]
-        mode = ['--gfx1250-ordinary-depth64-tensor-dma'] if observed_dma else scalar
+        mode = dma if observed_dma else scalar
         for fixture in fixtures:
             subprocess.run([*command, *mode, fixture], check=True)
         subprocess.run([*command, *scalar, 'vector'], check=True)
@@ -906,7 +909,9 @@ def main():
     ordinary_row0 = parser.add_mutually_exclusive_group()
     ordinary_row0.add_argument('--ordinary-row0', choices=('kn', 'mn', 'mk', 'kk'))
     ordinary_row0.add_argument('--ordinary-kn-row0', action='store_const', const='kn', dest='ordinary_row0')
-    parser.add_argument('--ordinary-kn-row0-dma', action='store_true')
+    dma = parser.add_mutually_exclusive_group()
+    dma.add_argument('--ordinary-row0-dma', action='store_true')
+    dma.add_argument('--ordinary-kn-row0-dma', action='store_true')
     parser.add_argument('--ordinary-row0-native', '--ordinary-kn-row0-native', type=Path)
     hhs_row0 = parser.add_mutually_exclusive_group()
     hhs_row0.add_argument('--hhs-row0', choices=('kn', 'mk', 'mn', 'kk'))
@@ -966,8 +971,12 @@ def main():
         parser.error('ordinary row 0 requires gfx1250 K0 with no converter')
     if args.ordinary_row0_native and not args.ordinary_row0:
         parser.error('ordinary native image requires the focused row-0 check')
-    if args.ordinary_kn_row0_dma and args.ordinary_row0 != 'kn':
-        parser.error('ordinary Tensor DMA requires the K/N row-0 check')
+    if args.ordinary_kn_row0_dma:
+        if args.ordinary_row0 != 'kn':
+            parser.error('ordinary Tensor DMA requires the K/N row-0 check')
+        args.ordinary_row0_dma = True
+    if args.ordinary_row0_dma and args.ordinary_row0 not in ('kn', 'mn'):
+        parser.error('ordinary Tensor DMA requires the K/N or M/N row-0 check')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
         if args.ordinary_row0:
             check_profile = check_ordinary_row0

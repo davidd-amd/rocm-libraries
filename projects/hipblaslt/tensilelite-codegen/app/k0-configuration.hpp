@@ -786,6 +786,14 @@ inline constexpr kernel::request k0_gfx1250_ordinary_256x128_mk_request{
     kernel::target::gfx1250, 53, k0_gfx1250_ordinary_256x128_mk_configuration};
 inline constexpr kernel::request k0_gfx1250_ordinary_256x128_kk_request{
     kernel::target::gfx1250, 54, k0_gfx1250_ordinary_256x128_kk_configuration};
+inline constexpr kernel::request k0_gfx1250_ordinary_256x128_mn_dma_request{
+    kernel::target::gfx1250, 55, k0_gfx1250_ordinary_256x128_mn_configuration};
+
+constexpr bool is_k0_gfx1250_ordinary_256x128_dma(const kernel::request& selection) {
+    return selection.id == kernel::configuration_id::k0 && selection.processor == kernel::target::gfx1250
+        && (selection.solution_index == k0_gfx1250_ordinary_256x128_dma_request.solution_index
+            || selection.solution_index == k0_gfx1250_ordinary_256x128_mn_dma_request.solution_index);
+}
 
 inline constexpr auto k0_64x32_wmma32_configuration = [] {
     auto config = k0_configuration;

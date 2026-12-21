@@ -2313,6 +2313,7 @@ def verify_grouped_bf16_mfma32(args, work, reference):
 FP8_NATIVE_HASHES = {
     "a": {
         3: "95d1b7080f13b96fc340a86f8d0eb089e7a436924441f10974a954bb9f8c6173",
+        7: "f4811d5a44838e3ce803f17da1763fc5ffc387de1c63f324f647dddb73eedc16",
         35: "a509df6efc2f6d3cf7062bb66dfc258de67545b7f608bed5aea31c3d08312311",
         40: "ac22b27768ce67acd7993720339a6b9450f83bfe31c65bee0a4cf35efc5fd3c8",
         69: "5958d783bf49b998a278336171616785d7bff8d53620cd53143324bcb0299f55",
@@ -2320,6 +2321,7 @@ FP8_NATIVE_HASHES = {
     },
     "b": {
         3: "f1bca6aab177251fcaa64f2037fce8f0c3d9e308e27a86817234436aa92ae8e0",
+        7: "a7ca70fb285850b7d0a7cc7096fd350245f88c3000e88d8d42220ebe8d844ae6",
         35: "25087bbac57ddf6322692a72046df91d22cf5c0414d916e126223c085de867c5",
         40: "53a019dd3057f9ba03547dfa44e30c1b0de11b9920b0907ec749ccce57a22b7b",
         69: "6ed8d3e216e9e115b7c4f55bf19eed8b0919f0a306614656aff2391b5f37d402",
@@ -2357,7 +2359,8 @@ def verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, columns
             native_references = (FP8_MN_NATIVE_IMAGES[depth, side],)
         else:
             native_rows = {(32, 16, 64): (35, 258), (64, 16, 32): (3,),
-                           (64, 16, 128): (69,), (16, 64, 64): (40,)}[rows, columns, depth]
+                           (64, 16, 128): (69,), (16, 64, 32): (7,),
+                           (16, 64, 64): (40,)}[rows, columns, depth]
             native_references = tuple((f"row{row}-{side}.hsaco", FP8_NATIVE_HASHES[side][row])
                                       for row in native_rows)
         for name, pin in native_references:
@@ -2380,7 +2383,8 @@ def verify_grouped_fp8_replay(args, first, repeat, side, expected, rows, columns
         depth_option = [] if depth == 32 else [str(depth)]
         samples += ("epilogue-tail",)
     elif columns == 64:
-        fixture, depth_option = "--gfx942-k1-fp8-16x64-native", []
+        fixture = "--gfx942-k1-fp8-16x64-native"
+        depth_option = [] if depth == 64 else [str(depth)]
     else:
         fixture, depth_option = "--gfx942-k1-fp8-64x16-native", [str(depth)]
     for image in (images[0], *native_images):
@@ -2415,7 +2419,7 @@ def verify_grouped_fp8(args, work, side, rows=32, depth=64, columns=16):
     workgroup_size = rows * columns // 4
     lds_bytes = {(16, 16, 32): 6528, (16, 16, 64): 12928, (16, 16, 128): 25856,
                  (32, 16, 64): 15104, (64, 16, 32): 13824, (64, 16, 64): 27648,
-                 (64, 16, 128): 55296, (16, 64, 64): 28800}[rows, columns, depth]
+                 (64, 16, 128): 55296, (16, 64, 32): 14464, (16, 64, 64): 28800}[rows, columns, depth]
     expected = gfx942_fp8_metadata(reference, side, 160, workgroup_size, scaled=True)
     if expected["version"] != 3 or len(expected["args"]) != 31:
         raise ValueError("gfx942 grouped scaled FP8 requires 31 v3 launch fields")
@@ -2477,8 +2481,11 @@ def main():
     add_gfx90a_replay_arguments(parser)
     parser.add_argument("--fp8-native-dir", type=lambda value: Path(value).resolve())
     args = parser.parse_args()
-    if args.fp8_depth is not None and not (args.grouped_fp8_16x16_mn or args.grouped_fp8_64x16):
-        parser.error("--fp8-depth requires a 16x16 M/N or 64x16 grouped FP8 profile")
+    if args.fp8_depth is not None and not (args.grouped_fp8_16x16_mn or args.grouped_fp8_64x16
+                                           or args.grouped_fp8_16x64):
+        parser.error("--fp8-depth requires a 16x16 M/N, 16x64, or 64x16 grouped FP8 profile")
+    if args.grouped_fp8_16x64 and args.fp8_depth not in (None, 32):
+        parser.error("--grouped-fp8-16x64 uses DepthU64 by default and supports --fp8-depth 32")
     if args.grouped_fp8_64x16 and args.fp8_depth == 64:
         parser.error("--grouped-fp8-64x16 uses DepthU64 by default")
     fp8_replay = (args.grouped_fp8 or args.grouped_fp8_a or args.grouped_fp8_16x16_mn
@@ -2497,7 +2504,8 @@ def main():
         elif args.grouped_fp8_16x16_mn:
             verify_grouped_fp8(args, Path(work), args.grouped_fp8_16x16_mn, rows=16, depth=args.fp8_depth or 32)
         elif args.grouped_fp8_16x64:
-            verify_grouped_fp8(args, Path(work), args.grouped_fp8_16x64, rows=16, columns=64)
+            verify_grouped_fp8(args, Path(work), args.grouped_fp8_16x64, rows=16, columns=64,
+                               depth=args.fp8_depth or 64)
         elif args.grouped_fp8_64x16:
             verify_grouped_fp8(args, Path(work), args.grouped_fp8_64x16, rows=64, depth=args.fp8_depth or 64)
         elif args.grouped_fp8 or args.grouped_fp8_a:

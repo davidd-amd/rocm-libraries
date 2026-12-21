@@ -409,6 +409,8 @@ int main(int argc,char** argv) {
                 return app::k0_gfx1250_ordinary_256x128_dma_request;
             if (config == "k0-256x128-depth64-wmma32-mn")
                 return app::k0_gfx1250_ordinary_256x128_mn_request;
+            if (config == "k0-256x128-depth64-wmma32-mn-tensor-dma")
+                return app::k0_gfx1250_ordinary_256x128_mn_dma_request;
             if (config == "k0-256x128-depth64-wmma32-mk")
                 return app::k0_gfx1250_ordinary_256x128_mk_request;
             if (config == "k0-256x128-depth64-wmma32-kk-device-alpha")

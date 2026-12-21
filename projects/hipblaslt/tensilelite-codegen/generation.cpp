@@ -217,7 +217,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx1250) {
 #ifndef TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA
-        if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_dma_request.solution_index)
+        if (app::is_k0_gfx1250_ordinary_256x128_dma(selection))
             return diagnostic{error_code::invalid_configuration,
                 "gfx1250 ordinary 256x128 Tensor DMA requires TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA"};
 #endif
@@ -228,7 +228,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_request.solution_index
                  || selection.solution_index == app::k0_gfx1250_ordinary_256x128_dma_request.solution_index)
             wide_tile = &app::k0_gfx1250_ordinary_256x128_configuration;
-        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_mn_request.solution_index)
+        else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_mn_request.solution_index
+                 || selection.solution_index == app::k0_gfx1250_ordinary_256x128_mn_dma_request.solution_index)
             wide_tile = &app::k0_gfx1250_ordinary_256x128_mn_configuration;
         else if (selection.solution_index == app::k0_gfx1250_ordinary_256x128_mk_request.solution_index)
             wide_tile = &app::k0_gfx1250_ordinary_256x128_mk_configuration;
@@ -811,8 +812,7 @@ result<generated> generate(const request& selection) {
         using codegen::llvm_ordinary::grouped_tensor_dma;
         auto tensor_dma = grouped_tensor_dma::off;
 #ifdef TL_LLVM_GFX1250_K0_256X128_TENSOR_DMA
-        if (selection.processor == target::gfx1250 && selection.id == configuration_id::k0
-            && selection.solution_index == app::k0_gfx1250_ordinary_256x128_dma_request.solution_index)
+        if (app::is_k0_gfx1250_ordinary_256x128_dma(selection))
             tensor_dma = grouped_tensor_dma::ab_depth_loop;
 #endif
 #if defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) || defined(TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE) \

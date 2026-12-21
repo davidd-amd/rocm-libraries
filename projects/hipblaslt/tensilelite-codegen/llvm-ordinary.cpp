@@ -1341,7 +1341,10 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         const bool clipped_request = (gridbased_row1 || full_depth_row0) && single_bank_depth_loop;
         const bool grouped_request = is_k1 && config.launch == kernel::launch_restriction::grouped_single_split
             && (gridbased_row1 || full_depth_row0) && (!clip_k || clipped_request);
-        const bool ordinary_request = ordinary_tensor_dma && kn_hss
+        constexpr auto free_axis = kernel::contiguous_axis::free;
+        const bool mn_hss = fp32_output && host_alpha
+            && config.operands == kernel::operand_layout{free_axis, free_axis};
+        const bool ordinary_request = ordinary_tensor_dma && (kn_hss || mn_hss)
             && tensor_dma == grouped_tensor_dma::ab_depth_loop && !stream_k_launch
             && config.launch == kernel::launch_restriction::unrestricted
             && config.depth_u == 64 && config.macro_tile == std::array{256u, 128u}

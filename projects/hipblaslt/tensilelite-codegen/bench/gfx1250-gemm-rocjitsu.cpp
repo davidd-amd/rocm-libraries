@@ -939,11 +939,12 @@ void check_large_tensor_slices(tensor_panels& tensor, std::span<const std::size_
         }
 }
 
-std::size_t expect_ordinary_kn_depth64(tensor_panels& tensor, const k0_bench::launch_args& packet) {
+std::size_t expect_ordinary_tensor_depth64(tensor_panels& tensor, const k0_bench::launch_args& packet) {
     const auto [rows, columns] = tensor.tile;
     const auto depth = tensor.rows;
+    const auto min_stride_a = tensor.a_contiguous_m ? packet.m : packet.k;
     if (!packet.a || !packet.b || !packet.k || packet.k % depth
-        || packet.stride_a < packet.k || packet.stride_b < packet.n
+        || packet.stride_a < min_stride_a || packet.stride_b < packet.n
         || packet.stride_a % 8 || packet.stride_b % 8)
         return 0;
 
@@ -956,8 +957,11 @@ std::size_t expect_ordinary_kn_depth64(tensor_panels& tensor, const k0_bench::la
         for (unsigned m = 0; m + rows <= packet.m; m += rows)
             for (unsigned n = 0; n + columns <= packet.n; n += columns)
                 for (unsigned k = 0; k < packet.k; k += depth) {
-                    tensor.expect(a + 2 * (std::uint64_t{m} * packet.stride_a + k),
-                                  packet.stride_a, depth, rows, depth, rows);
+                    const auto [a_row, a_col] = tensor.a_contiguous_m ? std::pair{k, m} : std::pair{m, k};
+                    const auto [a_width, a_height] = tensor.a_contiguous_m
+                        ? std::pair{rows, depth} : std::pair{depth, rows};
+                    tensor.expect(a + 2 * (std::uint64_t{a_row} * packet.stride_a + a_col),
+                                  packet.stride_a, a_width, a_height, a_width, a_height);
                     tensor.expect(b + 2 * (std::uint64_t{k} * packet.stride_b + n),
                                   packet.stride_b, columns, depth, columns, depth);
                     ++panels;
@@ -984,7 +988,7 @@ struct gemm_replay_options
     matrix_storage output = matrix_storage::f32;
     std::optional<k0_bench::stream_k::replay_mode> stream_k;
     bool alpha_beta_packet = false;
-    bool ordinary_kn_tensor_dma = false;
+    std::optional<tensilelite::kernel::operand_layout> ordinary_tensor_dma{};
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -1051,13 +1055,17 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     }
     tensor_panels tensor;
     std::size_t expected_panels = 0;
-    if (options.ordinary_kn_tensor_dma) {
+    if (const auto& operands = options.ordinary_tensor_dma) {
         tensor.rows = 64;
         tensor.tile = {256, 128};
         tensor.fragments = {8, 4};
         tensor.pair = true;
         tensor.require_wave_zero = true;
-        expected_panels = expect_ordinary_kn_depth64(tensor, packet);
+        tensor.a_contiguous_m = operands->a == tensilelite::kernel::contiguous_axis::free;
+        expected_panels = expect_ordinary_tensor_depth64(tensor, packet);
+        if ((workload.name == "full" && expected_panels != 2)
+            || (workload.name == "odd-a" && expected_panels != 0))
+            throw std::runtime_error("ordinary DepthU64 fixture lost its expected DMA or scalar coverage");
     }
     replay(profile, image, symbol, bytes, launch_groups,
            threads, [&](const auto& upload) {
@@ -1093,8 +1101,8 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
             for (std::size_t i = 0; i < batch_output.size(); ++i)
                 batch_output[i] = read_output(read, base + i * bytes, options.output);
         }
-    }, target, options.collect_metrics, options.ordinary_kn_tensor_dma ? &tensor : nullptr);
-    if (options.ordinary_kn_tensor_dma) {
+    }, target, options.collect_metrics, options.ordinary_tensor_dma ? &tensor : nullptr);
+    if (options.ordinary_tensor_dma) {
         const std::array expected_slices{expected_panels, expected_panels};
         check_large_tensor_slices(tensor, expected_slices);
         if (!tensor.valid || tensor.issues != 2 * expected_panels || tensor.reads != 2 * expected_panels
@@ -2190,7 +2198,8 @@ void check_gfx1250_catalog_row0(const char* profile, const char* image, const ch
         row::set_shape(data.args, work);
         check_gemm(profile, image, symbol, work, data,
                    {.high_addresses = true, .stagger = launch.stagger_word, .collect_metrics = true,
-                    .gfx1250_geometry = launch.geometry, .ordinary_kn_tensor_dma = observe_dma});
+                    .gfx1250_geometry = launch.geometry,
+                    .ordinary_tensor_dma = observe_dma ? std::optional{launch.operands} : std::nullopt});
     }
     if (!found)
         throw std::invalid_argument("unknown ordinary row-0 workload");
@@ -5942,21 +5951,25 @@ int main(int argc, char** argv)
         const bool grouped_fp8_wide = mode == "--gfx942-k1-fp8-64x16-native";
         const bool grouped_fp8_mn = mode == "--gfx942-k1-fp8-16x16-am-bn-native";
         const bool grouped_fp8_16x64 = mode == "--gfx942-k1-fp8-16x64-native";
-        const bool grouped_fp8_configurable_depth = grouped_fp8_wide || grouped_fp8_mn;
+        const bool grouped_fp8_configurable_depth = grouped_fp8_wide || grouped_fp8_mn || grouped_fp8_16x64;
         if ((argc == 7 || argc == 8 || (grouped_fp8_configurable_depth && argc == 9)) &&
-            (grouped_fp8_row35 || grouped_fp8_configurable_depth || grouped_fp8_16x64)) {
+            (grouped_fp8_row35 || grouped_fp8_configurable_depth)) {
             const std::string_view sample = argv[5], route = argv[6], side = argc >= 8 ? argv[7] : "b";
             const std::string_view requested_depth = argc == 9 ? argv[8] : (grouped_fp8_mn ? "32" : "64");
             const auto output = sample == "epilogue-tail" ? grouped_fp8_output::mixed :
                 sample == "epilogue-late-fault" ? grouped_fp8_output::late_activation_fault : grouped_fp8_output::plain;
             const bool supports_optional_epilogue = grouped_fp8_row35 || grouped_fp8_mn;
             const bool optional_epilogue = output != grouped_fp8_output::plain && supports_optional_epilogue;
+            const bool valid_depth = requested_depth == "32" || requested_depth == "64" ||
+                                     (requested_depth == "128" && !grouped_fp8_16x64);
+            const auto depth_usage = grouped_fp8_16x64 ? " [32|64]" :
+                                     grouped_fp8_configurable_depth ? " [32|64|128]" : "";
             if ((sample != "aligned" && sample != "tail" && !optional_epilogue) ||
                 (route != "packed" && route != "external") || (side != "a" && side != "b") ||
-                (requested_depth != "32" && requested_depth != "64" && requested_depth != "128"))
+                !valid_depth)
                 throw std::invalid_argument("expected " + std::string(mode) +
                     (supports_optional_epilogue ? " aligned|tail|epilogue-tail|epilogue-late-fault" : " aligned|tail") +
-                    " packed|external [a|b]" + (grouped_fp8_configurable_depth ? " [32|64|128]" : ""));
+                    " packed|external [a|b]" + depth_usage);
             const auto grouped_route = route == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             const unsigned reduction_depth = requested_depth == "32" ? 32 : requested_depth == "64" ? 64 : 128;
             auto geometry = fp8_32x16;
@@ -5967,7 +5980,7 @@ int main(int argc, char** argv)
                 geometry.depth = reduction_depth;
             }
             if (grouped_fp8_16x64)
-                geometry = {{16, 64, 256}, 64};
+                geometry = {{16, 64, 256}, reduction_depth};
             const auto [rows, columns, threads] = geometry.launch;
             const auto depth = geometry.depth;
             const auto dimensions = grouped_fp8_row35
@@ -6751,11 +6764,16 @@ int main(int argc, char** argv)
             check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], mode.ends_with("-reject"));
             return 0;
         }
-        if (argc == 6 && mode == "--gfx1250-ordinary-depth64-tensor-dma") {
-            if (std::string_view(argv[5]) == "reject")
+        if ((argc == 6 || argc == 7) && mode == "--gfx1250-ordinary-depth64-tensor-dma") {
+            const std::string_view layout = argc == 7 ? argv[5] : "default";
+            if (layout != "default" && layout != "a-free")
+                throw std::invalid_argument("ordinary Tensor DMA replay requires K/N or M/N operands");
+            const std::string_view fixture = argv[argc - 1];
+            if (fixture == "reject")
                 reject_gfx1250_ordinary_tensor_launch(argv[1], argv[2], argv[3]);
             else
-                check_gfx1250_catalog_row0(argv[1], argv[2], argv[3], gfx1250_grid_row0({}), argv[5], true);
+                check_gfx1250_catalog_row0(argv[1], argv[2], argv[3],
+                    gfx1250_grid_row0(parse_operand_layout(layout)), fixture, true);
             return 0;
         }
         if (argc == 7 && mode == "--gfx1250-catalog-row0") {
