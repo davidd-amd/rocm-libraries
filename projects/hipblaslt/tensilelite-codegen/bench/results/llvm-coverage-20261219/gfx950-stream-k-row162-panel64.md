@@ -3,8 +3,10 @@
 Doubling the physical K panel reduced aligned barriers from 872 to 552
 and issued instructions by 4.7–5.6% on the small aligned case. On the
 exact GPU benchmark shape, the new images issued 22.6–22.7% fewer
-instructions than the existing wide-load arm. These are bounds-checked rocJitsu counts. The 64-element variant
-used substantially more vector registers and has no GPU timing result.
+instructions than the existing wide-load arm in bounds-checked rocJitsu
+replay. The 64-element variant used substantially more vector registers.
+On MI350X it used 3.32–5.71% less paired median GPU time than wide-only
+LLVM and about 4.35× the pinned writer's GPU time. [MI350X results](#mi350x-device-results)
 
 ## What the measured gap contains
 
@@ -83,8 +85,8 @@ On the LTO-off dense run, the 64-element image still issues 18.5 million
 vector instructions versus 4.1 million for the pinned writer. That accounts
 for 91% of the remaining instruction-count gap. Vector moves and transfers
 to and from accumulator registers account for over 8.7 million of the extra
-issues. The actual GPU timing uses a different compiler build and measures
-the full schedule and resource costs.
+issues. The earlier combined-arm GPU receipt uses LLVM 23. The panel64
+device run below uses LLVM 22 and measures the full kernel.
 
 ## Verification
 
@@ -143,3 +145,34 @@ sha256sum "$original" "$out"/{OFF,ON}/split4-{wide128,wide128-prefetch2,wide128-
 
 The `row162_panel_sample` rows record round, position, part count,
 arm and GPU microseconds. Compare within the same round and LTO build.
+
+## MI350X device results
+
+Alola job `67126506` used generator and runner source `dbcf70abd4e`.
+AMD LLVM 22 `f58b06dce` and host Clang 20.1.2 built the LLVM images.
+The Alola container built the HIP runner with GCC 13.3.1. The original
+matched the pinned HSS row 162 hash. The four LLVM control images
+matched the previous LLVM 22 receipts.
+
+All four arms passed the batched edge and dense fixtures in both LTO
+modes, including D, valid workspace partials, guards and restored counters.
+The dense case passed again after timing. Each comparison used 120 paired
+rounds after 12 warmups. The launch order matched the 12-round schedule.
+
+| Device LTO | Comparison | Paired median GPU time change | Middle half of paired changes |
+| --- | --- | ---: | ---: |
+| Off | Panel64 vs. pinned writer | +337.46% | +330.04% to +345.31% |
+| On | Panel64 vs. pinned writer | +334.57% | +327.70% to +341.67% |
+| Off | Wide only vs. pinned writer | +364.62% | +356.96% to +372.72% |
+| On | Wide only vs. pinned writer | +349.99% | +344.57% to +356.64% |
+| Off | Combined vs. pinned writer | +341.16% | +334.58% to +347.05% |
+| On | Combined vs. pinned writer | +344.78% | +338.49% to +351.19% |
+| Off | Panel64 vs. wide only | −5.71% | −7.27% to −4.32% |
+| On | Panel64 vs. wide only | −3.32% | −5.35% to −1.65% |
+| Off | Panel64 vs. combined | −0.65% | −2.07% to +0.60% |
+| On | Panel64 vs. combined | −2.01% | −3.89% to −0.59% |
+
+Panel64 narrowed the gap to the existing writer slightly in this
+allocation. Its comparison with the combined LLVM profile was small
+and crossed zero with LTO off. Keep panel64 experimental. Raw samples,
+assemblies and code-object hashes are in the private run archive.
