@@ -9,8 +9,8 @@ and FP32 bias. All cases use active beta, a scale vector, and ReLU.
 
 The host runner builds with Clang 20 and ROCm 7.2.4. Bounds-checked CPU
 replay passed both fixtures per row on the pinned writer and both LLVM
-device-LTO images. Physical GPU correctness remains pending. Swapping the HHS and BSS
-images failed both negative controls. The six existing HSS catalog
+device-LTO images. The same images passed the MI350X device checks below.
+Swapping the HHS and BSS images failed both CPU negative controls. The six existing HSS catalog
 fixtures retained identical packet, operand and reference bytes.
 
 | Runner row | Real source | Matched D elements per image | Matched FP32 partials per image |
@@ -54,3 +54,21 @@ For BSS, use solution index 162 for generation and `162-bss` for the HIP
 runner. For every row and LTO mode, expect two `stream_k_catalog_verified`
 records from the original and two from LLVM. Each requires matching D
 bits, FP32 partials, queue flags, and allocation guards.
+
+## MI350X device results
+
+Alola job `67126687` passed all 24 verification checks from source
+`dbcf70abd4e`. On each row and LTO setting, both the pinned writer and
+LLVM passed the aligned and batched edge fixtures. Checks covered exact
+D, valid FP32 workspace partials, queue flags and allocation guards.
+The HIP driver and runtime version were both `71460850`.
+
+The three writer images and six LLVM images matched their published CPU
+replay hashes. Clang 20.1.2 and AMD LLVM 22 `f58b06dce` built the LLVM
+images in the local ROCm container. Alola built the HIP runner with GCC
+13.3.1. An initial Alola generator build stopped at a GCC
+`-Wmaybe-uninitialized` diagnostic. The successful run used prebuilt
+images and kept the runner's checks enabled.
+
+These rows are supported by `--stream-k-catalog verify`. A device timing
+comparison needs a qualified timing profile for the chosen typed row.

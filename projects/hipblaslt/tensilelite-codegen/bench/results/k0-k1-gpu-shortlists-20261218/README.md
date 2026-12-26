@@ -28,8 +28,9 @@ Both LTO builds passed CPU replay. Device results are pending.
 
 The [typed gfx950 Stream-K check](../llvm-coverage-20261219/gfx950-stream-k-typed-device.md)
 covers FP16-output HHS rows 161 and 174 and BF16-input BSS row 162.
-The pinned originals and both LTO builds match CPU replay. GPU results
-are pending.
+The pinned originals and both LTO builds passed CPU replay and all 24
+device correctness checks on MI350X. A separate typed timing profile is
+still needed.
 
 The [gfx942 K1 staging check](../llvm-coverage-20261219/gfx942-k1-register128-device.md)
 compares the original writer, the scalar LLVM kernel and the guarded
